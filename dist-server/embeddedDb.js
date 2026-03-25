@@ -41,7 +41,15 @@ export function loadDb() {
             dispensing: Array.isArray(parsed.dispensing) ? parsed.dispensing : [],
             clinicVisits: Array.isArray(parsed.clinicVisits) ? parsed.clinicVisits : [],
             auditLogs,
-            users: Array.isArray(parsed.users) ? parsed.users : [],
+            users: Array.isArray(parsed.users)
+                ? parsed.users.map((u) => {
+                    const isGuest = Boolean(u.isGuest);
+                    let isAdmin = Boolean(u.isAdmin);
+                    if (isGuest)
+                        isAdmin = false;
+                    return { ...u, isGuest, isAdmin };
+                })
+                : [],
             refreshTokens: Array.isArray(parsed.refreshTokens) ? parsed.refreshTokens : [],
         };
         if (rawAudit.length !== auditLogs.length) {

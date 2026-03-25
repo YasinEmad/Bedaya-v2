@@ -6,6 +6,7 @@ import { DataTable } from "@ui/data-table";
 import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
 import { toast } from "sonner";
 import { useAppSelector, useAppDispatch } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import { fetchPediatricPatients, createPediatricPatient } from "../store/slices/patientsSlice";
 import {
   UserPlus,
@@ -17,6 +18,7 @@ import {
 
 export function PediatricsModule() {
   const dispatch = useAppDispatch();
+  const canEdit = useCanEdit();
   const { pediatricPatients, loading, error, pediatricPagination } = useAppSelector((state) => state.patients);
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
 
@@ -159,13 +161,15 @@ export function PediatricsModule() {
           <p className="text-slate-500 mt-1">Monitor and manage all pediatric patients in the convoy</p>
         </div>
         <div className="flex items-center space-x-2">
-          <Button 
-            onClick={() => setIsAddPatientOpen(true)}
-            className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
-          >
-            <UserPlus className="w-4 h-4 mr-2" />
-            New Pediatric Patient
-          </Button>
+          {canEdit && (
+            <Button 
+              onClick={() => setIsAddPatientOpen(true)}
+              className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
+            >
+              <UserPlus className="w-4 h-4 mr-2" />
+              New Pediatric Patient
+            </Button>
+          )}
         </div>
       </div>
 

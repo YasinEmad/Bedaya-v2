@@ -9,13 +9,19 @@ import {
   type DashboardDomain,
 } from '../realtime.js';
 import { attachResolvedPatientName, resolvePatientName } from '../patientJoin.js';
-import { skipAuthOrAuthenticate, requireAdmin, type AuthUser } from '../middleware/auth.js';
+import {
+  skipAuthOrAuthenticate,
+  denyGuestWrite,
+  requireAdmin,
+  type AuthUser,
+} from '../middleware/auth.js';
 import { registerAuthRoutes } from './authRoutes.js';
 import { createUsersRouter } from './usersRoutes.js';
 
 const router = Router();
 
 router.use(skipAuthOrAuthenticate);
+router.use(denyGuestWrite);
 registerAuthRoutes(router);
 router.use('/users', requireAdmin, createUsersRouter());
 

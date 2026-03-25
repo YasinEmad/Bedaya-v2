@@ -5,6 +5,7 @@ import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../store/slices/labsSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import {
   fetchRecentLabTests,
   fetchLabStatistics,
@@ -52,6 +53,7 @@ const stoolWBCsRBCsOptions = ["0-10/HPF", "0-5/HPF", "Present", "Absent"];
 
 export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     const dispatch = useAppDispatch();
+    const canEdit = useCanEdit();
     const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
 
@@ -263,6 +265,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                     {getLabSectionTitle(activeLabSection)}
                 </CardTitle>
                 <CardAction className="self-center">
+                    {canEdit ? (
                     <Dialog open={isStoolDialogOpen} onOpenChange={setIsStoolDialogOpen}>
                     <DialogTrigger asChild>
                         <Button>Add Patient to Stool Lab</Button>
@@ -528,6 +531,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                         </form>
                     </DialogContent>
                     </Dialog>
+                    ) : null}
                 </CardAction>
             </CardHeader>
             <CardContent>

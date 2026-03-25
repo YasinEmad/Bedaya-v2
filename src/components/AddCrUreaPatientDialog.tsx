@@ -29,11 +29,14 @@ import {
 interface AddCrUreaPatientDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  /** When true, form controls are disabled (e.g. guest users). */
+  readOnly?: boolean;
 }
 
 export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   isOpen,
   onClose,
+  readOnly = false,
 }) => {
   const dispatch = useAppDispatch();
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
@@ -70,6 +73,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (readOnly) return;
     if (!patientId) {
       toast.error("Select a patient");
       return;
@@ -126,7 +130,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
         >
           <div className="flex flex-col gap-2 w-full">
             <Label>Patient</Label>
-            <Select value={patientId} onValueChange={setPatientId}>
+            <Select value={patientId} onValueChange={setPatientId} disabled={readOnly}>
               <SelectTrigger>
                 <SelectValue placeholder="Select patient" />
               </SelectTrigger>
@@ -151,6 +155,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
               className="flex-1"
               type="number"
               step="0.01"
+              disabled={readOnly}
             />
           </div>
 
@@ -165,6 +170,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
               className="flex-1"
               type="number"
               step="0.01"
+              disabled={readOnly}
             />
           </div>
 
@@ -179,9 +185,9 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
 
           <DialogFooter className="mt-6 w-full gap-2 sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {readOnly ? 'Close' : 'Cancel'}
             </Button>
-            <Button type="submit">Submit Values</Button>
+            {!readOnly && <Button type="submit">Submit Values</Button>}
           </DialogFooter>
         </form>
       </DialogContent>

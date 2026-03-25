@@ -18,6 +18,7 @@ import { Checkbox } from "@ui/checkbox";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import {
   fetchMedicines,
   addMedicine,
@@ -29,6 +30,7 @@ import type { Medicine } from "../store/slices/pharmacySlice";
 
 export function InventoryControl() {
   const dispatch = useAppDispatch();
+  const canEdit = useCanEdit();
   const { medicines, loading } = useAppSelector((s) => s.pharmacy);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -153,34 +155,37 @@ export function InventoryControl() {
     {
       key: "actions",
       header: "Actions",
-      render: (_: string, row: (typeof rows)[0]) => (
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setStockDialog({
-                id: row._id,
-                name: row.name,
-                current: row.stock,
-              });
-              setNewStock(String(row.stock));
-            }}
-          >
-            Adjust
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-red-600"
-            onClick={() => handleDelete(medicines.find((x) => x._id === row._id)!)}
-          >
-            <Trash2 className="w-4 h-4" />
-          </Button>
-        </div>
-      ),
+      render: (_: string, row: (typeof rows)[0]) =>
+        canEdit ? (
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setStockDialog({
+                  id: row._id,
+                  name: row.name,
+                  current: row.stock,
+                });
+                setNewStock(String(row.stock));
+              }}
+            >
+              Adjust
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-red-600"
+              onClick={() => handleDelete(medicines.find((x) => x._id === row._id)!)}
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
     },
   ];
 
@@ -196,6 +201,7 @@ export function InventoryControl() {
               Stock levels from the pharmacy API
             </p>
           </div>
+          {canEdit && (
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
               <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
@@ -331,6 +337,7 @@ export function InventoryControl() {
               </form>
             </DialogContent>
           </Dialog>
+          )}
         </CardHeader>
         <CardContent className="p-0">
           {loading && medicines.length === 0 ? (
@@ -343,6 +350,7 @@ export function InventoryControl() {
         </CardContent>
       </Card>
 
+      {canEdit && (
       <Dialog open={!!stockDialog} onOpenChange={() => setStockDialog(null)}>
         <DialogContent>
           <DialogHeader>
@@ -367,6 +375,7 @@ export function InventoryControl() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      )}
     </div>
   );
 }

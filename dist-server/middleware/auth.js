@@ -12,6 +12,7 @@ export function authenticate(req, res, next) {
             email: p.email,
             clinicRoles: p.clinicRoles,
             isAdmin: p.isAdmin,
+            isGuest: p.isGuest,
         };
         next();
     }
@@ -37,4 +38,18 @@ export function skipAuthOrAuthenticate(req, res, next) {
         return next();
     }
     return authenticate(req, res, next);
+}
+/** Block guests from mutating APIs; allow GET/HEAD/OPTIONS and public auth POST routes (login, refresh, etc.). */
+export function denyGuestWrite(req, res, next) {
+    const m = req.method;
+    if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') {
+        return next();
+    }
+    if (PUBLIC_AUTH_PATHS.has(req.path)) {
+        return next();
+    }
+    if (req.authUser?.isGuest) {
+        return res.status(403).json({ success: false, message: 'Read-only access' });
+    }
+    next();
 }

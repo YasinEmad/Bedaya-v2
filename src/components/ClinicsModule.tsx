@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@ui/button";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import {
   fetchClinicStatistics,
   fetchClinicVisitsByType,
@@ -100,6 +101,7 @@ function isClinicType(id: string): id is ClinicVisit["clinicType"] {
 
 export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const dispatch = useAppDispatch();
+  const canEdit = useCanEdit();
   const { statistics, clinicVisits, loading } = useAppSelector((s) => s.clinics);
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
   const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
@@ -251,13 +253,15 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               </div>
             </div>
           </div>
-          <Button
-            onClick={() => setIsAddPatientFormOpen(true)}
-            className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Add visit
-          </Button>
+          {canEdit && (
+            <Button
+              onClick={() => setIsAddPatientFormOpen(true)}
+              className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Add visit
+            </Button>
+          )}
         </div>
 
         <Card className="border-slate-100 shadow-sm overflow-hidden">

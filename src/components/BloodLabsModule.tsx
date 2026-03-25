@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import {
   fetchRecentLabTests,
   fetchLabStatistics,
@@ -55,6 +56,7 @@ function num(s: string): number | undefined {
 
 export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     const dispatch = useAppDispatch();
+    const canEdit = useCanEdit();
     const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
 
@@ -319,6 +321,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                     {getLabSectionTitle(activeLabSection)}
                 </CardTitle>
                 <CardAction className="self-center">
+                    {canEdit ? (
                     <Dialog open={isBloodDialogOpen} onOpenChange={setIsBloodDialogOpen}>
                     <DialogTrigger asChild>
                         <Button>Add Patient to Blood Lab</Button>
@@ -1034,6 +1037,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                         </form>
                     </DialogContent>
                     </Dialog>
+                    ) : null}
                 </CardAction>
             </CardHeader>
             <CardContent>

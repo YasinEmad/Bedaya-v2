@@ -24,6 +24,7 @@ function toPublicUser(u: UserDoc) {
     displayName: u.displayName,
     clinicRoles: u.clinicRoles,
     isAdmin: u.isAdmin,
+    isGuest: u.isGuest,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };
@@ -53,7 +54,12 @@ export function createUsersRouter() {
     const password = typeof body.password === 'string' ? body.password : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     const clinicRoles = validateClinicRoles(body.clinicRoles);
-    const isAdmin = Boolean(body.isAdmin);
+    const isGuest = Boolean(body.isGuest);
+    let isAdmin = Boolean(body.isAdmin);
+    if (isGuest) isAdmin = false;
+    if (isGuest && Boolean(body.isAdmin)) {
+      return fail(res, 400, 'Guest cannot be administrator');
+    }
     if (!email || !password || !displayName || clinicRoles === null) {
       return fail(res, 400, 'email, password, displayName, and valid clinicRoles are required');
     }
@@ -72,6 +78,7 @@ export function createUsersRouter() {
         passwordHash: bcrypt.hashSync(password, 10),
         clinicRoles,
         isAdmin,
+        isGuest,
         createdAt: ts,
         updatedAt: ts,
       };
@@ -106,7 +113,11 @@ export function createUsersRouter() {
         }
         cur.clinicRoles = roles;
       }
-      if (body.isAdmin !== undefined) {
+      if (body.isGuest !== undefined) {
+        cur.isGuest = Boolean(body.isGuest);
+        if (cur.isGuest) cur.isAdmin = false;
+      }
+      if (body.isAdmin !== undefined && !cur.isGuest) {
         cur.isAdmin = Boolean(body.isAdmin);
       }
       if (typeof body.password === 'string' && body.password.length > 0) {

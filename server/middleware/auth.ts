@@ -6,6 +6,7 @@ export type AuthUser = {
   email: string;
   clinicRoles: string[];
   isAdmin: boolean;
+  isGuest: boolean;
 };
 
 declare global {
@@ -29,6 +30,7 @@ export function authenticate(req: Request, res: Response, next: NextFunction) {
       email: p.email,
       clinicRoles: p.clinicRoles,
       isAdmin: p.isAdmin,
+      isGuest: p.isGuest,
     };
     next();
   } catch {
@@ -56,4 +58,19 @@ export function skipAuthOrAuthenticate(req: Request, res: Response, next: NextFu
     return next();
   }
   return authenticate(req, res, next);
+}
+
+/** Block guests from mutating APIs; allow GET/HEAD/OPTIONS and public auth POST routes (login, refresh, etc.). */
+export function denyGuestWrite(req: Request, res: Response, next: NextFunction) {
+  const m = req.method;
+  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') {
+    return next();
+  }
+  if (PUBLIC_AUTH_PATHS.has(req.path)) {
+    return next();
+  }
+  if (req.authUser?.isGuest) {
+    return res.status(403).json({ success: false, message: 'Read-only access' });
+  }
+  next();
 }

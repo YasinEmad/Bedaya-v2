@@ -12,7 +12,10 @@ export type UserDoc = {
   displayName: string;
   passwordHash: string;
   clinicRoles: string[];
+  /** Full access; mutually exclusive with guest when enforced. */
   isAdmin: boolean;
+  /** Read-only: can view data but cannot mutate via API. */
+  isGuest: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -74,7 +77,14 @@ export function loadDb(): EmbeddedDb {
       dispensing: Array.isArray(parsed.dispensing) ? parsed.dispensing : [],
       clinicVisits: Array.isArray(parsed.clinicVisits) ? parsed.clinicVisits : [],
       auditLogs,
-      users: Array.isArray(parsed.users) ? (parsed.users as UserDoc[]) : [],
+      users: Array.isArray(parsed.users)
+        ? (parsed.users as UserDoc[]).map((u) => {
+            const isGuest = Boolean(u.isGuest);
+            let isAdmin = Boolean(u.isAdmin);
+            if (isGuest) isAdmin = false;
+            return { ...u, isGuest, isAdmin };
+          })
+        : [],
       refreshTokens: Array.isArray(parsed.refreshTokens) ? (parsed.refreshTokens as RefreshTokenDoc[]) : [],
     };
     if (rawAudit.length !== auditLogs.length) {

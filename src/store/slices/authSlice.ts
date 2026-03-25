@@ -7,6 +7,8 @@ export type AuthUser = {
   displayName: string;
   clinicRoles: string[];
   isAdmin: boolean;
+  /** Read-only: can view modules but cannot mutate data. */
+  isGuest?: boolean;
   createdAt: string;
   updatedAt: string;
 };

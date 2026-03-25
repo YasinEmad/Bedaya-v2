@@ -6,6 +6,7 @@ import { DataTable } from "@ui/data-table";
 import AddAdultPatientForm, { type FormData } from "./AddAdultPatientForm";
 import { toast } from "sonner";
 import { useAppDispatch } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import { createAdultPatient, updateAdultPatient, type AdultPatient } from "../store/slices/patientsSlice";
 import { mapAdultPatientToFormData } from "./adultPatientFormMapper";
 import { 
@@ -33,6 +34,7 @@ const CLINIC_TYPE_NAME: Record<string, string> = {
 
 export function AdultsModule() {
   const dispatch = useAppDispatch();
+  const canEdit = useCanEdit();
   const queryClient = useQueryClient();
   const adultPatientsQuery = useAdultPatientsQuery({ page: 1, limit: 20, search: "" });
   const adultPatients = adultPatientsQuery.data?.data ?? [];
@@ -284,16 +286,18 @@ export function AdultsModule() {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Adult Patient Management</h1>
           <p className="text-slate-500 mt-1">Monitor and manage all adult patients in the convoy</p>
         </div>
-        <Button 
-          onClick={() => {
-            setSelectedPatient(null);
-            setIsAddPatientOpen(true);
-          }}
-          className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
-        >
-          <UserPlus className="w-4 h-4 mr-2" />
-          New Patient
-        </Button>
+        {canEdit && (
+          <Button 
+            onClick={() => {
+              setSelectedPatient(null);
+              setIsAddPatientOpen(true);
+            }}
+            className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
+          >
+            <UserPlus className="w-4 h-4 mr-2" />
+            New Patient
+          </Button>
+        )}
       </div>
 
       {/* Form Drawer */}
@@ -372,7 +376,7 @@ export function AdultsModule() {
               data={transformedPatients} 
               columns={patientColumns}
               pageSize={15}
-              onRowClick={handleRowClick}
+              onRowClick={canEdit ? handleRowClick : undefined}
             />
           )}
         </CardContent>

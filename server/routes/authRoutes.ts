@@ -31,6 +31,7 @@ function toPublicUser(u: UserDoc) {
     displayName: u.displayName,
     clinicRoles: u.clinicRoles,
     isAdmin: u.isAdmin,
+    isGuest: u.isGuest,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };
@@ -118,6 +119,7 @@ export function registerAuthRoutes(router: Router) {
       passwordHash: bcrypt.hashSync(password, 10),
       clinicRoles,
       isAdmin: true,
+      isGuest: false,
       createdAt: ts,
       updatedAt: ts,
     };

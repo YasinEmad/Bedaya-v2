@@ -6,6 +6,7 @@ export type AccessPayload = {
   email: string;
   clinicRoles: string[];
   isAdmin: boolean;
+  isGuest: boolean;
 };
 
 const ACCESS_EXPIRES = '7d' as const;
@@ -20,12 +21,16 @@ function getAccessSecret(): string {
   return 'bedaya-dev-access-secret-change-in-production';
 }
 
-export function signAccessToken(user: Pick<UserDoc, '_id' | 'email' | 'clinicRoles' | 'isAdmin'>): string {
+export function signAccessToken(
+  user: Pick<UserDoc, '_id' | 'email' | 'clinicRoles' | 'isAdmin' | 'isGuest'>,
+): string {
+  const isGuest = Boolean(user.isGuest);
   const payload: AccessPayload = {
     sub: user._id,
     email: user.email,
     clinicRoles: user.clinicRoles,
-    isAdmin: user.isAdmin,
+    isAdmin: isGuest ? false : user.isAdmin,
+    isGuest,
   };
   return jwt.sign(payload, getAccessSecret(), { expiresIn: ACCESS_EXPIRES });
 }
@@ -40,11 +45,13 @@ export function verifyAccessToken(token: string): AccessPayload {
   ) {
     throw new Error('Invalid token payload');
   }
+  const isGuest = decoded.isGuest === true;
   return {
     sub: decoded.sub,
     email: decoded.email,
     clinicRoles: decoded.clinicRoles as string[],
-    isAdmin: decoded.isAdmin,
+    isAdmin: isGuest ? false : decoded.isAdmin,
+    isGuest,
   };
 }
 

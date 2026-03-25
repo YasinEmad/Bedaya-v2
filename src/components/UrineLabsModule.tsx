@@ -5,6 +5,7 @@ import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../store/slices/labsSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import {
   fetchRecentLabTests,
   fetchLabStatistics,
@@ -66,6 +67,7 @@ const urineYeastOptions = ["Absent", "Present"];
 
 export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   const dispatch = useAppDispatch();
+  const canEdit = useCanEdit();
   const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
 
@@ -276,6 +278,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
           {getLabSectionTitle(activeLabSection)}
         </CardTitle>
         <CardAction className="self-center">
+          {canEdit ? (
           <Dialog open={isUrineDialogOpen} onOpenChange={setIsUrineDialogOpen}>
           <DialogTrigger asChild>
             <Button>Add Patient to Urine Lab</Button>
@@ -618,6 +621,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
             </form>
           </DialogContent>
           </Dialog>
+          ) : null}
         </CardAction>
       </CardHeader>
       <CardContent>

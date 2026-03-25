@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import { fetchRecentLabTests, fetchLabStatistics } from "../store/slices/labsSlice";
 import { fetchAdultPatients, fetchPediatricPatients } from "../store/slices/patientsSlice";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@ui/card";
@@ -44,6 +45,7 @@ type LabStatusType = "in" | "out" | null;
 
 export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const dispatch = useAppDispatch();
+    const canEdit = useCanEdit();
     const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
 
@@ -234,14 +236,14 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         <p className="text-sm text-slate-500 mt-1">Manage lab requests and results status</p>
                     </div>
                     <CardAction className="self-center">
-                        {activeLabSection === "labs-cr_urea" && (
+                        {canEdit && activeLabSection === "labs-cr_urea" && (
                             <div className="flex gap-2">
                                 <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200" onClick={() => setIsCrUreaDialogOpen(true)}>
                                     <Plus className="mr-2 h-4 w-4" /> Add Patient to Cr/Urea
                                 </Button>
                             </div>
                         )}
-                        {(!activeLabSection || activeLabSection === "labs-overall-status") && (
+                        {canEdit && (!activeLabSection || activeLabSection === "labs-overall-status") && (
                             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
                                 <DialogTrigger asChild>
                                     <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
@@ -331,6 +333,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             <AddCrUreaPatientDialog
                 isOpen={isCrUreaDialogOpen}
                 onClose={() => setIsCrUreaDialogOpen(false)}
+                readOnly={!canEdit}
             />
         </div>
     );

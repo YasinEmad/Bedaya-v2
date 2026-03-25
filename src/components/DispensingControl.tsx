@@ -25,6 +25,7 @@ import {
 } from "@ui/select";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useCanEdit } from "../hooks/useCanEdit";
 import {
   fetchDispensingHistory,
   fetchMedicines,
@@ -120,6 +121,7 @@ function DispensingMedicineField({
 
 export function DispensingControl() {
   const dispatch = useAppDispatch();
+  const canEdit = useCanEdit();
   const { dispensingHistory, medicines, loading } = useAppSelector(
     (s) => s.pharmacy
   );
@@ -320,6 +322,7 @@ export function DispensingControl() {
                 History from the pharmacy API
               </p>
             </div>
+            {canEdit && (
             <Dialog
               open={isDispenseDialogOpen}
               onOpenChange={setIsDispenseDialogOpen}
@@ -464,6 +467,7 @@ export function DispensingControl() {
                 </div>
               </DialogContent>
             </Dialog>
+            )}
           </div>
         </CardHeader>
         <CardContent className="p-0">

@@ -790,7 +790,8 @@
       ],
       "isAdmin": true,
       "createdAt": "2026-03-25T18:55:04.560Z",
-      "updatedAt": "2026-03-25T18:55:04.560Z"
+      "updatedAt": "2026-03-25T18:55:04.560Z",
+      "isGuest": false
     },
     {
       "_id": "ff59462d-0d10-40cb-9b96-a9f827407182",
@@ -800,17 +801,33 @@
       "clinicRoles": [],
       "isAdmin": true,
       "createdAt": "2026-03-25T18:59:07.171Z",
-      "updatedAt": "2026-03-25T18:59:07.171Z"
+      "updatedAt": "2026-03-25T18:59:07.171Z",
+      "isGuest": false
+    },
+    {
+      "_id": "fa42eb66-9173-434b-bdad-995095de8ac3",
+      "email": "guest@guest.com",
+      "displayName": "guest",
+      "passwordHash": "$2a$10$p/0PeMQanU5sKqZDOXvkSeLP6v6ihRu9LdeZHgDkf6JaGWuDsI5F6",
+      "clinicRoles": [
+        "orthopedics",
+        "obstetrics-gynecology",
+        "ophthalmology",
+        "internal-medicine",
+        "dental",
+        "dermatology",
+        "surgery",
+        "cardiology",
+        "ent",
+        "pediatrics-clinic"
+      ],
+      "isAdmin": false,
+      "isGuest": true,
+      "createdAt": "2026-03-25T20:11:56.424Z",
+      "updatedAt": "2026-03-25T20:11:56.424Z"
     }
   ],
   "refreshTokens": [
-    {
-      "id": "f90da6d2-5c53-4e1e-8d88-2a0608d4ad60",
-      "userId": "39c737c1-879f-4f04-b384-694eae92ca40",
-      "tokenHash": "88a09a08dc4ce2191f3c424405f741f81a6ac379d2d9627ed1a178af353cb252",
-      "expiresAt": "2026-04-24T18:57:08.720Z",
-      "createdAt": "2026-03-25T18:57:08.720Z"
-    },
     {
       "id": "05093289-7b3f-4594-a34a-f0673e73d75d",
       "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
@@ -826,11 +843,18 @@
       "createdAt": "2026-03-25T19:00:22.345Z"
     },
     {
-      "id": "6e932843-150e-4a49-9e9b-0490f866fd82",
+      "id": "54fb6dad-60e9-4ab3-975b-5f73878e8649",
       "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
-      "tokenHash": "19be1ba9f980f31a8d5b6009e9f5a68993b44381dfd1b3e5a4f0ae34b5f0e1a2",
-      "expiresAt": "2026-04-24T19:00:30.686Z",
-      "createdAt": "2026-03-25T19:00:30.686Z"
+      "tokenHash": "161d2c65bfee2d3cda6399c601fe75a1c80c1a49c52e571043f7bbf772363ae9",
+      "expiresAt": "2026-04-24T20:08:24.399Z",
+      "createdAt": "2026-03-25T20:08:24.399Z"
+    },
+    {
+      "id": "dc1f9792-84a3-40bc-bba7-33e260c3024b",
+      "userId": "39c737c1-879f-4f04-b384-694eae92ca40",
+      "tokenHash": "dd59c72c8a5d9b724728e4d67abbe3f57419b0504779c5c5d65edada1df51bf0",
+      "expiresAt": "2026-04-24T20:24:28.378Z",
+      "createdAt": "2026-03-25T20:24:28.378Z"
     }
   ]
 }

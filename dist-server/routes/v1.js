@@ -3,11 +3,12 @@ import { Router } from 'express';
 import { loadDb, mutateDb } from '../embeddedDb.js';
 import { broadcastAuditLog, broadcastDashboardChange, } from '../realtime.js';
 import { attachResolvedPatientName, resolvePatientName } from '../patientJoin.js';
-import { skipAuthOrAuthenticate, requireAdmin } from '../middleware/auth.js';
+import { skipAuthOrAuthenticate, denyGuestWrite, requireAdmin, } from '../middleware/auth.js';
 import { registerAuthRoutes } from './authRoutes.js';
 import { createUsersRouter } from './usersRoutes.js';
 const router = Router();
 router.use(skipAuthOrAuthenticate);
+router.use(denyGuestWrite);
 registerAuthRoutes(router);
 router.use('/users', requireAdmin, createUsersRouter());
 function ok(res, data, message = 'OK') {

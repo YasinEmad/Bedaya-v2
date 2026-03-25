@@ -304,7 +304,11 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
                             {user?.displayName ?? "User"}
                         </p>
                         <p className="text-xs text-slate-500 truncate">
-                            {user?.isAdmin ? "Administrator" : "Doctor"}
+                            {user?.isGuest
+                              ? "Guest (view only)"
+                              : user?.isAdmin
+                                ? "Administrator"
+                                : "Doctor"}
                         </p>
                     </div>
                 </div>

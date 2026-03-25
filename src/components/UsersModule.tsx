@@ -39,6 +39,7 @@ export function UsersModule() {
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isGuest, setIsGuest] = useState(false);
   const [clinicRoles, setClinicRoles] = useState<string[]>([]);
 
   const load = useCallback(async () => {
@@ -63,6 +64,7 @@ export function UsersModule() {
     setDisplayName('');
     setPassword('');
     setIsAdmin(false);
+    setIsGuest(false);
     setClinicRoles([]);
     setDialogOpen(true);
   };
@@ -73,6 +75,7 @@ export function UsersModule() {
     setDisplayName(u.displayName);
     setPassword('');
     setIsAdmin(u.isAdmin);
+    setIsGuest(Boolean(u.isGuest));
     setClinicRoles([...u.clinicRoles]);
     setDialogOpen(true);
   };
@@ -82,6 +85,10 @@ export function UsersModule() {
       toast.error('Password is required for new users');
       return;
     }
+    if (isGuest && isAdmin) {
+      toast.error('Guest cannot be administrator');
+      return;
+    }
     setSaving(true);
     try {
       if (editing) {
@@ -89,7 +96,8 @@ export function UsersModule() {
           displayName,
           email,
           clinicRoles,
-          isAdmin,
+          isAdmin: isGuest ? false : isAdmin,
+          isGuest,
         };
         if (password.trim()) body.password = password;
         const res = await apiFetch(`/api/v1/users/${editing._id}`, {
@@ -109,7 +117,8 @@ export function UsersModule() {
             password,
             displayName,
             clinicRoles,
-            isAdmin,
+            isAdmin: isGuest ? false : isAdmin,
+            isGuest,
           }),
         });
         const j = (await res.json()) as { success?: boolean; message?: string };
@@ -176,7 +185,9 @@ export function UsersModule() {
                     <TableCell className="font-medium">{u.displayName}</TableCell>
                     <TableCell className="text-slate-600">{u.email}</TableCell>
                     <TableCell>
-                      {u.isAdmin ? (
+                      {u.isGuest ? (
+                        <Badge variant="secondary">Guest</Badge>
+                      ) : u.isAdmin ? (
                         <Badge>Admin</Badge>
                       ) : (
                         <span className="text-slate-500 text-sm">Doctor</span>
@@ -240,7 +251,26 @@ export function UsersModule() {
               />
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={isAdmin} onCheckedChange={(v) => setIsAdmin(v === true)} />
+              <Checkbox
+                checked={isGuest}
+                onCheckedChange={(v) => {
+                  const g = v === true;
+                  setIsGuest(g);
+                  if (g) setIsAdmin(false);
+                }}
+              />
+              Guest (view only)
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={isAdmin}
+                disabled={isGuest}
+                onCheckedChange={(v) => {
+                  const a = v === true;
+                  setIsAdmin(a);
+                  if (a) setIsGuest(false);
+                }}
+              />
               Administrator
             </label>
             <div className="space-y-1">
