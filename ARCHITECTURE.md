@@ -1,0 +1,241 @@
+# Bedaya — System Architecture
+
+This document describes the **FullStack-Bedaya** application: a single-page medical operations dashboard with an embedded API and file-backed persistence. Despite living under a “Next.js projects” folder, **this codebase is not Next.js**; it uses **Vite + React** for the client and **Express** for the server.
+
+---
+
+## 1. Purpose and scope
+
+Bedaya is a **clinic operations dashboard** for:
+
+- **Patients** — adult and pediatric registries (CRUD, search, pagination).
+- **Clinics** — visits per clinic type, statistics, date-range queries; access controlled by **clinic roles** per user.
+- **Labs** — lab tests (blood, urine, stool, creatinine/urea, etc.), statistics, patient-scoped lists.
+- **Pharmacy** — medicine inventory, stock updates, dispensing with stock checks, statistics.
+- **Audit logs** — append-only-style activity trail for domain changes (patients, labs, pharmacy, clinics).
+- **Users** — admin-only user management (email, roles, bootstrap on first run).
+
+All business data and users live in a **single JSON file** on disk (`data/bedaya-db.json`), suitable for single-node deployments without an external database.
+
+---
+
+## 2. High-level architecture
+
+```mermaid
+flowchart TB
+  subgraph Browser
+    SPA[React SPA - Vite build]
+    RQ[TanStack React Query]
+    Redux[Redux Toolkit]
+    SIO_C[socket.io-client]
+  end
+
+  subgraph Server["Node.js HTTP server"]
+    EXP[Express]
+    V1["/api/v1 REST"]
+    STATIC[Static dist - production]
+    VITE[Vite middleware - development only]
+    SIO_S[Socket.IO server]
+  end
+
+  subgraph Persistence
+    JSON[(bedaya-db.json)]
+  end
+
+  SPA --> RQ
+  SPA --> Redux
+  RQ -->|apiFetch Bearer + cookies| V1
+  SIO_C --> SIO_S
+  V1 --> EXP
+  EXP -->|loadDb / mutateDb| JSON
+  SIO_S -->|broadcast on change| SIO_C
+  EXP --> STATIC
+  EXP --> VITE
+```
+
+- **Development**: one process runs Express with Vite in middleware mode; the SPA and `/api/v1` share origin (e.g. port 3000).
+- **Production**: Express serves the built `dist/` assets, API under `/api/v1`, and Socket.IO on the same HTTP server.
+
+---
+
+## 3. Technology stack
+
+| Layer | Technology |
+|--------|------------|
+| UI | React 18, TypeScript |
+| Styling | Tailwind CSS 4 (`@tailwindcss/vite`) |
+| Components | Radix UI primitives, custom `src/components/ui/*`, Lucide icons |
+| Client state | Redux Toolkit (`auth`, domain slices, `ui`, `common`) |
+| Server state / caching | TanStack React Query v5 (`src/lib/queries.ts`, invalidation on realtime events) |
+| Routing | React Router v7 (`AppGate`, `/login`, authenticated `/*`) |
+| HTTP client | `fetch` via `apiFetch` / `apiFetchJson` (`src/lib/api.ts`) |
+| Realtime | Socket.IO (server `server/realtime.ts`, client `RealtimeSync.tsx`) |
+| Backend | Express 4, `compression`, `cookie-parser` |
+| Auth | JWT access tokens (sessionStorage) + httpOnly refresh cookie; bcrypt password hashing |
+| Persistence | Embedded JSON DB (`server/embeddedDb.ts` → `data/bedaya-db.json`) |
+| Build | Vite 6 (client), `tsc` for server (`server/tsconfig.json` → `dist-server/`) |
+| Runtime (scripts) | Bun or Node (`tsx` / `node` per `package.json` scripts) |
+
+---
+
+## 4. Repository layout
+
+| Path | Role |
+|------|------|
+| `src/` | React application: `App.tsx`, feature modules, `components/`, `store/`, `lib/`, `hooks/`, `utils/` |
+| `server/` | Express app: `dev.ts`, `prod.ts`, `routes/`, `middleware/`, `auth/`, `embeddedDb.ts`, `realtime.ts`, `patientJoin.ts` |
+| `data/bedaya-db.json` | Runtime database file (created if missing) |
+| `dist/` | Vite production build output |
+| `dist-server/` | Compiled server (from `npm run build:server`) |
+| `Images/` | Static image assets used by the UI |
+| `tools/` | Maintenance scripts (e.g. `fix-imports.js`) |
+
+Package name in `package.json` may still reference a template name; the working name in code and docs is **Bedaya**.
+
+---
+
+## 5. Client architecture
+
+### 5.1 Entry and shell
+
+- **`main.tsx`** — Wraps the tree with `QueryClientProvider`, Redux `Provider`, and **`AppGate`** (not `App` directly).
+- **`AppGate.tsx`** — Handles auth lifecycle: `initializeAuth`, loading spinner, routes `/login` vs `/*`, registers `setUnauthorizedHandler` to logout on 401 after refresh failure. Authenticated users get **`RealtimeSync`** + **`App`**.
+
+### 5.2 Main UI (`App.tsx`)
+
+- **Layout**: Full-height flex; **`Sidebar`** drives `activeModule` state (string keys).
+- **Modules**: Renders one of `Dashboard`, `AdultsModule`, `PediatricsModule`, `ClinicsModule`, `LabsModule`, `PharmacyModule`, `LogsModule`, `UsersModule` based on `activeModule`.
+- **Authorization**: Non-admins need `clinicRoles` entries matching clinic IDs for clinic hubs; admins see everything; **Users** is admin-only.
+
+### 5.3 State management
+
+- **Redux** — Session-oriented and UI/domain state (`authSlice`, `patientsSlice`, `labsSlice`, `pharmacySlice`, `clinicsSlice`, `uiSlice`, `commonSlice`). Used for auth user and slices that mirror server entities where the UI still expects global state.
+- **React Query** — Server data fetching, caching, and refetch; keys centralized in `src/lib/queries.ts` (`queryKeys`).
+
+### 5.4 API layer (`src/lib/api.ts`)
+
+- Access token stored in **`sessionStorage`** under `bedaya_access_token`.
+- **`apiFetch`** attaches `Authorization: Bearer <token>`, uses **`credentials: 'include'`** for refresh cookie.
+- On **401**, attempts **`POST /api/v1/auth/refresh`** once, then retries; if refresh fails, calls **`onUnauthorized`** (logout + redirect to login).
+
+### 5.5 Realtime (`RealtimeSync.tsx`)
+
+- After **`GET /api/health`** succeeds, connects Socket.IO to the same origin (`path: '/socket.io'`).
+- Listens for **`dashboard:change`** with a `domain` (`patients` | `labs` | `pharmacy` | `clinics`) and **debounces** invalidation of the matching React Query subtrees and logs.
+- Listens for **`audit:log`** to invalidate log queries.
+- If health check fails (e.g. Vite-only dev without API), Socket.IO is skipped gracefully.
+
+### 5.6 Supporting utilities
+
+- **`hooks/useDailyTokenRefresh.ts`** — Proactive token refresh cadence for long sessions.
+- **`constants/clinics.ts`** — Clinic IDs aligned with server `server/constants/clinics.ts`.
+
+---
+
+## 6. Server architecture
+
+### 6.1 Process models
+
+| Script | Behavior |
+|--------|----------|
+| `dev` / `dev:node` | `server/dev.ts`: Express + **`/api/v1`** + Vite dev middleware + HTML transform for SPA + Socket.IO |
+| `dev:client` | Vite only (port 3000 in config); API calls would need proxy or separate server unless aligned |
+| `start` / `start:node` | `server/prod.ts`: Express + **`/api/v1`** + static `dist/` + SPA fallback + Socket.IO |
+
+### 6.2 HTTP API surface
+
+- **`GET /api/health`** — Liveness JSON.
+- **`/api/v1`** — Mounted **`createV1Router()`** from `server/routes/v1.ts`.
+
+**Auth** (`registerAuthRoutes` on the same router; paths are relative to `/api/v1`):
+
+- Public: `setup-required`, `bootstrap`, `login`, `refresh`, `logout`.
+- Other `/api/v1/*` routes use **`skipAuthOrAuthenticate`**: public auth paths skip JWT; everything else requires **`Authorization: Bearer`**.
+
+**Users** (`/api/v1/users`, **`requireAdmin`**): list/create/update/delete users; clinic role validation via shared constants.
+
+**Domain routes** (all authenticated except where mounted before auth — here auth wraps the whole v1 router with exceptions for public paths): patients (adults/pediatrics CRUD + list), labs (tests, statistics, patient/recent), pharmacy (medicines, stock, dispensing, statistics), clinics (visits, statistics, filters), logs (audit list with limit).
+
+Responses generally follow `{ success, data, message }` or paginated shapes for lists.
+
+### 6.3 Embedded database (`server/embeddedDb.ts`)
+
+- Single file: **`data/bedaya-db.json`** (under project root relative to server bundle location).
+- **Schema** (conceptual): `adultPatients`, `pediatricPatients`, `labTests`, `medicines`, `dispensing`, `clinicVisits`, `auditLogs`, `users`, `refreshTokens`.
+- **Operations**: `loadDb()` reads/merges with defaults; `mutateDb(fn)` loads, mutates in memory, `saveDb` writes atomically (full file rewrite).
+- Concurrency: single Node process assumed; no multi-writer locking.
+
+### 6.4 Realtime (`server/realtime.ts`)
+
+- **`setDashboardIo(io)`** called from `dev.ts` / `prod.ts` after creating the Socket.IO server.
+- **`broadcastDashboardChange(domain)`** — emitted on mutating writes that affect dashboards (`io.emit('dashboard:change', { domain })`).
+- **`broadcastAuditLog(log)`** — emitted when a new audit entry is appended.
+
+### 6.5 Cross-cutting concerns
+
+- **`server/patientJoin.ts`** — Resolves patient display names when returning lab/dispensing/clinic records that reference `patientId`.
+- **`server/middleware/auth.ts`** — JWT verification, `req.authUser`, `requireAdmin`.
+- **`server/auth/jwt.ts`** — Sign/verify access tokens; refresh TTL used for cookie lifetime.
+
+### 6.6 Audit trail
+
+- `pushAuditLog` in `v1.ts` writes to `auditLogs` (capped length server-side), then broadcasts dashboard + audit events for live UI updates.
+
+---
+
+## 7. Security model (summary)
+
+- **Passwords**: Stored as bcrypt hashes in `users`.
+- **Sessions**: Short-lived **JWT access** in memory/sessionStorage; **refresh** token in **httpOnly** cookie (`bedaya_refresh`), hashed in DB.
+- **Authorization**: JWT claims carry `isAdmin` and `clinicRoles`; UI enforces clinic visibility; API enforces admin for `/users` and JWT for other protected routes.
+- **Production cookies**: `secure: true` when `NODE_ENV === 'production'`.
+
+---
+
+## 8. Build and deployment
+
+1. **Client**: `npm run build` (or `bun run build`) → `dist/`.
+2. **Server**: `npm run build:server` → `dist-server/`.
+3. **Run**: `npm run start:node` (or `bun ./server/prod.ts` if using Bun) with `PORT` / `HOST` as needed; ensure `data/` is writable and persistent on the host.
+
+Single binary layout: one Node (or Bun) process serves API, static files, and WebSocket.
+
+---
+
+## 9. Data flow examples
+
+### 9.1 Authenticated CRUD
+
+1. User logs in → tokens issued; access token in sessionStorage; refresh cookie set.
+2. UI calls `apiFetch('/api/v1/...')` → JWT attached.
+3. Route handler `mutateDb` → JSON file updated → `pushAuditLog` → `broadcastDashboardChange` + `broadcastAuditLog`.
+4. All connected clients’ React Query caches invalidate for that domain → UI refetches.
+
+### 9.2 Clinic access
+
+1. User’s `clinicRoles` (from JWT / Redux) must include the clinic id for `ClinicsModule` when `activeModule` is that clinic.
+2. Admins bypass clinic checks for navigation; non-admins see “No access” for unauthorized clinics.
+
+---
+
+## 10. Extension points
+
+- **New API routes**: Add handlers in `server/routes/v1.ts` (or split routers) and mirror types/query keys on the client.
+- **New domains**: Extend `DashboardDomain` in `realtime.ts` and `RealtimeSync`’s `domainToQueryKey` if you add new invalidate groups.
+- **External DB**: Replace `loadDb`/`mutateDb` with a database client; keep route shapes stable to minimize UI churn.
+
+---
+
+## 11. Related files (quick reference)
+
+| Concern | Primary files |
+|--------|----------------|
+| API router | `server/routes/v1.ts`, `server/routes/authRoutes.ts`, `server/routes/usersRoutes.ts` |
+| DB | `server/embeddedDb.ts`, `data/bedaya-db.json` |
+| Production server | `server/prod.ts` |
+| Dev server | `server/dev.ts` |
+| Client bootstrap | `src/main.tsx`, `src/components/AppGate.tsx` |
+| API client | `src/lib/api.ts` |
+| Realtime | `server/realtime.ts`, `src/RealtimeSync.tsx` |
+
+This architecture prioritizes **simplicity**, **single-process deployment**, and **live multi-tab updates** via Socket.IO without requiring a separate database service for typical demo or small-clinic scenarios.
