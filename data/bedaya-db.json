@@ -1,0 +1,836 @@
+{
+  "adultPatients": [
+    {
+      "houseNumber": "",
+      "pov": false,
+      "patientName": "",
+      "sex": "female",
+      "age": 0,
+      "complaints": [],
+      "pastHistory": {
+        "diabetes": false,
+        "hypertension": false,
+        "HCV": false,
+        "RHD": false
+      },
+      "allergies": {
+        "hasAllergy": false
+      },
+      "surgery": {
+        "ICU": false,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": false,
+        "antiepileptic": false,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": false,
+        "hypertension": false,
+        "diabetes": false
+      },
+      "vitals": {},
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": false,
+          "central": false
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {},
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": false,
+        "obstetricGynecology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "fea71f80-aa32-408c-b3c2-25b47150b1a0",
+      "patientCode": "A-mn6f4j7j-c2ng36",
+      "createdAt": "2026-03-25T19:10:06.655Z",
+      "updatedAt": "2026-03-25T19:10:06.655Z"
+    },
+    {
+      "houseNumber": "110",
+      "patientCode": "15",
+      "pov": false,
+      "patientName": "Yousef",
+      "sex": "male",
+      "age": 20,
+      "occupation": "طالب",
+      "mobileNumber": "01066896474",
+      "maritalStatus": "divorced",
+      "ifMarriedChildren": 2,
+      "ageOfYoungest": 2,
+      "educationLevel": "Primary",
+      "smoking": {
+        "status": "no",
+        "rate": "2",
+        "type": "سيجار"
+      },
+      "menstruation": {
+        "regular": false,
+        "gravidaNumber": 2,
+        "abortionNumber": 2
+      },
+      "contraception": {
+        "using": true,
+        "method": [
+          "COC"
+        ]
+      },
+      "complaints": [
+        "Headache",
+        "Ear Pain",
+        "Blurred Vision"
+      ],
+      "pastHistory": {
+        "diabetes": true,
+        "hypertension": true,
+        "HCV": false,
+        "RHD": false
+      },
+      "allergies": {
+        "hasAllergy": true,
+        "details": "strawberry"
+      },
+      "bloodTransfusion": {
+        "received": false,
+        "duration": "2 per week"
+      },
+      "surgery": {
+        "ICU": true,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": true,
+        "antiepileptic": true,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": true,
+        "hypertension": true,
+        "diabetes": true
+      },
+      "vitals": {
+        "BP": "120/80",
+        "HR": 20,
+        "RBS": 5,
+        "temperature": 37,
+        "SpO2": 99
+      },
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": true,
+          "central": true
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {
+        "weight": 82,
+        "height": 175,
+        "BMI": 26.8
+      },
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": true,
+        "cardiology": true,
+        "surgery": true,
+        "ophthalmology": true,
+        "obstetricGynecology": true,
+        "ENT": true,
+        "dermatology": true,
+        "orthopedics": true,
+        "dental": true,
+        "goHome": false
+      },
+      "_id": "843fb257-c907-4c76-abd9-1a6394315da1",
+      "createdAt": "2026-03-25T19:08:08.452Z",
+      "updatedAt": "2026-03-25T19:09:34.707Z"
+    },
+    {
+      "houseNumber": "1111",
+      "patientCode": "111",
+      "pov": true,
+      "patientName": "عبدالله أسامة عبدالفتاح ",
+      "sex": "female",
+      "age": 13,
+      "occupation": "فلاح",
+      "mobileNumber": "010938077",
+      "maritalStatus": "married",
+      "ifMarriedChildren": 12,
+      "ageOfYoungest": 51,
+      "educationLevel": "University",
+      "smoking": {
+        "status": "yes",
+        "rate": "12",
+        "type": "شيشة"
+      },
+      "menstruation": {
+        "regular": false
+      },
+      "contraception": {
+        "using": true,
+        "method": []
+      },
+      "complaints": [
+        "Headache"
+      ],
+      "pastHistory": {
+        "diabetes": true,
+        "hypertension": true,
+        "HCV": true,
+        "RHD": true,
+        "others": "IHD"
+      },
+      "allergies": {
+        "hasAllergy": true,
+        "details": "فراولة"
+      },
+      "bloodTransfusion": {
+        "received": false,
+        "duration": "010001"
+      },
+      "surgery": {
+        "ICU": true,
+        "operation": true
+      },
+      "chronicMedications": {
+        "antiHTN": true,
+        "oralHypoglycemic": true,
+        "antiepileptic": true,
+        "antidiuretic": true,
+        "others": "Paracetamol "
+      },
+      "familyHistory": {
+        "similar": true,
+        "hypertension": true,
+        "diabetes": true
+      },
+      "vitals": {
+        "BP": "120/80",
+        "HR": 60,
+        "RBS": 120,
+        "temperature": 35,
+        "SpO2": 99
+      },
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": true,
+          "central": true
+        },
+        "jaundice": true,
+        "pallor": true
+      },
+      "anthropometry": {
+        "weight": 56565,
+        "height": 31,
+        "BMI": 588605.6
+      },
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": true,
+        "cardiology": true,
+        "surgery": true,
+        "ophthalmology": true,
+        "obstetricGynecology": true,
+        "ENT": true,
+        "dermatology": true,
+        "orthopedics": true,
+        "dental": true,
+        "goHome": false
+      },
+      "_id": "2503f16f-1aed-4d2d-ae6c-b9c39bdbc1c1",
+      "createdAt": "2026-03-25T11:25:47.315Z",
+      "updatedAt": "2026-03-25T11:32:43.762Z"
+    },
+    {
+      "houseNumber": "",
+      "pov": false,
+      "patientName": ".",
+      "sex": "female",
+      "age": 0,
+      "complaints": [],
+      "pastHistory": {
+        "diabetes": false,
+        "hypertension": false,
+        "HCV": false,
+        "RHD": false
+      },
+      "allergies": {
+        "hasAllergy": false
+      },
+      "surgery": {
+        "ICU": false,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": false,
+        "antiepileptic": false,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": false,
+        "hypertension": false,
+        "diabetes": false
+      },
+      "vitals": {},
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": false,
+          "central": false
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {},
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": false,
+        "obstetricGynecology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "ec03c81d-8c8a-4f03-b273-7844834035c5",
+      "patientCode": "A-mn5xn4u3-jp44v5",
+      "createdAt": "2026-03-25T11:00:41.403Z",
+      "updatedAt": "2026-03-25T11:47:06.213Z"
+    },
+    {
+      "houseNumber": "لللل",
+      "pov": false,
+      "patientName": "",
+      "sex": "female",
+      "age": 0,
+      "complaints": [],
+      "pastHistory": {
+        "diabetes": false,
+        "hypertension": false,
+        "HCV": false,
+        "RHD": false
+      },
+      "allergies": {
+        "hasAllergy": false
+      },
+      "surgery": {
+        "ICU": false,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": false,
+        "antiepileptic": false,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": false,
+        "hypertension": false,
+        "diabetes": false
+      },
+      "vitals": {},
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": false,
+          "central": false
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {},
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": false,
+        "obstetricGynecology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "b023994a-177f-4993-9124-ca8abf7aec41",
+      "patientCode": "A-mn5xmihj-m9xesn",
+      "createdAt": "2026-03-25T11:00:12.439Z",
+      "updatedAt": "2026-03-25T11:00:12.439Z"
+    },
+    {
+      "houseNumber": "",
+      "pov": false,
+      "patientName": "ahmed",
+      "sex": "male",
+      "age": 60,
+      "complaints": [],
+      "pastHistory": {
+        "diabetes": false,
+        "hypertension": false,
+        "HCV": false,
+        "RHD": false
+      },
+      "allergies": {
+        "hasAllergy": false
+      },
+      "surgery": {
+        "ICU": false,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": false,
+        "antiepileptic": false,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": false,
+        "hypertension": false,
+        "diabetes": false
+      },
+      "vitals": {},
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": false,
+          "central": false
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {},
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": false,
+        "obstetricGynecology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "5fdf5e7b-10ff-4304-858c-be30001e7fdb",
+      "patientCode": "A-mn5fpxr6-t9k2vk",
+      "createdAt": "2026-03-25T02:38:59.106Z",
+      "updatedAt": "2026-03-25T11:32:27.788Z",
+      "maritalStatus": "single",
+      "smoking": {
+        "status": "yes",
+        "rate": "6"
+      },
+      "educationLevel": "University",
+      "mobileNumber": "01131235231"
+    }
+  ],
+  "pediatricPatients": [
+    {
+      "houseNumber": "",
+      "patientCode": "P-mn6fu1rj-1zfrk0",
+      "pov": false,
+      "patientName": "",
+      "sex": "female",
+      "age": 0,
+      "complaints": [],
+      "immunization": "none",
+      "vitals": {},
+      "anthropometry": {},
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "27af3aad-334e-4c68-bd9d-f5b46a856e8e",
+      "createdAt": "2026-03-25T19:29:57.103Z",
+      "updatedAt": "2026-03-25T19:29:57.103Z"
+    },
+    {
+      "houseNumber": "",
+      "patientCode": "P-mn615ws5-0we46z",
+      "pov": false,
+      "patientName": "",
+      "sex": "female",
+      "age": 0,
+      "complaints": [],
+      "immunization": "none",
+      "vitals": {},
+      "anthropometry": {},
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "56a516df-20ed-4434-b08c-af6fa2b40faf",
+      "createdAt": "2026-03-25T12:39:16.277Z",
+      "updatedAt": "2026-03-25T12:39:16.277Z"
+    }
+  ],
+  "labTests": [],
+  "medicines": [],
+  "dispensing": [],
+  "clinicVisits": [
+    {
+      "patientId": "ec03c81d-8c8a-4f03-b273-7844834035c5",
+      "patientName": ".",
+      "patientCode": "A-mn5xn4u3-jp44v5",
+      "clinicType": "orthopedics",
+      "diagnosis": [],
+      "treatment": [],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T19:21:54.815Z",
+      "_id": "7efb593d-49e8-4ba2-9ae2-fef524044a33",
+      "createdAt": "2026-03-25T19:21:55.281Z",
+      "updatedAt": "2026-03-25T19:21:55.281Z"
+    },
+    {
+      "patientId": "2503f16f-1aed-4d2d-ae6c-b9c39bdbc1c1",
+      "patientName": "عبدالله أسامة عبدالفتاح ",
+      "patientCode": "111",
+      "clinicType": "orthopedics",
+      "diagnosis": [
+        "COPD"
+      ],
+      "treatment": [
+        "Oral hypoglycemics"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T11:39:34.830Z",
+      "_id": "3caf81fd-0780-4ad8-8e44-0474b5b9e421",
+      "createdAt": "2026-03-25T11:39:36.017Z",
+      "updatedAt": "2026-03-25T11:39:36.017Z"
+    },
+    {
+      "patientId": "2503f16f-1aed-4d2d-ae6c-b9c39bdbc1c1",
+      "patientName": "عبدالله أسامة عبدالفتاح ",
+      "patientCode": "111",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Hypertension"
+      ],
+      "treatment": [
+        "Pain relief medication"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T11:36:06.840Z",
+      "_id": "eb2834d4-27f7-49d8-8328-e70cc8931656",
+      "createdAt": "2026-03-25T11:36:08.020Z",
+      "updatedAt": "2026-03-25T11:36:08.020Z"
+    },
+    {
+      "patientId": "2503f16f-1aed-4d2d-ae6c-b9c39bdbc1c1",
+      "patientName": "عبدالله أسامة عبدالفتاح ",
+      "patientCode": "111",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Acute Bronchitis"
+      ],
+      "treatment": [
+        "Antihypertensives"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T11:33:20.853Z",
+      "_id": "f8e34faf-e566-4d63-925f-fccb62ecfb53",
+      "createdAt": "2026-03-25T11:33:20.858Z",
+      "updatedAt": "2026-03-25T11:33:20.858Z"
+    },
+    {
+      "patientId": "5fdf5e7b-10ff-4304-858c-be30001e7fdb",
+      "patientName": "ahmed",
+      "patientCode": "A-mn5fpxr6-t9k2vk",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Type 2 Diabetes"
+      ],
+      "treatment": [
+        "Anti-inflammatory drugs"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T10:42:35.855Z",
+      "_id": "2263859d-2071-429c-b1c7-16510bd421c0",
+      "createdAt": "2026-03-25T10:42:36.026Z",
+      "updatedAt": "2026-03-25T10:42:36.026Z"
+    },
+    {
+      "patientId": "5fdf5e7b-10ff-4304-858c-be30001e7fdb",
+      "patientName": "ahmed",
+      "patientCode": "A-mn5fpxr6-t9k2vk",
+      "clinicType": "cardiology",
+      "diagnosis": [
+        "Tonsillitis"
+      ],
+      "treatment": [
+        "Pain relief medication"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T09:57:09.313Z",
+      "_id": "49fadf00-3b1f-404a-8c55-80943e344312",
+      "createdAt": "2026-03-25T09:57:09.319Z",
+      "updatedAt": "2026-03-25T09:57:09.319Z"
+    },
+    {
+      "patientId": "5fdf5e7b-10ff-4304-858c-be30001e7fdb",
+      "patientCode": "A-mn5fpxr6-t9k2vk",
+      "clinicType": "orthopedics",
+      "diagnosis": [
+        "Type 2 Diabetes"
+      ],
+      "treatment": [
+        "Antihypertensives"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T09:47:54.170Z",
+      "_id": "d63c45de-d1c5-480e-aaf9-edca79b647bb",
+      "createdAt": "2026-03-25T09:47:54.174Z",
+      "updatedAt": "2026-03-25T09:47:54.174Z"
+    },
+    {
+      "patientId": "5fdf5e7b-10ff-4304-858c-be30001e7fdb",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Hypertension"
+      ],
+      "treatment": [
+        "Anti-inflammatory drugs"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-25T02:39:22.070Z",
+      "_id": "3c7d372e-f867-4d66-95ab-5c8906d3fb01",
+      "createdAt": "2026-03-25T02:39:22.074Z",
+      "updatedAt": "2026-03-25T02:39:22.074Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "9f7a342d-0267-49da-83bc-7c3da01215d4",
+      "at": "2026-03-25T19:29:57.115Z",
+      "domain": "patients",
+      "action": "create",
+      "entity": "pediatric-patient",
+      "entityId": "P-mn6fu1rj-1zfrk0",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE pediatric-patient (P-mn6fu1rj-1zfrk0) · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "239919b0-90ac-4909-b36f-aca77919536b",
+      "at": "2026-03-25T19:21:55.289Z",
+      "domain": "clinics",
+      "action": "create",
+      "entity": "clinic-visit",
+      "entityId": "7efb593d-49e8-4ba2-9ae2-fef524044a33",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE clinic-visit (7efb593d-49e8-4ba2-9ae2-fef524044a33) · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "cefd2a33-f539-4c9d-a586-2b3b974b0dba",
+      "at": "2026-03-25T19:10:06.665Z",
+      "domain": "patients",
+      "action": "create",
+      "entity": "adult-patient",
+      "entityId": "A-mn6f4j7j-c2ng36",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE adult-patient (A-mn6f4j7j-c2ng36) · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "53b86afb-6e42-4480-8db0-c19d0aa1ebaf",
+      "at": "2026-03-25T19:09:34.720Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "071fb641-6703-46d0-a15b-03c60fed8d30",
+      "at": "2026-03-25T19:09:26.221Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "20b634e9-210a-4832-9e1b-9d7ca9743aa7",
+      "at": "2026-03-25T19:09:18.658Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "8929ef63-030f-426d-87e0-933084408d82",
+      "at": "2026-03-25T19:09:08.109Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "a7dfa64a-913f-48c3-9ba5-6da5b1c5551d",
+      "at": "2026-03-25T19:08:58.072Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "32346b44-889b-4836-9eca-6cd31e033535",
+      "at": "2026-03-25T19:08:57.692Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "9e5c8f09-77c4-46ba-987b-642ca68343e9",
+      "at": "2026-03-25T19:08:41.834Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    },
+    {
+      "id": "75134cbb-d38f-4996-8f50-dfdf23c5b8d0",
+      "at": "2026-03-25T19:08:08.464Z",
+      "domain": "patients",
+      "action": "create",
+      "entity": "adult-patient",
+      "entityId": "15",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE adult-patient (15) — Yousef · abdullah (abdullah@gmail.com)"
+    }
+  ],
+  "users": [
+    {
+      "_id": "39c737c1-879f-4f04-b384-694eae92ca40",
+      "email": "ggwp55170@gmail.com",
+      "displayName": "moeAdminmoe",
+      "passwordHash": "$2a$10$vtB.7QF4Sw06rtxzgSoCXOqwvE5L1sqA8RLIPkwYpngT2veIWVX2G",
+      "clinicRoles": [
+        "orthopedics",
+        "internal-medicine",
+        "ophthalmology",
+        "obstetrics-gynecology",
+        "dermatology",
+        "dental",
+        "cardiology",
+        "surgery",
+        "ent",
+        "pediatrics-clinic"
+      ],
+      "isAdmin": true,
+      "createdAt": "2026-03-25T18:55:04.560Z",
+      "updatedAt": "2026-03-25T18:55:04.560Z"
+    },
+    {
+      "_id": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "email": "abdullah@gmail.com",
+      "displayName": "abdullah",
+      "passwordHash": "$2a$10$eD09iF2lIcjxN/dT62QPGuKl7U9p/Q1ZaTQeytPbUNvLBN/gjbGaK",
+      "clinicRoles": [],
+      "isAdmin": true,
+      "createdAt": "2026-03-25T18:59:07.171Z",
+      "updatedAt": "2026-03-25T18:59:07.171Z"
+    }
+  ],
+  "refreshTokens": [
+    {
+      "id": "f90da6d2-5c53-4e1e-8d88-2a0608d4ad60",
+      "userId": "39c737c1-879f-4f04-b384-694eae92ca40",
+      "tokenHash": "88a09a08dc4ce2191f3c424405f741f81a6ac379d2d9627ed1a178af353cb252",
+      "expiresAt": "2026-04-24T18:57:08.720Z",
+      "createdAt": "2026-03-25T18:57:08.720Z"
+    },
+    {
+      "id": "05093289-7b3f-4594-a34a-f0673e73d75d",
+      "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "tokenHash": "e57d4740e879b484d7de0c5994237c42c76900290fbcd45039bf46cd3cba05d0",
+      "expiresAt": "2026-04-24T18:59:40.949Z",
+      "createdAt": "2026-03-25T18:59:40.949Z"
+    },
+    {
+      "id": "87cab826-46c7-4682-b1b7-45f0825485ee",
+      "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "tokenHash": "f02737c58cf8b2a35eae3c5949ea6b43b757a2c229af137e88ae5daf1805283e",
+      "expiresAt": "2026-04-24T19:00:22.345Z",
+      "createdAt": "2026-03-25T19:00:22.345Z"
+    },
+    {
+      "id": "6e932843-150e-4a49-9e9b-0490f866fd82",
+      "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "tokenHash": "19be1ba9f980f31a8d5b6009e9f5a68993b44381dfd1b3e5a4f0ae34b5f0e1a2",
+      "expiresAt": "2026-04-24T19:00:30.686Z",
+      "createdAt": "2026-03-25T19:00:30.686Z"
+    }
+  ]
+}

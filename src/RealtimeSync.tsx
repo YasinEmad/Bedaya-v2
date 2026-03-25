@@ -1,0 +1,82 @@
+import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { io, type Socket } from 'socket.io-client';
+import { queryKeys } from './lib/queries';
+
+type DashboardDomain = 'patients' | 'labs' | 'pharmacy' | 'clinics';
+
+const DEBOUNCE_MS = 400;
+
+const domainToQueryKey: Record<DashboardDomain, unknown> = {
+  patients: queryKeys.patients.all,
+  labs: queryKeys.labs.all,
+  pharmacy: queryKeys.pharmacy.all,
+  clinics: queryKeys.clinics.all,
+};
+
+export function RealtimeSync() {
+  const queryClient = useQueryClient();
+  const pending = useRef<Set<DashboardDomain>>(new Set());
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let socket: Socket | null = null;
+    let cancelled = false;
+
+    fetch('/api/health')
+      .then((r) => {
+        if (!r.ok || cancelled) return;
+        socket = io({
+          path: '/socket.io',
+          // Let Socket.IO start with polling and upgrade when possible.
+          // This avoids "WebSocket is closed before the connection is established".
+          transports: ['polling', 'websocket'],
+        });
+
+        const scheduleFlush = () => {
+          if (timerRef.current) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => {
+            timerRef.current = null;
+            if (pending.current.size === 0) return;
+            const domains = new Set(pending.current);
+            pending.current.clear();
+            domains.forEach((domain) => {
+              void queryClient.invalidateQueries({
+                queryKey: domainToQueryKey[domain],
+                exact: false,
+              });
+            });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.logs.all,
+              exact: false,
+            });
+          }, DEBOUNCE_MS);
+        };
+
+        socket.on('dashboard:change', (payload: { domain?: DashboardDomain }) => {
+          if (payload?.domain) {
+            pending.current.add(payload.domain);
+          }
+          scheduleFlush();
+        });
+
+        socket.on('audit:log', () => {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.logs.all,
+            exact: false,
+          });
+        });
+      })
+      .catch(() => {
+        /* no embedded API (e.g. vite-only dev): skip Socket.IO */
+      });
+
+    return () => {
+      cancelled = true;
+      socket?.close();
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [queryClient]);
+
+  return null;
+}

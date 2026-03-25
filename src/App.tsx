@@ -1,0 +1,82 @@
+import React, { useState } from "react";
+import { AppSidebar as Sidebar, TopBar, Dashboard, AdultsModule, PediatricsModule, ClinicsModule, LabsModule, LogsModule, PharmacyModule, UsersModule } from "./components";
+import { useAppSelector } from "./store/hooks";
+import { CLINIC_IDS } from "./constants/clinics";
+import type { AuthUser } from "./store/slices/authSlice";
+
+function NoClinicAccess() {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[40vh] gap-2 text-center p-6">
+      <p className="text-lg font-medium text-slate-800">No access to this clinic</p>
+      <p className="text-sm text-slate-500">Ask an administrator to assign this clinic to your account.</p>
+    </div>
+  );
+}
+
+function canAccessClinicsHub(user: AuthUser | null) {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  return user.clinicRoles.length > 0;
+}
+
+export default function App() {
+  const [activeModule, setActiveModule] = useState("dashboard");
+  const user = useAppSelector((s) => s.auth.user);
+
+  const canAccessClinic = (clinicId: string) => {
+    if (!user) return false;
+    if (user.isAdmin) return true;
+    return user.clinicRoles.includes(clinicId);
+  };
+
+  const renderModule = () => {
+    if (CLINIC_IDS.includes(activeModule)) {
+      if (!canAccessClinic(activeModule)) return <NoClinicAccess />;
+      return <ClinicsModule activeClinic={activeModule} />;
+    }
+    if (activeModule.startsWith("labs")) {
+      return <LabsModule activeLabSection={activeModule} />;
+    }
+    switch (activeModule) {
+      case "dashboard":
+        return <Dashboard />;
+      case "adults":
+        return <AdultsModule />;
+      case "pediatrics":
+        return <PediatricsModule />;
+
+      case "clinics":
+        if (!canAccessClinicsHub(user)) return <NoClinicAccess />;
+        return <ClinicsModule activeClinic={"clinics"} />;
+      case "pharmacy":
+      case "pharmacy-inventory":
+      case "pharmacy-dispensing":
+        return <PharmacyModule activePharmacySection={activeModule} />;
+      case "logs":
+        return <LogsModule />;
+      case "users":
+        if (!user?.isAdmin) {
+          return (
+            <div className="flex flex-col items-center justify-center min-h-[40vh] gap-2 text-center p-6 text-slate-600">
+              You do not have permission to manage users.
+            </div>
+          );
+        }
+        return <UsersModule />;
+      default:
+        return <Dashboard />;
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-slate-50">
+      <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
+      <div className="flex-1 flex flex-col">
+        {/* <TopBar /> */}
+        <main className="flex-1 overflow-auto p-3">
+          {renderModule()}
+        </main>
+      </div>
+    </div>
+  );
+}

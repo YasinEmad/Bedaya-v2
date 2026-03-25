@@ -1,0 +1,322 @@
+import React, { useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+    useAdultPatientsQuery,
+    useClinicStatisticsQuery,
+    useLabStatisticsQuery,
+    useMedicinesQuery,
+    usePediatricPatientsQuery,
+} from "../lib/queries";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { logout } from "../store/slices/authSlice";
+import {
+    Activity,
+    Baby,
+    ChevronDown,
+    LayoutDashboard,
+    LogOut,
+    Pill,
+    TestTube,
+    Users,
+    Building2,
+} from "lucide-react";
+import BedayaLogo from '../assets/bedaya logo colored.png';
+interface SidebarProps {
+    activeModule: string;
+    setActiveModule: (module: string) => void;
+}
+
+function badgeStr(n: number | null | undefined, loading: boolean) {
+    if (loading) return "…";
+    if (n === null || n === undefined) return "0";
+    return String(n);
+}
+
+export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
+    const dispatch = useAppDispatch();
+    const navigate = useNavigate();
+    const user = useAppSelector((s) => s.auth.user);
+
+    const adultPatientsQuery = useAdultPatientsQuery({ page: 1, limit: 1 });
+    const pediatricPatientsQuery = usePediatricPatientsQuery({ page: 1, limit: 1 });
+    const clinicStatsQuery = useClinicStatisticsQuery();
+    const labStatsQuery = useLabStatisticsQuery();
+    const medicinesQuery = useMedicinesQuery();
+
+    const adultTotal = adultPatientsQuery.data?.pagination.total;
+    const pedTotal = pediatricPatientsQuery.data?.pagination.total;
+    const clinicTotal = clinicStatsQuery.data?.data.totalVisits;
+    const labTotal = labStatsQuery.data?.data.totalTests;
+    const medCount = medicinesQuery.data?.data.length;
+    const patientsLoading = adultPatientsQuery.isLoading || pediatricPatientsQuery.isLoading;
+    const clinicsLoading = clinicStatsQuery.isLoading;
+    const labsLoading = labStatsQuery.isLoading;
+    const pharmacyLoading = medicinesQuery.isLoading;
+
+    const [isClinicsOpen, setIsClinicsOpen] = useState(false);
+    const [isLabsOpen, setIsLabsOpen] = useState(false);
+    const [isPharmacyOpen, setIsPharmacyOpen] = useState(false);
+    const [isAdminOpen, setIsAdminOpen] = useState(false);
+
+    const allClinics = [
+        { id: "internal-medicine", name: "Internal Medicine" },
+        { id: "orthopedics", name: "Orthopedics" },
+        { id: "ophthalmology", name: "Ophthalmology" },
+        { id: "obstetrics-gynecology", name: "Obs & Gynecology" },
+        { id: "dermatology", name: "Dermatology" },
+        { id: "dental", name: "Dental" },
+        { id: "cardiology", name: "Cardiology" },
+        { id: "surgery", name: "Surgery" },
+        { id: "ent", name: "ENT" },
+        { id: "pediatrics-clinic", name: "Pediatrics" },
+    ];
+
+    const visibleClinics = useMemo(() => {
+        if (!user) return allClinics;
+        if (user.isAdmin) return allClinics;
+        return allClinics.filter((c) => user.clinicRoles.includes(c.id));
+    }, [user]);
+
+    const menuItems = useMemo(() => {
+        const adminSubItems = [
+            ...(user?.isAdmin ? [{ id: "users" as const, name: "Users" }] : []),
+            { id: "logs" as const, name: "Logs" },
+        ];
+
+        const core: Array<{
+            id: string;
+            label: string;
+            icon: typeof LayoutDashboard;
+            badge: string | null;
+            subItems?: { id: string; name: string }[];
+        }> = [
+            {
+                id: "dashboard",
+                label: "Dashboard",
+                icon: LayoutDashboard,
+                badge: null as string | null,
+            },
+            {
+                id: "adults",
+                label: "Adults",
+                icon: Users,
+                badge: badgeStr(adultTotal, patientsLoading),
+            },
+            {
+                id: "pediatrics",
+                label: "Pediatrics",
+                icon: Baby,
+                badge: badgeStr(pedTotal, patientsLoading),
+            },
+        ];
+
+        if (user && !user.isAdmin && visibleClinics.length === 0) {
+            /* skip clinics block */
+        } else {
+            core.push({
+                id: "clinics",
+                label: "Clinics",
+                icon: Building2,
+                badge: badgeStr(clinicTotal, clinicsLoading),
+                subItems: visibleClinics,
+            });
+        }
+
+        core.push(
+            {
+                id: "labs",
+                label: "Labs",
+                icon: TestTube,
+                badge: badgeStr(labTotal, labsLoading),
+                subItems: [
+                    { id: "labs-overall-status", name: "In/Out" },
+                    { id: "labs-blood", name: "Blood" },
+                    { id: "labs-urine", name: "Urine" },
+                    { id: "labs-stool", name: "Stool" },
+                    { id: "labs-cr_urea", name: "Cr/Urea" },
+                ],
+            },
+            {
+                id: "pharmacy",
+                label: "Pharmacy",
+                icon: Pill,
+                badge: badgeStr(medCount, pharmacyLoading),
+                subItems: [
+                    { id: "pharmacy-inventory", name: "Inventory Control" },
+                    { id: "pharmacy-dispensing", name: "Dispensing Operations" },
+                ],
+            },
+            {
+                id: "admin",
+                label: "Admin",
+                icon: Activity,
+                badge: null as string | null,
+                subItems: adminSubItems,
+            },
+        );
+
+        return core;
+    }, [
+        user,
+        visibleClinics,
+        adultTotal,
+        pedTotal,
+        clinicTotal,
+        labTotal,
+        medCount,
+        patientsLoading,
+        clinicsLoading,
+        labsLoading,
+        pharmacyLoading,
+    ]);
+
+    const initials = useMemo(() => {
+        const n = user?.displayName?.trim() || "?";
+        const parts = n.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        return n.slice(0, 2).toUpperCase();
+    }, [user?.displayName]);
+
+    const handleLogout = () => {
+        void dispatch(logout()).then(() => navigate("/login", { replace: true }));
+    };
+
+    return (
+        <div className="w-64 bg-white border-r border-border p-4 flex flex-col h-screen">
+            {/* Header */}
+            <div className="mb-8 px-2">
+                <div className="flex items-center gap-3">
+                    <div className="p-2 bg-green-50 rounded-lg">
+                        <img src={BedayaLogo} alt="Bedaya Caravan Logo" className="w-6 h-6 object-contain" />
+                    </div>
+                    <div>
+                        <h1 className="text-base font-bold text-slate-900 leading-tight">Bedaya Caravan</h1>
+                        <p className="text-xs text-slate-500 font-medium">Medical System</p>
+                    </div>
+                </div>
+            </div>
+
+            {/* Navigation */}
+            <nav className="flex-1 space-y-1 overflow-y-auto">
+                {menuItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeModule === item.id;
+
+                    if (item.subItems) {
+                        const isSubItemActive = item.subItems.some(subItem => activeModule.startsWith(subItem.id));
+                        const isParentOpen =
+                            item.id === "clinics"
+                                ? isClinicsOpen
+                                : item.id === "labs"
+                                  ? isLabsOpen
+                                  : item.id === "pharmacy"
+                                    ? isPharmacyOpen
+                                    : isAdminOpen;
+                        const showSubMenu = isParentOpen || isSubItemActive;
+                        const setIsOpen =
+                            item.id === "clinics" ? setIsClinicsOpen :
+                                (item.id === "labs" ? setIsLabsOpen : item.id === "pharmacy" ? setIsPharmacyOpen : setIsAdminOpen);
+
+                        return (
+                            <div key={item.id} className="mb-1">
+                                <button
+                                    onClick={() => {
+                                        setIsOpen((prev) => !prev);
+                                        setActiveModule(item.id);
+                                    }}
+                                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium ${isActive || isSubItemActive
+                                        ? "bg-primary text-primary-foreground shadow-sm shadow-green-200"
+                                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                        }`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <Icon className={`w-4 h-4 ${isActive || isSubItemActive ? "text-white" : "text-slate-500 group-hover:text-slate-900"}`} />
+                                        <span>{item.label}</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {item.badge && !showSubMenu && (
+                                            <span className="bg-green-100 text-green-700 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                                                {item.badge}
+                                            </span>
+                                        )}
+                                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showSubMenu ? "rotate-180" : ""} opacity-50`} />
+                                    </div>
+                                </button>
+                                
+                                <div
+                                    className={`overflow-hidden transition-all duration-300 ease-in-out ${showSubMenu ? 'max-h-[500px] opacity-100 mt-1' : 'max-h-0 opacity-0'}`}
+                                >
+                                    <div className="pl-1 space-y-0.5 border-l-2 border-slate-100 ml-4 my-1">
+                                        {item.subItems.map((subItem) => (
+                                            <button
+                                                key={subItem.id}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setActiveModule(subItem.id);
+                                                }}
+                                                className={`w-full text-left pl-3 pr-2 py-2 text-xs font-medium rounded-r-md transition-colors block border-l-2 -ml-[2px] ${activeModule === subItem.id
+                                                    ? "border-green-500 text-green-700 bg-green-50/50"
+                                                    : "border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                                                    }`}
+                                            >
+                                                {subItem.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    }
+
+                    return (
+                        <button
+                            key={item.id}
+                            onClick={() => setActiveModule(item.id)}
+                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium mb-1 ${isActive
+                                ? "bg-primary text-primary-foreground shadow-sm shadow-green-200"
+                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                }`}
+                        >
+                            <div className="flex items-center gap-3">
+                                <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500"}`} />
+                                <span>{item.label}</span>
+                            </div>
+                            {item.badge && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${isActive 
+                                    ? "bg-white/20 text-white" 
+                                    : "bg-slate-100 text-slate-600"}`}>
+                                    {item.badge}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
+            </nav>
+
+            {/* Footer Profile/User */}
+            <div className="pt-4 mt-4 border-t border-slate-100 space-y-2">
+                <div className="flex items-center gap-3 px-2 py-2 rounded-lg">
+                    <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 shrink-0">
+                        {initials}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-slate-900 truncate">
+                            {user?.displayName ?? "User"}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                            {user?.isAdmin ? "Administrator" : "Doctor"}
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 rounded-lg transition-colors"
+                >
+                    <LogOut className="w-4 h-4" />
+                    Log out
+                </button>
+            </div>
+        </div>
+    );
+}

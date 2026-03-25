@@ -1,0 +1,365 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
+import { Badge } from "@ui/badge";
+import { DataTable } from "@ui/data-table";
+import {
+  AddPatientToClinicForm,
+  type ClinicQueueSubmitPayload,
+} from "./AddPatientToClinicForm";
+import { toast } from "sonner";
+import {
+  Heart,
+  Bone,
+  Eye,
+  Baby,
+  Stethoscope,
+  Scissors,
+  Ear,
+  Users,
+  Plus,
+  Clock,
+  Loader2,
+} from "lucide-react";
+import { Button } from "@ui/button";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import {
+  fetchClinicStatistics,
+  fetchClinicVisitsByType,
+  createClinicVisit,
+  type ClinicVisit,
+} from "../store/slices/clinicsSlice";
+import { fetchAdultPatients, fetchPediatricPatients } from "../store/slices/patientsSlice";
+import { resolvePatientCode } from "../utils/patientDisplay";
+import { formatLocalDateTime } from "../utils/dateTime";
+
+interface ClinicsModuleProps {
+  activeClinic: string;
+}
+
+const CLINIC_META: Array<{
+  id: ClinicVisit["clinicType"];
+  name: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+}> = [
+  {
+    id: "internal-medicine",
+    name: "Internal Medicine",
+    icon: Stethoscope,
+    color: "bg-blue-100 text-blue-600",
+  },
+  {
+    id: "orthopedics",
+    name: "Orthopedics",
+    icon: Bone,
+    color: "bg-green-100 text-green-600",
+  },
+  {
+    id: "ophthalmology",
+    name: "Ophthalmology",
+    icon: Eye,
+    color: "bg-purple-100 text-purple-600",
+  },
+  {
+    id: "obstetrics-gynecology",
+    name: "Obs & Gynecology",
+    icon: Baby,
+    color: "bg-pink-100 text-pink-600",
+  },
+  {
+    id: "dermatology",
+    name: "Dermatology",
+    icon: Users,
+    color: "bg-yellow-100 text-yellow-600",
+  },
+  { id: "dental", name: "Dental", icon: Users, color: "bg-cyan-100 text-cyan-600" },
+  {
+    id: "cardiology",
+    name: "Cardiology",
+    icon: Heart,
+    color: "bg-red-100 text-red-600",
+  },
+  {
+    id: "surgery",
+    name: "Surgery",
+    icon: Scissors,
+    color: "bg-orange-100 text-orange-600",
+  },
+  { id: "ent", name: "ENT", icon: Ear, color: "bg-indigo-100 text-indigo-600" },
+  {
+    id: "pediatrics-clinic",
+    name: "Pediatrics",
+    icon: Baby,
+    color: "bg-rose-100 text-rose-600",
+  },
+];
+
+function isClinicType(id: string): id is ClinicVisit["clinicType"] {
+  return CLINIC_META.some((c) => c.id === id);
+}
+
+export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
+  const dispatch = useAppDispatch();
+  const { statistics, clinicVisits, loading } = useAppSelector((s) => s.clinics);
+  const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+  const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
+
+  useEffect(() => {
+    dispatch(fetchClinicStatistics());
+    dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
+    dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (isClinicType(activeClinic)) {
+      dispatch(fetchClinicVisitsByType(activeClinic));
+    }
+  }, [activeClinic, dispatch]);
+
+  const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
+
+  const visitRows = useMemo(
+    () =>
+      clinicVisits.map((v) => ({
+        patientCode: resolvePatientCode(
+          v.patientId,
+          adultPatients,
+          pediatricPatients,
+          v.patientCode
+        ),
+        name: v.patientName,
+        time: formatLocalDateTime(v.visitDate || v.createdAt),
+        diagnosis: v.diagnosis.join(", "),
+        treatment: v.treatment.join(", "),
+      })),
+    [clinicVisits, adultPatients, pediatricPatients]
+  );
+
+  const patientColumns = [
+    {
+      key: "patientCode",
+      header: "Patient code",
+      width: "w-40",
+      render: (value: string) => (
+        <span className="font-mono text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded font-medium whitespace-nowrap">
+          {value}
+        </span>
+      ),
+    },
+    {
+      key: "name",
+      header: "Name",
+      width: "w-48",
+      render: (value: string) => (
+        <span className="font-medium text-sm text-slate-900">{value}</span>
+      ),
+    },
+    {
+      key: "diagnosis",
+      header: "Diagnosis",
+      width: "flex-1",
+      render: (value: string) => (
+        <span className="text-sm text-slate-700">{value}</span>
+      ),
+    },
+    {
+      key: "treatment",
+      header: "Treatment",
+      width: "flex-1",
+      sortable: false,
+      render: (value: string) => (
+        <div className="flex flex-wrap gap-1.5">
+          {value.split(",").map((treatment, idx) => (
+            <Badge
+              key={idx}
+              variant="outline"
+              className="text-xs bg-green-50 text-green-700 border-green-200"
+            >
+              {treatment.trim()}
+            </Badge>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: "time",
+      header: "Time",
+      width: "w-48",
+      render: (value: string) => (
+        <span className="text-xs text-slate-600 whitespace-nowrap">{value}</span>
+      ),
+    },
+  ];
+
+  const handleAddPatientSubmit = async (data: ClinicQueueSubmitPayload) => {
+    if (!selectedClinic) return;
+    const p = [...adultPatients, ...pediatricPatients].find(
+      (x) => x._id === data.patientId
+    );
+    try {
+      await dispatch(
+        createClinicVisit({
+          patientId: data.patientId,
+          patientName: data.patientName,
+          patientCode: p?.patientCode,
+          clinicType: selectedClinic.id,
+          diagnosis: data.selectedDiagnoses,
+          treatment: data.selectedTreatments,
+          doctorName: "—",
+          status: "completed",
+          visitDate: new Date().toISOString(),
+        })
+      ).unwrap();
+      toast.success("Visit recorded", {
+        description: `${data.patientName} — ${selectedClinic.name}`,
+      });
+      setIsAddPatientFormOpen(false);
+      dispatch(fetchClinicVisitsByType(selectedClinic.id));
+      dispatch(fetchClinicStatistics());
+    } catch {
+      toast.error("Failed to save visit");
+    }
+  };
+
+  if (selectedClinic) {
+    const waiting =
+      statistics?.visitsByClinic[selectedClinic.id] ?? visitRows.length;
+
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300">
+        <div className="flex items-center justify-between bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div
+              className={`p-3 rounded-xl ${selectedClinic.color
+                .replace("text-", "bg-")
+                .replace("100", "50")}`}
+            >
+              <selectedClinic.icon
+                className={`w-8 h-8 ${selectedClinic.color.split(" ")[1]}`}
+              />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">
+                {selectedClinic.name}
+              </h1>
+              <div className="flex items-center gap-3 text-sm text-slate-500 mt-1">
+                <span className="flex items-center gap-1">
+                  <Users className="w-4 h-4" /> {waiting} visits recorded
+                </span>
+                <span className="w-1 h-1 rounded-full bg-slate-300" />
+                <span>Physician: —</span>
+              </div>
+            </div>
+          </div>
+          <Button
+            onClick={() => setIsAddPatientFormOpen(true)}
+            className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Add visit
+          </Button>
+        </div>
+
+        <Card className="border-slate-100 shadow-sm overflow-hidden">
+          <CardHeader className="bg-slate-50/50 border-b border-slate-100 pb-4">
+            <CardTitle className="text-base font-semibold text-slate-800">
+              Visits
+            </CardTitle>
+            <p className="text-sm text-slate-500">
+              Loaded from the clinic API for this specialty
+            </p>
+          </CardHeader>
+          <CardContent className="p-0">
+            {loading && visitRows.length === 0 ? (
+              <div className="flex justify-center py-12 text-slate-500">
+                <Loader2 className="w-8 h-8 animate-spin" />
+              </div>
+            ) : (
+              <DataTable columns={patientColumns} data={visitRows} />
+            )}
+          </CardContent>
+        </Card>
+
+        <AddPatientToClinicForm
+          open={isAddPatientFormOpen}
+          onOpenChange={setIsAddPatientFormOpen}
+          onSubmit={handleAddPatientSubmit}
+          clinicName={selectedClinic.name}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+          Medical Clinics
+        </h1>
+        <p className="text-slate-500 mt-1">
+          Visit counts from recorded visits (open a clinic from the sidebar)
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        {CLINIC_META.map((clinic) => {
+          const Icon = clinic.icon;
+          const count = statistics?.visitsByClinic[clinic.id] ?? 0;
+
+          return (
+            <Card
+              key={clinic.id}
+              className="bg-white border-slate-100 shadow-sm hover:shadow-md hover:border-slate-200 transition-all duration-200 group"
+            >
+              <CardContent className="p-5">
+                <div className="flex items-start justify-between mb-4">
+                  <div
+                    className={`p-3 rounded-xl transition-colors group-hover:scale-105 duration-200 ${clinic.color.replace("text-", "bg-").split(" ")[0]}`}
+                  >
+                    <Icon className={`w-6 h-6 ${clinic.color.split(" ")[1]}`} />
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className="bg-white font-normal text-green-600 border-green-200 bg-green-50"
+                  >
+                    Active
+                  </Badge>
+                </div>
+
+                <div>
+                  <h3 className="font-bold text-slate-900 text-lg group-hover:text-primary transition-colors">
+                    {clinic.name}
+                  </h3>
+                  <p className="text-sm text-slate-500 font-medium mt-1">
+                    Physician: —
+                  </p>
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-slate-50 grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">
+                      Visits
+                    </p>
+                    <p className="text-xl font-bold text-slate-900 mt-0.5">
+                      {count}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">
+                      Wait
+                    </p>
+                    <p className="text-sm font-bold text-slate-700 mt-1.5 flex items-center justify-end gap-1">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />—
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+

@@ -1,0 +1,635 @@
+import React, { useState, useEffect, useMemo } from "react";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import { resolvePatientCode } from "../utils/patientDisplay";
+import { formatLocalDateTime } from "../utils/dateTime";
+import type { LabTest } from "../store/slices/labsSlice";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import {
+  fetchRecentLabTests,
+  fetchLabStatistics,
+  createLabTest,
+} from "../store/slices/labsSlice";
+import {
+  fetchAdultPatients,
+  fetchPediatricPatients,
+} from "../store/slices/patientsSlice";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@ui/card";
+import { Badge } from "@ui/badge";
+import { DataTable } from "@ui/data-table";
+import { Button } from "@ui/button";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@ui/dialog";
+import { Input } from "@ui/input";
+import { Label } from "@ui/label";
+import { RadioGroup, RadioGroupItem } from "@ui/radio-group";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@ui/select";
+import { HorizontalLine } from "@ui/horizontal-line";
+
+interface UrineLabsModuleProps {
+  activeLabSection?: string;
+}
+
+// Pre-defined options for urine fields
+const urineColours = ["Yellow", "Straw", "Amber", "Orange", "Red", "Brown", "Green", "Blue"];
+const urineClarity = ["Clear", "Slightly Cloudy", "Cloudy", "Turbid", "Flocculent"];
+const absentPresentOptions = ["-ve", "+ve", "Absent", "Present"];
+const urineOdours = ["Aromatic", "Fruity", "Ammoniacal", "Foul", "Maple Syrup"];
+const urineWBCsRBCsOptions = ["0-2/HPF", "2-5/HPF", "5-10/HPF", ">10/HPF", "Present", "Absent"];
+const urineGlucoseOptions = ["Negative", "+", "++", "+++", "++++"];
+const urineProteinOptions = ["Negative", "Trace", "+", "++", "+++", "++++"];
+const urineKetoneOptions = ["Negative", "+", "++", "+++"];
+const urineBilirubinOptions = ["Negative", "+", "++", "+++"];
+const urineUrobilinogenOptions = ["Normal", "Increased", "Decreased"];
+const urineNitriteOptions = ["Negative", "Positive"];
+const urineLeukocyteOptions = ["Negative", "Trace", "+", "++", "+++"];
+const urineBloodOptions = ["Negative", "Trace", "+", "++", "+++"];
+const urineSpecificGravityOptions = ["1.000", "1.005", "1.010", "1.015", "1.020", "1.025", "1.030"];
+const urinePHOptions = ["4.5", "5.0", "5.5", "6.0", "6.5", "7.0", "7.5", "8.0"];
+const urineCrystalsOptions = ["Absent", "Present (Calcium Oxalate)", "Present (Triple Phosphate)", "Present (Uric Acid)", "Present (Cystine)"];
+const urineCastsOptions = ["Absent", "Hyaline", "RBC Casts", "WBC Casts", "Granular", "Waxy"];
+const urineBacteriaOptions = ["Absent", "Few", "Moderate", "Many"];
+const urineYeastOptions = ["Absent", "Present"];
+
+export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
+  const dispatch = useAppDispatch();
+  const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
+  const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+
+  useEffect(() => {
+    dispatch(fetchRecentLabTests());
+    dispatch(fetchLabStatistics());
+    dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
+    dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
+  }, [dispatch]);
+
+  const patientOptions = useMemo(
+    () => [
+      ...adultPatients.map((p) => ({
+        id: p._id,
+        label: `${p.patientName} (${p.patientCode})`,
+      })),
+      ...pediatricPatients.map((p) => ({
+        id: p._id,
+        label: `${p.patientName} (${p.patientCode})`,
+      })),
+    ],
+    [adultPatients, pediatricPatients]
+  );
+
+  const filteredPatients = useMemo(
+    () =>
+      recentTests
+        .filter((t) => t.testType === "urine")
+        .map((t) => {
+          const lt = t as LabTest;
+          return {
+            patientCode: resolvePatientCode(
+              t.patientId,
+              adultPatients,
+              pediatricPatients,
+              lt.patientCode
+            ),
+            name: t.patientName,
+            time: formatLocalDateTime(lt.testDate || lt.createdAt),
+            urine: t.status,
+          };
+        }),
+    [recentTests, adultPatients, pediatricPatients]
+  );
+
+  // Urine Test Dialog States
+  const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
+  const [urinePatientId, setUrinePatientId] = useState("");
+  const [urinePatientName, setUrinePatientName] = useState("");
+
+  // Physical data
+  const [urineColour, setUrineColour] = useState("");
+  const [urineClarityState, setUrineClarityState] = useState("");
+  const [urineOdour, setUrineOdour] = useState("");
+
+  // Chemical data
+  const [urineGlucose, setUrineGlucose] = useState("");
+  const [urineProtein, setUrineProtein] = useState("");
+  const [urineKetone, setUrineKetone] = useState("");
+  const [urineBilirubin, setUrineBilirubin] = useState("");
+  const [urineUrobilinogen, setUrineUrobilinogen] = useState("");
+  const [urineNitrite, setUrineNitrite] = useState("");
+  const [urineLeukocyteEsterase, setUrineLeukocyteEsterase] = useState("");
+  const [urineBlood, setUrineBlood] = useState("");
+  const [urineSpecificGravity, setUrineSpecificGravity] = useState("");
+  const [urinePH, setUrinePH] = useState("");
+
+  // Microscopic data
+  const [urineWBCs, setUrineWBCs] = useState("");
+  const [urineRBCs, setUrineRBCs] = useState("");
+  const [urineEpithelialCells, setUrineEpithelialCells] = useState("");
+  const [urineCrystals, setUrineCrystals] = useState("");
+  const [urineCasts, setUrineCasts] = useState("");
+  const [urineBacteria, setUrineBacteria] = useState("");
+  const [urineYeast, setUrineYeast] = useState("");
+  const [urineMucusThreads, setUrineMucusThreads] = useState("");
+
+  const handleSubmitUrine = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!urinePatientId) {
+      toast.error("Select a patient");
+      return;
+    }
+    const sg = parseFloat(urineSpecificGravity);
+    const ph = parseFloat(urinePH);
+    const wbc = parseFloat(urineWBCs);
+    const rbc = parseFloat(urineRBCs);
+    try {
+      const p = [...adultPatients, ...pediatricPatients].find(
+        (x) => x._id === urinePatientId
+      );
+      await dispatch(
+        createLabTest({
+          patientId: urinePatientId,
+          patientName: urinePatientName || "Patient",
+          patientCode: p?.patientCode,
+          testType: "urine",
+          status: "completed",
+          urineAnalysis: {
+            color: urineColour || undefined,
+            appearance: urineClarityState || undefined,
+            specificGravity: Number.isFinite(sg) ? sg : undefined,
+            pH: Number.isFinite(ph) ? ph : undefined,
+            protein: urineProtein || undefined,
+            glucose: urineGlucose || undefined,
+            ketones: urineKetone || undefined,
+            blood: urineBlood || undefined,
+            WBC: Number.isFinite(wbc) ? wbc : undefined,
+            RBC: Number.isFinite(rbc) ? rbc : undefined,
+          },
+        })
+      ).unwrap();
+      toast.success("Urine lab saved");
+      dispatch(fetchRecentLabTests());
+    } catch {
+      toast.error("Failed to save");
+      return;
+    }
+    setIsUrineDialogOpen(false);
+    setUrinePatientId("");
+    setUrinePatientName("");
+    setUrineColour("");
+    setUrineClarityState("");
+    setUrineOdour("");
+    setUrineGlucose("");
+    setUrineProtein("");
+    setUrineKetone("");
+    setUrineBilirubin("");
+    setUrineUrobilinogen("");
+    setUrineNitrite("");
+    setUrineLeukocyteEsterase("");
+    setUrineBlood("");
+    setUrineSpecificGravity("");
+    setUrinePH("");
+    setUrineWBCs("");
+    setUrineRBCs("");
+    setUrineEpithelialCells("");
+    setUrineCrystals("");
+    setUrineCasts("");
+    setUrineBacteria("");
+    setUrineYeast("");
+    setUrineMucusThreads("");
+  };
+
+  const renderLabStatusBadge = (value: string) => {
+    if (value === "in" || value === "pending") {
+      return <Badge variant="default" className="bg-red-500 hover:bg-red-500">In</Badge>;
+    }
+    if (value === "out" || value === "completed") {
+      return <Badge variant="default" className="bg-green-500 hover:bg-green-500">Out</Badge>;
+    }
+    return <Badge variant="outline">{value}</Badge>;
+  };
+
+  const getDynamicLabColumns = () => {
+    const commonColumns = [
+      {
+        key: 'patientCode',
+        header: 'Patient code',
+        width: 'w-40',
+        render: (value: string) => (
+          <span className="font-mono text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded font-medium whitespace-nowrap">{value}</span>
+        )
+      },
+      {
+        key: 'name',
+        header: 'Name',
+        width: 'w-48',
+        render: (value: string) => (
+          <span className="font-medium text-sm text-slate-900">{value}</span>
+        )
+      },
+    ];
+
+    return [
+      ...commonColumns,
+      {
+        key: 'urine',
+        header: 'Urine',
+        width: 'w-16 text-center',
+        render: (value: string) => renderLabStatusBadge(value)
+      },
+      {
+        key: 'time',
+        header: 'Time',
+        width: 'w-48',
+        render: (value: string) => (
+          <span className="text-xs text-slate-600 whitespace-nowrap">{value}</span>
+        )
+      },
+    ];
+  };
+
+  const labColumns = getDynamicLabColumns();
+
+  const getLabSectionTitle = (section: string | undefined) => {
+    if (!section || section === "labs") {
+      return "Labs";
+    }
+    const sectionName = section.replace("labs-", "").replace(/_/g, ' ');
+    return `${sectionName.charAt(0).toUpperCase() + sectionName.slice(1)} Lab`;
+  };
+
+  return (
+    <Card>
+      <CardHeader className="bg-white border-b border-slate-100 [.border-b]:pb-6 py-5">
+        <CardTitle className="text-xl font-bold text-slate-900">
+          {getLabSectionTitle(activeLabSection)}
+        </CardTitle>
+        <CardAction className="self-center">
+          <Dialog open={isUrineDialogOpen} onOpenChange={setIsUrineDialogOpen}>
+          <DialogTrigger asChild>
+            <Button>Add Patient to Urine Lab</Button>
+          </DialogTrigger>
+          <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none p-0 translate-x-0 translate-y-0 overflow-y-auto bg-white">
+            <DialogHeader>
+              <DialogTitle>Add Patient to Urine Lab</DialogTitle>
+              <DialogDescription>
+                Enter patient details and assign their urine lab status.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleSubmitUrine}>
+              <div className="flex flex-col gap-4 py-4">
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Patient</Label>
+                  <Select
+                    value={urinePatientId}
+                    onValueChange={(id) => {
+                      setUrinePatientId(id);
+                      const p = [...adultPatients, ...pediatricPatients].find(
+                        (x) => x._id === id
+                      );
+                      if (p) setUrinePatientName(p.patientName);
+                    }}
+                  >
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select patient" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {patientOptions.map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label htmlFor="urine-patient-name" className="text-left w-40">
+                    Display name
+                  </Label>
+                  <Input
+                    id="urine-patient-name"
+                    value={urinePatientName}
+                    onChange={(e) => setUrinePatientName(e.target.value)}
+                    className="flex-1"
+                  />
+                </div>
+
+                {/* Physical Examination */}
+                <h3 className="text-md font-semibold mt-4 w-full">Physical Examination</h3>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Colour</Label>
+                  <Select value={urineColour} onValueChange={setUrineColour}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select colour" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineColours.map((colour) => (
+                        <SelectItem key={colour} value={colour}>{colour}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Clarity</Label>
+                  <Select value={urineClarityState} onValueChange={setUrineClarityState}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select clarity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineClarity.map((clarity) => (
+                        <SelectItem key={clarity} value={clarity}>{clarity}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Odour</Label>
+                  <Select value={urineOdour} onValueChange={setUrineOdour}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select odour" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineOdours.map((odour) => (
+                        <SelectItem key={odour} value={odour}>{odour}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Chemical Examination */}
+                <HorizontalLine className="my-4" />
+                <h3 className="text-md font-semibold mt-4 w-full">Chemical Examination</h3>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Glucose</Label>
+                  <Select value={urineGlucose} onValueChange={setUrineGlucose}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select glucose status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineGlucoseOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Protein</Label>
+                  <Select value={urineProtein} onValueChange={setUrineProtein}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select protein status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineProteinOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Ketone</Label>
+                  <Select value={urineKetone} onValueChange={setUrineKetone}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select ketone status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineKetoneOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Bilirubin</Label>
+                  <Select value={urineBilirubin} onValueChange={setUrineBilirubin}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select bilirubin status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineBilirubinOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Urobilinogen</Label>
+                  <Select value={urineUrobilinogen} onValueChange={setUrineUrobilinogen}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select urobilinogen status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineUrobilinogenOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Nitrite</Label>
+                  <Select value={urineNitrite} onValueChange={setUrineNitrite}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select nitrite status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineNitriteOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Leukocyte Esterase</Label>
+                  <Select value={urineLeukocyteEsterase} onValueChange={setUrineLeukocyteEsterase}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select leukocyte esterase status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineLeukocyteOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Blood</Label>
+                  <Select value={urineBlood} onValueChange={setUrineBlood}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select blood status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineBloodOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Specific Gravity</Label>
+                  <Select value={urineSpecificGravity} onValueChange={setUrineSpecificGravity}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select specific gravity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineSpecificGravityOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">pH</Label>
+                  <Select value={urinePH} onValueChange={setUrinePH}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select pH" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urinePHOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Microscopic Examination */}
+                <h3 className="text-md font-semibold mt-4 w-full">Microscopic Examination</h3>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">WBCs</Label>
+                  <Select value={urineWBCs} onValueChange={setUrineWBCs}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select WBCs status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineWBCsRBCsOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">RBCs</Label>
+                  <Select value={urineRBCs} onValueChange={setUrineRBCs}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select RBCs status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineWBCsRBCsOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Epithelial Cells</Label>
+                  <Select value={urineEpithelialCells} onValueChange={setUrineEpithelialCells}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select epithelial cells status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {absentPresentOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Crystals</Label>
+                  <Select value={urineCrystals} onValueChange={setUrineCrystals}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select crystals status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineCrystalsOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Casts</Label>
+                  <Select value={urineCasts} onValueChange={setUrineCasts}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select casts status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineCastsOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Bacteria</Label>
+                  <Select value={urineBacteria} onValueChange={setUrineBacteria}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select bacteria status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineBacteriaOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Yeast</Label>
+                  <Select value={urineYeast} onValueChange={setUrineYeast}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select yeast status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {urineYeastOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Label className="text-left w-40">Mucus Threads</Label>
+                  <Select value={urineMucusThreads} onValueChange={setUrineMucusThreads}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select mucus threads status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {absentPresentOptions.map((option) => (
+                        <SelectItem key={option} value={option}>{option}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+              </div>
+              <DialogFooter className="gap-2 sm:justify-end">
+                <Button type="button" variant="outline" onClick={() => setIsUrineDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">Save changes</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+          </Dialog>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {labsLoading && filteredPatients.length === 0 ? (
+          <div className="flex justify-center py-12 text-slate-500">
+            <Loader2 className="w-8 h-8 animate-spin" />
+          </div>
+        ) : (
+          <DataTable columns={labColumns} data={filteredPatients} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
