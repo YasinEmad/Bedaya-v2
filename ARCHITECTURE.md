@@ -65,10 +65,12 @@ flowchart TB
 | UI | React 18, TypeScript |
 | Styling | Tailwind CSS 4 (`@tailwindcss/vite`) |
 | Components | Radix UI primitives, custom `src/components/ui/*`, Lucide icons |
+| Form handling | React Hook Form + Zod (`@hookform/resolvers`) for adult patient form validation |
 | Client state | Redux Toolkit (`auth`, domain slices, `ui`, `common`) |
 | Server state / caching | TanStack React Query v5 (`src/lib/queries.ts`, invalidation on realtime events) |
 | Routing | React Router v7 (`AppGate`, `/login`, authenticated `/*`) |
 | HTTP client | `fetch` via `apiFetch` / `apiFetchJson` (`src/lib/api.ts`) |
+| UX feedback | Sonner toasts (global `Toaster` top-center) + shared mutation helper (`runWithToast`) |
 | Realtime | Socket.IO (server `server/realtime.ts`, client `RealtimeSync.tsx`) |
 | Backend | Express 4, `compression`, `cookie-parser` |
 | Auth | JWT access tokens (sessionStorage) + httpOnly refresh cookie; bcrypt password hashing |
@@ -98,7 +100,7 @@ Package name in `package.json` may still reference a template name; the working 
 
 ### 5.1 Entry and shell
 
-- **`main.tsx`** — Wraps the tree with `QueryClientProvider`, Redux `Provider`, and **`AppGate`** (not `App` directly).
+- **`main.tsx`** — Wraps the tree with `QueryClientProvider`, Redux `Provider`, global Sonner **`Toaster`** (`top-center`), and **`AppGate`** (not `App` directly).
 - **`AppGate.tsx`** — Handles auth lifecycle: `initializeAuth`, loading spinner, routes `/login` vs `/*`, registers `setUnauthorizedHandler` to logout on 401 after refresh failure. Authenticated users get **`RealtimeSync`** + **`App`**.
 
 ### 5.2 Main UI (`App.tsx`)
@@ -129,6 +131,8 @@ Package name in `package.json` may still reference a template name; the working 
 
 - **`hooks/useDailyTokenRefresh.ts`** — Proactive token refresh cadence for long sessions.
 - **`constants/clinics.ts`** — Clinic IDs aligned with server `server/constants/clinics.ts`.
+- **`lib/mutationFeedback.ts`** — `runWithToast` helper that standardizes mutation lifecycle UX (`loading → success/error`) and reduces duplicated toast code.
+- **`lib/adultPatientFormSchema.ts`** — Zod schema for adult patient form (used by React Hook Form resolver).
 
 ---
 
@@ -151,10 +155,14 @@ Package name in `package.json` may still reference a template name; the working 
 
 - Public: `setup-required`, `bootstrap`, `login`, `refresh`, `logout`.
 - Other `/api/v1/*` routes use **`skipAuthOrAuthenticate`**: public auth paths skip JWT; everything else requires **`Authorization: Bearer`**.
+- After authentication, **`denyGuestWrite`** blocks guest users from write methods (`POST/PUT/PATCH/DELETE`) on protected domain routes; guests remain read-only.
 
 **Users** (`/api/v1/users`, **`requireAdmin`**): list/create/update/delete users; clinic role validation via shared constants.
+- User model includes **`isGuest`** role for read-only accounts. Guests cannot be admins.
 
 **Domain routes** (all authenticated except where mounted before auth — here auth wraps the whole v1 router with exceptions for public paths): patients (adults/pediatrics CRUD + list), labs (tests, statistics, patient/recent), pharmacy (medicines, stock, dispensing, statistics), clinics (visits, statistics, filters), logs (audit list with limit).
+
+Adult patient create/update additionally enforce required fields server-side: `patientCode`, `houseNumber`, `patientName`, `sex`, `mobileNumber`.
 
 Responses generally follow `{ success, data, message }` or paginated shapes for lists.
 
@@ -187,7 +195,7 @@ Responses generally follow `{ success, data, message }` or paginated shapes for 
 
 - **Passwords**: Stored as bcrypt hashes in `users`.
 - **Sessions**: Short-lived **JWT access** in memory/sessionStorage; **refresh** token in **httpOnly** cookie (`bedaya_refresh`), hashed in DB.
-- **Authorization**: JWT claims carry `isAdmin` and `clinicRoles`; UI enforces clinic visibility; API enforces admin for `/users` and JWT for other protected routes.
+- **Authorization**: JWT claims carry `isAdmin`, `isGuest`, and `clinicRoles`; UI enforces clinic visibility; API enforces admin for `/users`, JWT for protected routes, and write denial for guest accounts.
 - **Production cookies**: `secure: true` when `NODE_ENV === 'production'`.
 
 ---
@@ -208,13 +216,20 @@ Single binary layout: one Node (or Bun) process serves API, static files, and We
 
 1. User logs in → tokens issued; access token in sessionStorage; refresh cookie set.
 2. UI calls `apiFetch('/api/v1/...')` → JWT attached.
-3. Route handler `mutateDb` → JSON file updated → `pushAuditLog` → `broadcastDashboardChange` + `broadcastAuditLog`.
-4. All connected clients’ React Query caches invalidate for that domain → UI refetches.
+3. UI mutation actions are wrapped with `runWithToast`, disabling submit buttons while pending and showing `loading → success/error` toast.
+4. Route handler `mutateDb` → JSON file updated → `pushAuditLog` → `broadcastDashboardChange` + `broadcastAuditLog`.
+5. All connected clients’ React Query caches invalidate for that domain → UI refetches.
 
 ### 9.2 Clinic access
 
 1. User’s `clinicRoles` (from JWT / Redux) must include the clinic id for `ClinicsModule` when `activeModule` is that clinic.
 2. Admins bypass clinic checks for navigation; non-admins see “No access” for unauthorized clinics.
+
+### 9.3 Guest read-only flow
+
+1. Guest user authenticates normally and can navigate dashboards/modules.
+2. Any protected write request from guest is rejected by `denyGuestWrite` with `403` (`Read-only access`).
+3. UI keeps write actions disabled/hidden in clinical modules for guest role and shows read-only context.
 
 ---
 
@@ -234,8 +249,10 @@ Single binary layout: one Node (or Bun) process serves API, static files, and We
 | DB | `server/embeddedDb.ts`, `data/bedaya-db.json` |
 | Production server | `server/prod.ts` |
 | Dev server | `server/dev.ts` |
-| Client bootstrap | `src/main.tsx`, `src/components/AppGate.tsx` |
+| Client bootstrap | `src/main.tsx`, `src/components/AppGate.tsx`, `src/components/ui/sonner.tsx` |
 | API client | `src/lib/api.ts` |
+| Mutation UX helper | `src/lib/mutationFeedback.ts` |
+| Adult form schema | `src/lib/adultPatientFormSchema.ts` |
 | Realtime | `server/realtime.ts`, `src/RealtimeSync.tsx` |
 
 This architecture prioritizes **simplicity**, **single-process deployment**, and **live multi-tab updates** via Socket.IO without requiring a separate database service for typical demo or small-clinic scenarios.

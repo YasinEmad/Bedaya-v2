@@ -290,16 +290,10 @@ export const fetchPediatricPatients = createAsyncThunk(
 export const createAdultPatient = createAsyncThunk(
   'patients/createAdultPatient',
   async (patientData: PatientFormData) => {
-    // strip out empty code so server can auto-generate it
-    const payload: any = { ...patientData };
-    if (!payload.patientCode) {
-      delete payload.patientCode;
-    }
-
     const response = await apiFetch('/api/v1/patients/adults', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(patientData),
     });
 
     const result = await response.json();

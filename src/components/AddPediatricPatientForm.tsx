@@ -130,9 +130,10 @@ interface AddPediatricPatientFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: PediatricFormData) => void;
+  isSubmitting?: boolean;
 }
 
-export function AddPediatricPatientForm({ open, onOpenChange, onSubmit }: AddPediatricPatientFormProps) {
+export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false }: AddPediatricPatientFormProps) {
   const pediatricComplaints = useAppSelector((state) => state.common.pediatricComplaints);
   const educationOptions = useAppSelector((state) => state.common.educationOptions);
 
@@ -1215,10 +1216,10 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit }: AddPed
 
         {/* Footer Actions */}
         <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex justify-end gap-3 flex-shrink-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} className="bg-green-600 hover:bg-green-700">
+          <Button onClick={handleSubmit} disabled={isSubmitting} className="bg-green-600 hover:bg-green-700">
             Save Pediatric Patient
           </Button>
         </DrawerFooter>

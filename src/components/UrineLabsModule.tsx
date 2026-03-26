@@ -6,6 +6,7 @@ import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../store/slices/labsSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchRecentLabTests,
   fetchLabStatistics,
@@ -115,6 +116,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
 
   // Urine Test Dialog States
   const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [urinePatientId, setUrinePatientId] = useState("");
   const [urinePatientName, setUrinePatientName] = useState("");
 
@@ -155,11 +157,13 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     const ph = parseFloat(urinePH);
     const wbc = parseFloat(urineWBCs);
     const rbc = parseFloat(urineRBCs);
+    setIsSubmitting(true);
     try {
       const p = [...adultPatients, ...pediatricPatients].find(
         (x) => x._id === urinePatientId
       );
-      await dispatch(
+      await runWithToast(
+        () => dispatch(
         createLabTest({
           patientId: urinePatientId,
           patientName: urinePatientName || "Patient",
@@ -178,13 +182,18 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
             WBC: Number.isFinite(wbc) ? wbc : undefined,
             RBC: Number.isFinite(rbc) ? rbc : undefined,
           },
-        })
-      ).unwrap();
-      toast.success("Urine lab saved");
+        }),
+      ).unwrap(),
+      {
+        loading: "Saving urine lab...",
+        success: "Urine lab saved",
+        error: "Failed to save",
+      });
       dispatch(fetchRecentLabTests());
     } catch {
-      toast.error("Failed to save");
       return;
+    } finally {
+      setIsSubmitting(false);
     }
     setIsUrineDialogOpen(false);
     setUrinePatientId("");
@@ -613,10 +622,10 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
 
               </div>
               <DialogFooter className="gap-2 sm:justify-end">
-                <Button type="button" variant="outline" onClick={() => setIsUrineDialogOpen(false)}>
+                <Button type="button" variant="outline" onClick={() => setIsUrineDialogOpen(false)} disabled={isSubmitting}>
                   Cancel
                 </Button>
-                <Button type="submit">Save changes</Button>
+                <Button type="submit" disabled={isSubmitting}>Save changes</Button>
               </DialogFooter>
             </form>
           </DialogContent>

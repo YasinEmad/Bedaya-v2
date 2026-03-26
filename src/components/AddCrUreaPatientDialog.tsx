@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { createLabTest, fetchRecentLabTests } from "../store/slices/labsSlice";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchAdultPatients,
   fetchPediatricPatients,
@@ -65,6 +66,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   const [patientId, setPatientId] = useState("");
   const [createValue, setCreateValue] = useState("");
   const [ureaValue, setUreaValue] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const crUreaRatio =
     createValue && ureaValue
@@ -85,9 +87,12 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
       return;
     }
     const p = [...adultPatients, ...pediatricPatients].find((x) => x._id === patientId);
+    setIsSubmitting(true);
     try {
-      await dispatch(
-        createLabTest({
+      await runWithToast(
+        () =>
+          dispatch(
+            createLabTest({
           patientId,
           patientName: p?.patientName ?? "Patient",
           patientCode: p?.patientCode,
@@ -97,16 +102,23 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
             creatinine: cr,
             urea: ur,
           },
-        })
-      ).unwrap();
-      toast.success("Cr/Urea lab saved");
+            }),
+          ).unwrap(),
+        {
+          loading: "Saving Cr/Urea lab...",
+          success: "Cr/Urea lab saved",
+          error: "Failed to save",
+        },
+      );
       dispatch(fetchRecentLabTests());
       onClose();
       setPatientId("");
       setCreateValue("");
       setUreaValue("");
     } catch {
-      toast.error("Failed to save");
+      // toast handled by helper
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -130,7 +142,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
         >
           <div className="flex flex-col gap-2 w-full">
             <Label>Patient</Label>
-            <Select value={patientId} onValueChange={setPatientId} disabled={readOnly}>
+            <Select value={patientId} onValueChange={setPatientId} disabled={readOnly || isSubmitting}>
               <SelectTrigger>
                 <SelectValue placeholder="Select patient" />
               </SelectTrigger>
@@ -155,7 +167,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
               className="flex-1"
               type="number"
               step="0.01"
-              disabled={readOnly}
+              disabled={readOnly || isSubmitting}
             />
           </div>
 
@@ -170,7 +182,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
               className="flex-1"
               type="number"
               step="0.01"
-              disabled={readOnly}
+              disabled={readOnly || isSubmitting}
             />
           </div>
 
@@ -184,10 +196,10 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
           </div>
 
           <DialogFooter className="mt-6 w-full gap-2 sm:justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
               {readOnly ? 'Close' : 'Cancel'}
             </Button>
-            {!readOnly && <Button type="submit">Submit Values</Button>}
+            {!readOnly && <Button type="submit" disabled={isSubmitting}>Submit Values</Button>}
           </DialogFooter>
         </form>
       </DialogContent>

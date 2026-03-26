@@ -47,6 +47,21 @@ function patientDisplayName(rec: Record<string, unknown> | null | undefined): st
   return n.length > 0 ? n : undefined;
 }
 
+/** Required fields for adult patients (create and full update). */
+function adultRequiredFieldsError(rec: Record<string, unknown>): string | null {
+  const code = String(rec.patientCode ?? '').trim();
+  if (!code) return 'Patient code is required';
+  const house = String(rec.houseNumber ?? '').trim();
+  if (!house) return 'House number is required';
+  const name = String(rec.patientName ?? '').trim();
+  if (!name) return 'Patient name is required';
+  const sex = String(rec.sex ?? '').trim().toLowerCase();
+  if (sex !== 'male' && sex !== 'female') return 'Sex is required (male or female)';
+  const mobile = String(rec.mobileNumber ?? '').trim();
+  if (!mobile) return 'Mobile number is required';
+  return null;
+}
+
 type PushAuditOptions = {
   /** e.g. patient display name — shown in the message after the id/code */
   subjectLabel?: string;
@@ -141,13 +156,17 @@ router.get('/patients/adults/:patientId', (req: Request, res: Response) => {
 
 router.post('/patients/adults', (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown>;
+  const patientCode =
+    typeof body.patientCode === 'string' && body.patientCode.trim()
+      ? String(body.patientCode).trim()
+      : '';
+  const preview = { ...body, patientCode };
+  const requiredErr = adultRequiredFieldsError(preview);
+  if (requiredErr) return fail(res, 400, requiredErr);
+
   let created: Record<string, unknown> | null = null;
   let duplicate = false;
   mutateDb((db) => {
-    const patientCode =
-      typeof body.patientCode === 'string' && body.patientCode.trim()
-        ? String(body.patientCode).trim()
-        : genCode('A');
     if (db.adultPatients.some((p) => p.patientCode === patientCode)) {
       duplicate = true;
       return;
@@ -175,6 +194,7 @@ router.put('/patients/adults/:patientId', (req: Request, res: Response) => {
   const patientId = req.params.patientId;
   const body = req.body as Record<string, unknown>;
   let updated: Record<string, unknown> | null = null;
+  let validationErr: string | null = null;
   mutateDb((db) => {
     const i = db.adultPatients.findIndex(
       (p) => p.patientCode === patientId || p._id === patientId
@@ -182,9 +202,12 @@ router.put('/patients/adults/:patientId', (req: Request, res: Response) => {
     if (i === -1) return;
     const cur = { ...db.adultPatients[i] };
     Object.assign(cur, body, { updatedAt: nowIso() });
+    validationErr = adultRequiredFieldsError(cur);
+    if (validationErr) return;
     db.adultPatients[i] = cur;
     updated = cur;
   });
+  if (validationErr) return fail(res, 400, validationErr);
   if (!updated) return fail(res, 404, 'Patient not found');
   pushAuditLog('patients', 'update', 'adult-patient', patientId, req.authUser, {
     subjectLabel: patientDisplayName(updated),

@@ -19,6 +19,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchMedicines,
   addMedicine,
@@ -36,6 +37,7 @@ export function InventoryControl() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [stockDialog, setStockDialog] = useState<{ id: string; name: string; current: number } | null>(null);
   const [newStock, setNewStock] = useState("");
+  const [isMutating, setIsMutating] = useState(false);
   const [form, setForm] = useState<CreateMedicineData>({
     name: "",
     genericName: "",
@@ -63,9 +65,13 @@ export function InventoryControl() {
       toast.error("Name and batch number are required");
       return;
     }
+    setIsMutating(true);
     try {
-      await dispatch(addMedicine(form)).unwrap();
-      toast.success("Medicine added");
+      await runWithToast(() => dispatch(addMedicine(form)).unwrap(), {
+        loading: "Adding medicine...",
+        success: "Medicine added",
+        error: "Failed to add medicine",
+      });
       setIsAddOpen(false);
       setForm({
         name: "",
@@ -85,7 +91,9 @@ export function InventoryControl() {
       });
       dispatch(fetchMedicines());
     } catch {
-      toast.error("Failed to add medicine");
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -96,27 +104,40 @@ export function InventoryControl() {
       toast.error("Invalid stock value");
       return;
     }
+    setIsMutating(true);
     try {
-      await dispatch(
-        updateMedicineStock({ id: stockDialog.id, stock: n })
-      ).unwrap();
-      toast.success("Stock updated");
+      await runWithToast(
+        () => dispatch(updateMedicineStock({ id: stockDialog.id, stock: n })).unwrap(),
+        {
+          loading: "Updating stock...",
+          success: "Stock updated",
+          error: "Failed to update stock",
+        },
+      );
       setStockDialog(null);
       setNewStock("");
       dispatch(fetchMedicines());
     } catch {
-      toast.error("Failed to update stock");
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
   const handleDelete = async (m: Medicine) => {
     if (!confirm(`Delete ${m.name} from inventory?`)) return;
+    setIsMutating(true);
     try {
-      await dispatch(deleteMedicine(m._id)).unwrap();
-      toast.success("Removed");
+      await runWithToast(() => dispatch(deleteMedicine(m._id)).unwrap(), {
+        loading: "Deleting medicine...",
+        success: "Removed",
+        error: "Failed to delete",
+      });
       dispatch(fetchMedicines());
     } catch {
-      toast.error("Failed to delete");
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -170,6 +191,7 @@ export function InventoryControl() {
                 });
                 setNewStock(String(row.stock));
               }}
+              disabled={isMutating}
             >
               Adjust
             </Button>
@@ -179,6 +201,7 @@ export function InventoryControl() {
               size="sm"
               className="text-red-600"
               onClick={() => handleDelete(medicines.find((x) => x._id === row._id)!)}
+              disabled={isMutating}
             >
               <Trash2 className="w-4 h-4" />
             </Button>
@@ -329,10 +352,10 @@ export function InventoryControl() {
                   <Label htmlFor="rx">Prescription required</Label>
                 </div>
                 <DialogFooter className="gap-2 sm:justify-end">
-                  <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)}>
+                  <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)} disabled={isMutating}>
                     Cancel
                   </Button>
-                  <Button type="submit">Save</Button>
+                  <Button type="submit" disabled={isMutating}>Save</Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -368,10 +391,10 @@ export function InventoryControl() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setStockDialog(null)}>
+            <Button variant="outline" onClick={() => setStockDialog(null)} disabled={isMutating}>
               Cancel
             </Button>
-            <Button onClick={applyStockUpdate}>Save</Button>
+            <Button onClick={applyStockUpdate} disabled={isMutating}>Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -7,6 +7,7 @@ import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
 import { toast } from "sonner";
 import { useAppSelector, useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import { fetchPediatricPatients, createPediatricPatient } from "../store/slices/patientsSlice";
 import {
   UserPlus,
@@ -21,6 +22,7 @@ export function PediatricsModule() {
   const canEdit = useCanEdit();
   const { pediatricPatients, loading, error, pediatricPagination } = useAppSelector((state) => state.patients);
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
 
   // Fetch patients on component mount
   useEffect(() => {
@@ -28,6 +30,7 @@ export function PediatricsModule() {
   }, [dispatch]);
 
   const handleSubmit = async (formData: any) => {
+    setIsMutating(true);
     try {
       // Transform form data to match API format
       const apiData = {
@@ -65,19 +68,20 @@ export function PediatricsModule() {
         },
       };
 
-      await dispatch(createPediatricPatient(apiData)).unwrap();
-      toast.success("Pediatric patient added successfully!", {
-        description: `${formData.patientName} has been registered in the system.`
+      await runWithToast(() => dispatch(createPediatricPatient(apiData)).unwrap(), {
+        loading: "Creating pediatric patient...",
+        success: `Patient ${formData.patientName} added`,
+        error: "Failed to save pediatric patient",
       });
       
       setIsAddPatientOpen(false);
       
       // Refresh the patient list
       dispatch(fetchPediatricPatients({}));
-    } catch (error) {
-      toast.error("Failed to save pediatric patient", {
-        description: "Please try again or contact support if the problem persists."
-      });
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -164,6 +168,7 @@ export function PediatricsModule() {
           {canEdit && (
             <Button 
               onClick={() => setIsAddPatientOpen(true)}
+              disabled={isMutating}
               className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
             >
               <UserPlus className="w-4 h-4 mr-2" />
@@ -178,6 +183,7 @@ export function PediatricsModule() {
         open={isAddPatientOpen}
         onOpenChange={setIsAddPatientOpen}
         onSubmit={handleSubmit}
+        isSubmitting={isMutating}
       />
 
       {/* Stats Summary */}

@@ -6,6 +6,7 @@ import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../store/slices/labsSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchRecentLabTests,
   fetchLabStatistics,
@@ -101,6 +102,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
 
     // Stool Test Dialog States
     const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [stoolPatientId, setStoolPatientId] = useState("");
     const [stoolPatientName, setStoolPatientName] = useState("");
     // Physical data
@@ -137,11 +139,13 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
             toast.error("Select a patient");
             return;
         }
+        setIsSubmitting(true);
         try {
             const p = [...adultPatients, ...pediatricPatients].find(
                 (x) => x._id === stoolPatientId
             );
-            await dispatch(
+            await runWithToast(
+              () => dispatch(
                 createLabTest({
                     patientId: stoolPatientId,
                     patientName: stoolPatientName || "Patient",
@@ -161,13 +165,19 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                             .filter(Boolean)
                             .join(", ") || undefined,
                     },
-                })
-            ).unwrap();
-            toast.success("Stool lab saved");
+                }),
+              ).unwrap(),
+              {
+                loading: "Saving stool lab...",
+                success: "Stool lab saved",
+                error: "Failed to save",
+              },
+            );
             dispatch(fetchRecentLabTests());
         } catch {
-            toast.error("Failed to save");
             return;
+        } finally {
+            setIsSubmitting(false);
         }
         setIsStoolDialogOpen(false);
         setStoolPatientId("");
@@ -523,10 +533,10 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
 
                             </div>
                             <DialogFooter className="gap-2 sm:justify-end">
-                                <Button type="button" variant="outline" onClick={() => setIsStoolDialogOpen(false)}>
+                                <Button type="button" variant="outline" onClick={() => setIsStoolDialogOpen(false)} disabled={isSubmitting}>
                                     Cancel
                                 </Button>
-                                <Button type="submit">Save changes</Button>
+                                <Button type="submit" disabled={isSubmitting}>Save changes</Button>
                             </DialogFooter>
                         </form>
                     </DialogContent>

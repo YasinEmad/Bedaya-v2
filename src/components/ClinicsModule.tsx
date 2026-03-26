@@ -23,6 +23,7 @@ import {
 import { Button } from "@ui/button";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchClinicStatistics,
   fetchClinicVisitsByType,
@@ -105,6 +106,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const { statistics, clinicVisits, loading } = useAppSelector((s) => s.clinics);
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
   const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
 
   useEffect(() => {
     dispatch(fetchClinicStatistics());
@@ -198,28 +200,36 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     const p = [...adultPatients, ...pediatricPatients].find(
       (x) => x._id === data.patientId
     );
+    setIsMutating(true);
     try {
-      await dispatch(
-        createClinicVisit({
-          patientId: data.patientId,
-          patientName: data.patientName,
-          patientCode: p?.patientCode,
-          clinicType: selectedClinic.id,
-          diagnosis: data.selectedDiagnoses,
-          treatment: data.selectedTreatments,
-          doctorName: "—",
-          status: "completed",
-          visitDate: new Date().toISOString(),
-        })
-      ).unwrap();
-      toast.success("Visit recorded", {
-        description: `${data.patientName} — ${selectedClinic.name}`,
-      });
+      await runWithToast(
+        () =>
+          dispatch(
+            createClinicVisit({
+              patientId: data.patientId,
+              patientName: data.patientName,
+              patientCode: p?.patientCode,
+              clinicType: selectedClinic.id,
+              diagnosis: data.selectedDiagnoses,
+              treatment: data.selectedTreatments,
+              doctorName: "—",
+              status: "completed",
+              visitDate: new Date().toISOString(),
+            }),
+          ).unwrap(),
+        {
+          loading: "Recording clinic visit...",
+          success: `Visit recorded — ${data.patientName}`,
+          error: "Failed to save visit",
+        },
+      );
       setIsAddPatientFormOpen(false);
       dispatch(fetchClinicVisitsByType(selectedClinic.id));
       dispatch(fetchClinicStatistics());
     } catch {
-      toast.error("Failed to save visit");
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -256,6 +266,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           {canEdit && (
             <Button
               onClick={() => setIsAddPatientFormOpen(true)}
+              disabled={isMutating}
               className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
             >
               <Plus className="w-4 h-4 mr-2" />
@@ -289,6 +300,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           onOpenChange={setIsAddPatientFormOpen}
           onSubmit={handleAddPatientSubmit}
           clinicName={selectedClinic.name}
+          isSubmitting={isMutating}
         />
       </div>
     );

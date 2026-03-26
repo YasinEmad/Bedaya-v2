@@ -4,7 +4,7 @@ import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import AddAdultPatientForm, { type FormData } from "./AddAdultPatientForm";
-import { toast } from "sonner";
+import { runWithToast } from "../lib/mutationFeedback";
 import { useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { createAdultPatient, updateAdultPatient, type AdultPatient } from "../store/slices/patientsSlice";
@@ -74,20 +74,21 @@ export function AdultsModule() {
 
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
+  const [isMutating, setIsMutating] = useState(false);
 
   const handleSubmit = async (formData: any) => {
+    setIsMutating(true);
     try {
       // Transform form data to match API format
       const apiData = {
-        houseNumber: formData.houseNumber,
-        // only include code if user entered one; backend will generate otherwise
-        patientCode: formData.code || undefined,
+        houseNumber: String(formData.houseNumber ?? '').trim(),
+        patientCode: String(formData.code ?? '').trim(),
         pov: formData.pov,
-        patientName: formData.patientName,
+        patientName: String(formData.patientName ?? '').trim(),
         sex: formData.sex === 'M' ? 'male' : 'female',
         age: parseInt(formData.age) || 0,
         occupation: formData.occupation || undefined,
-        mobileNumber: formData.mobileNumber || undefined,
+        mobileNumber: String(formData.mobileNumber ?? '').trim(),
         maritalStatus: formData.maritalStatus ? formData.maritalStatus.toLowerCase() as 'single' | 'married' | 'divorced' | 'widowed' : undefined,
         ifMarriedChildren: formData.ifMarriedChildren ? parseInt(formData.ifMarriedChildren) : undefined,
         ageOfYoungest: formData.ageOfYoungest ? parseInt(formData.ageOfYoungest) : undefined,
@@ -178,19 +179,25 @@ export function AdultsModule() {
       };
 
       if (selectedPatient) {
-        // Update existing patient
-        await dispatch(updateAdultPatient({ 
-          patientCode: selectedPatient.patientCode, 
-          patientData: apiData 
-        })).unwrap();
-        toast.success("Patient updated successfully!", {
-          description: `${formData.patientName} has been updated in the system.`
-        });
+        await runWithToast(
+          () =>
+            dispatch(
+              updateAdultPatient({
+                patientCode: selectedPatient.patientCode,
+                patientData: apiData,
+              }),
+            ).unwrap(),
+          {
+            loading: "Updating patient...",
+            success: `Patient ${formData.patientName} updated`,
+            error: (e) => (e instanceof Error ? e.message : "Failed to update patient"),
+          },
+        );
       } else {
-        // Create new patient
-        await dispatch(createAdultPatient(apiData)).unwrap();
-        toast.success("Patient added successfully!", {
-          description: `${formData.patientName} has been registered in the system.`
+        await runWithToast(() => dispatch(createAdultPatient(apiData)).unwrap(), {
+          loading: "Creating patient...",
+          success: `Patient ${formData.patientName} added`,
+          error: (e) => (e instanceof Error ? e.message : "Failed to create patient"),
         });
       }
       
@@ -202,11 +209,10 @@ export function AdultsModule() {
         queryKey: queryKeys.patients.all,
         exact: false,
       });
-    } catch (error: any) {
-      // show server-provided message if available
-      toast.error("Failed to save patient", {
-        description: error?.message || "Please try again or contact support if the problem persists."
-      });
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -292,6 +298,7 @@ export function AdultsModule() {
               setSelectedPatient(null);
               setIsAddPatientOpen(true);
             }}
+            disabled={isMutating}
             className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
           >
             <UserPlus className="w-4 h-4 mr-2" />
@@ -306,6 +313,7 @@ export function AdultsModule() {
         onOpenChange={handleOpenChange}
         onSubmit={handleSubmit}
         initialData={editFormInitialData}
+        isSubmitting={isMutating}
       />
 
       {/* Stats Summary */}

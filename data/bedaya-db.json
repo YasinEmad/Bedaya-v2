@@ -499,6 +499,24 @@
   "dispensing": [],
   "clinicVisits": [
     {
+      "patientId": "843fb257-c907-4c76-abd9-1a6394315da1",
+      "patientName": "Yousef",
+      "patientCode": "15",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Upper Respiratory Infection"
+      ],
+      "treatment": [
+        "Antibiotics"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-26T09:34:15.197Z",
+      "_id": "7ef2966a-937e-4985-91d8-c25b9beb2292",
+      "createdAt": "2026-03-26T09:34:16.361Z",
+      "updatedAt": "2026-03-26T09:34:16.361Z"
+    },
+    {
       "patientId": "ec03c81d-8c8a-4f03-b273-7844834035c5",
       "patientName": ".",
       "patientCode": "A-mn5xn4u3-jp44v5",
@@ -637,6 +655,18 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": "4e634ef5-78e9-4cdd-a5e7-369e47912f08",
+      "at": "2026-03-26T09:34:16.371Z",
+      "domain": "clinics",
+      "action": "create",
+      "entity": "clinic-visit",
+      "entityId": "7ef2966a-937e-4985-91d8-c25b9beb2292",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE clinic-visit (7ef2966a-937e-4985-91d8-c25b9beb2292)"
+    },
     {
       "id": "9f7a342d-0267-49da-83bc-7c3da01215d4",
       "at": "2026-03-25T19:29:57.115Z",
@@ -855,6 +885,13 @@
       "tokenHash": "dd59c72c8a5d9b724728e4d67abbe3f57419b0504779c5c5d65edada1df51bf0",
       "expiresAt": "2026-04-24T20:24:28.378Z",
       "createdAt": "2026-03-25T20:24:28.378Z"
+    },
+    {
+      "id": "37c2fc25-70be-4faa-9a19-e746eb9c9b73",
+      "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "tokenHash": "329fb8cf85179cf9d12a6f8642daa495a4ecf31003f6664e305a8b134dbf2835",
+      "expiresAt": "2026-04-25T09:33:32.720Z",
+      "createdAt": "2026-03-26T09:33:32.720Z"
     }
   ]
 }

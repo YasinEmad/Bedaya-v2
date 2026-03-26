@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { getDefaultAdultFormData } from "./adultPatientFormMapper";
+import { adultPatientFormSchema, type AdultPatientFormData } from "../lib/adultPatientFormSchema";
 import { useAppSelector } from "../store/hooks";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
 import { Checkbox } from "@ui/checkbox";
-import { Textarea } from "@ui/textarea";
-import { Plus, X, Save, Users } from "lucide-react";
+import { X, Users } from "lucide-react";
 import {
   Drawer,
   DrawerContent,
@@ -17,121 +19,56 @@ import {
   DrawerTitle,
 } from "@ui/drawer";
 import { RadioGroup, RadioGroupItem } from "@ui/radio-group";
+import { toast } from "sonner";
 
-export interface FormData {
-  // Header
-  houseNumber: string;
-  code: string;
-  pov: boolean;
-  // Personal Info
-  patientName: string;
-  sex: string;
-  age: string;
-  occupation: string;
-  mobileNumber: string;
-  maritalStatus: string;
-  ifMarriedChildren: string;
-  ageOfYoungest: string;
-  // Education
-  educationLevel: string;
-  // Habits
-  smoking: string;
-  smokingRate: string;
-  smokingType: string;
-  smokingOther: string;
-  smokingCessation: string;
-  smokingIfYes: string;
-  smokingDuration: string;
-  // Menstruation
-  menstruation: string;
-  gravidaNumber: string;
-  abortionNumber: string;
-  // Contraception
-  contraception: string;
-  contraceptionMethod: string[];
-  contraceptionOther: string;
-  // Complaints - now array of strings (tags)
-  complaints: string[];
-  // Past History
-  pastHistoryDM: boolean;
-  pastHistoryHTN: boolean;
-  pastHistoryHCV: boolean;
-  pastHistoryRHD: boolean;
-  pastHistoryOthers: string;
-  allergyYes: boolean;
-  allergyNo: boolean;
-  allergySpecify: string;
-  // Blood Transfusion
-  bloodTransfusion: string;
-  bloodTransfusionDuration: string;
-  // Surgical
-  surgicalICU: boolean;
-  surgicalOperation: boolean;
-  // Drugs for Chronic Disease
-  drugsAntiHTN: boolean;
-  drugsOralHypoglycemic: boolean;
-  drugsAntiepilep: boolean;
-  drugsAntidiuretic: boolean;
-  drugsOther: string;
-  // Family History
-  familySimilar: boolean;
-  familyHTN: boolean;
-  familyDM: boolean;
-  familyOther: string;
-  // Vital Data
-  vitalBP: string;
-  vitalHR: string;
-  vitalRBS: string;
-  vitalTemp: string;
-  vitalSpo2: string;
-  // Complexions
-  cyanosisPeripheral: boolean;
-  cyanosisCentral: boolean;
-  jaundice: boolean;
-  pallor: boolean;
-  // Anthropometric
-  weight: string;
-  height: string;
-  bmi: string;
-  // Screening
-  diabetesKnown: boolean;
-  diabetesUnknown: boolean;
-  // Referral
-  referralIM: boolean;
-  referralCardio: boolean;
-  referralSurgery: boolean;
-  referralOphth: boolean;
-  referralObsGyn: boolean;
-  referralENT: boolean;
-  referralDerma: boolean;
-  referralOrtho: boolean;
-  referralDental: boolean;
-  referralGoHome: boolean;
-}
+export type FormData = AdultPatientFormData;
 
 interface AddAdultPatientFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: FormData) => void;
   initialData?: Partial<FormData>;
+  isSubmitting?: boolean;
 }
 
-export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData }: AddAdultPatientFormProps) {
+export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData, isSubmitting = false }: AddAdultPatientFormProps) {
   const adultComplaints = useAppSelector((state) => state.common.adultComplaints);
-  const [formData, setFormData] = useState<FormData>(() => ({
-    ...getDefaultAdultFormData(),
-    ...(initialData || {}),
-  } as FormData));
+  const {
+    register,
+    handleSubmit: rhfSubmit,
+    reset,
+    watch,
+    setValue,
+    formState: { errors },
+  } = useForm<FormData>({
+    resolver: zodResolver(adultPatientFormSchema),
+    defaultValues: getDefaultAdultFormData() as FormData,
+  });
+
+  const formData = watch();
 
   useEffect(() => {
     if (!open) return;
     const base = getDefaultAdultFormData() as FormData;
     if (initialData && Object.keys(initialData).length > 0) {
-      setFormData({ ...base, ...initialData });
+      reset({ ...base, ...initialData });
     } else {
-      setFormData(base);
+      reset(base);
     }
-  }, [open, initialData]);
+  }, [open, initialData, reset]);
+
+  const weightW = watch("weight");
+  const heightW = watch("height");
+  useEffect(() => {
+    if (weightW && heightW) {
+      const weightKg = parseFloat(weightW);
+      const heightCm = parseFloat(heightW);
+      if (weightKg > 0 && heightCm > 0) {
+        const heightM = heightCm / 100;
+        setValue("bmi", (weightKg / (heightM * heightM)).toFixed(1));
+      }
+    }
+  }, [weightW, heightW, setValue]);
 
   const [complaintSearch, setComplaintSearch] = useState("");
   const [showComplaintDropdown, setShowComplaintDropdown] = useState(false);
@@ -149,64 +86,55 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
     }
   }, [open]);
 
-  // Auto-calculate BMI
-  useEffect(() => {
-    if (formData.weight && formData.height) {
-      const weightKg = parseFloat(formData.weight);
-      const heightCm = parseFloat(formData.height);
-      if (weightKg > 0 && heightCm > 0) {
-        const heightM = heightCm / 100;
-        const bmi = (weightKg / (heightM * heightM)).toFixed(1);
-        setFormData((prev: FormData) => ({ ...prev, bmi }));
-      }
-    }
-  }, [formData.weight, formData.height]);
-
   const handleCheckboxChange = (field: keyof FormData, checked: boolean) => {
-    setFormData((prev: FormData) => ({ ...prev, [field]: checked }));
+    setValue(field, checked, { shouldValidate: true, shouldDirty: true });
   };
 
-  const handleArrayCheckboxChange = (field: keyof FormData, value: string, checked: boolean) => {
-    setFormData((prev: FormData) => {
-      const currentArray = prev[field] as string[];
-      if (checked) {
-        return { ...prev, [field]: [...currentArray, value] };
-      } else {
-        return { ...prev, [field]: currentArray.filter(item => item !== value) };
-      }
-    });
+  const handleArrayCheckboxChange = (field: "contraceptionMethod", value: string, checked: boolean) => {
+    const currentArray = watch(field);
+    if (checked) {
+      setValue(field, [...currentArray, value], { shouldValidate: true });
+    } else {
+      setValue(
+        field,
+        currentArray.filter((item) => item !== value),
+        { shouldValidate: true },
+      );
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSubmit(formData);
-  };
+  const submitForm = rhfSubmit(
+    (data) => onSubmit(data),
+    () =>
+      toast.error("Please fill all required fields", {
+        description: "House number, code, name, sex, and mobile number are required.",
+      }),
+  );
 
-  const handleInputChange = (field: keyof FormData, value: string | boolean) => {
-    setFormData((prev: FormData) => ({ ...prev, [field]: value }));
-  };
+  const fieldError = (name: keyof FormData) =>
+    errors[name] ? "border-red-500 focus-visible:ring-red-500" : "";
 
   const addComplaint = (complaint: string) => {
-    if (!formData.complaints.includes(complaint)) {
-      setFormData(prev => ({
-        ...prev,
-        complaints: [...prev.complaints, complaint]
-      }));
+    const list = watch("complaints");
+    if (!list.includes(complaint)) {
+      setValue("complaints", [...list, complaint], { shouldValidate: true });
     }
     setComplaintSearch("");
     setShowComplaintDropdown(false);
   };
 
   const removeComplaint = (complaint: string) => {
-    setFormData(prev => ({
-      ...prev,
-      complaints: prev.complaints.filter(c => c !== complaint)
-    }));
+    setValue(
+      "complaints",
+      watch("complaints").filter((c) => c !== complaint),
+      { shouldValidate: true },
+    );
   };
 
-  const filteredComplaints = adultComplaints.filter(c => 
-    c.toLowerCase().includes(complaintSearch.toLowerCase()) &&
-    !formData.complaints.includes(c)
+  const filteredComplaints = adultComplaints.filter(
+    (c) =>
+      c.toLowerCase().includes(complaintSearch.toLowerCase()) &&
+      !formData.complaints.includes(c),
   );
 
   const showMaritalFields = ["Married", "Divorced", "Widowed"].includes(formData.maritalStatus);
@@ -234,34 +162,40 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
 
         {/* Form Content - Scrollable */}
         <div className="flex-1 overflow-y-auto">
-          <form onSubmit={handleSubmit} className="max-w-7xl mx-auto p-6">
+          <form id="adult-patient-form" onSubmit={submitForm} className="max-w-7xl mx-auto p-6">
             <div className="bg-white rounded-lg border border-slate-200 p-6 space-y-6">
               
               {/* Top Header Row */}
               <div className="grid grid-cols-3 gap-4">
                 <div>
-                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">House Number</Label>
-                  <Input 
-                    value={formData.houseNumber}
-                    onChange={(e) => handleInputChange("houseNumber", e.target.value)}
-                    className="h-9 text-sm"
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                    House number <span className="text-red-600">*</span>
+                  </Label>
+                  <Input
+                    {...register("houseNumber")}
+                    className={`h-9 text-sm ${fieldError("houseNumber")}`}
+                    autoComplete="off"
                   />
                 </div>
                 <div>
-                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Code</Label>
-                  <Input 
-                    value={formData.code}
-                    onChange={(e) => handleInputChange("code", e.target.value)}
-                    className="h-9 text-sm"
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                    Code <span className="text-red-600">*</span>
+                  </Label>
+                  <Input
+                    {...register("code")}
+                    className={`h-9 text-sm ${fieldError("code")}`}
+                    autoComplete="off"
                   />
                 </div>
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-1.5 block">POV</Label>
                   <div className="flex items-center h-9">
                     <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.pov}
-                        onCheckedChange={(checked) => handleInputChange("pov", checked as boolean)}
+                      <Checkbox
+                        checked={watch("pov")}
+                        onCheckedChange={(checked) =>
+                          setValue("pov", checked === true, { shouldValidate: true })
+                        }
                       />
                       <span className="text-sm">POV Patient</span>
                     </label>
@@ -277,28 +211,37 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                 
                 <div className="grid grid-cols-12 gap-4">
                   <div className="col-span-5">
-                    <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Patient's Name</Label>
-                    <Input 
-                      value={formData.patientName}
-                      onChange={(e) => handleInputChange("patientName", e.target.value)}
-                      className="h-9 text-sm"
+                    <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                      Patient&apos;s name <span className="text-red-600">*</span>
+                    </Label>
+                    <Input
+                      {...register("patientName")}
+                      className={`h-9 text-sm ${fieldError("patientName")}`}
                       placeholder="Full name"
                     />
                   </div>
                   <div className="col-span-2">
-                    <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Sex</Label>
-                    <div className="flex items-center space-x-4 h-9">
+                    <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                      Sex <span className="text-red-600">*</span>
+                    </Label>
+                    <div
+                      className={`flex items-center space-x-4 h-9 rounded-md px-1 ${errors.sex ? "ring-2 ring-red-500 ring-offset-1" : ""}`}
+                    >
                       <label className="flex items-center space-x-1.5 cursor-pointer">
-                        <Checkbox 
-                          checked={formData.sex === "M"}
-                          onCheckedChange={(checked) => handleInputChange("sex", checked ? "M" : "")}
+                        <Checkbox
+                          checked={watch("sex") === "M"}
+                          onCheckedChange={(checked) =>
+                            setValue("sex", checked ? "M" : "", { shouldValidate: true })
+                          }
                         />
                         <span className="text-sm">Male</span>
                       </label>
                       <label className="flex items-center space-x-1.5 cursor-pointer">
-                        <Checkbox 
-                          checked={formData.sex === "F"}
-                          onCheckedChange={(checked) => handleInputChange("sex", checked ? "F" : "")}
+                        <Checkbox
+                          checked={watch("sex") === "F"}
+                          onCheckedChange={(checked) =>
+                            setValue("sex", checked ? "F" : "", { shouldValidate: true })
+                          }
                         />
                         <span className="text-sm">Female</span>
                       </label>
@@ -306,33 +249,31 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                   </div>
                   <div className="col-span-2">
                     <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Age</Label>
-                    <Input 
+                    <Input
                       type="number"
-                      value={formData.age}
-                      onChange={(e) => handleInputChange("age", e.target.value)}
+                      {...register("age")}
                       className="h-9 text-sm"
                       placeholder="Years"
                     />
                   </div>
                   <div className="col-span-3">
                     <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Occupation</Label>
-                    <Input 
-                      value={formData.occupation}
-                      onChange={(e) => handleInputChange("occupation", e.target.value)}
-                      className="h-9 text-sm"
-                    />
+                    <Input {...register("occupation")} className="h-9 text-sm" />
                   </div>
                 </div>
 
                 {/* Mobile Number and Marital Status */}
                 <div className="grid grid-cols-12 gap-4">
                   <div className="col-span-4">
-                    <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Mobile Number</Label>
-                    <Input 
-                      value={formData.mobileNumber}
-                      onChange={(e) => handleInputChange("mobileNumber", e.target.value)}
-                      className="h-9 text-sm"
+                    <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                      Mobile number <span className="text-red-600">*</span>
+                    </Label>
+                    <Input
+                      {...register("mobileNumber")}
+                      className={`h-9 text-sm ${fieldError("mobileNumber")}`}
                       placeholder="11 digits"
+                      inputMode="tel"
+                      autoComplete="tel"
                     />
                   </div>
                   <div className="col-span-8">
@@ -340,9 +281,11 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                     <div className="flex items-center space-x-4 h-9">
                       {["Single", "Married", "Divorced", "Widowed"].map(status => (
                         <label key={status} className="flex items-center space-x-1.5 cursor-pointer">
-                          <Checkbox 
-                            checked={formData.maritalStatus === status}
-                            onCheckedChange={(checked) => handleInputChange("maritalStatus", checked ? status : "")}
+                          <Checkbox
+                            checked={watch("maritalStatus") === status}
+                            onCheckedChange={(checked) =>
+                              setValue("maritalStatus", checked ? status : "", { shouldValidate: true })
+                            }
                           />
                           <span className="text-sm">{status}</span>
                         </label>
@@ -356,19 +299,17 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <Label className="text-xs font-medium text-slate-700 mb-1.5 block">If Married, Children Number</Label>
-                      <Input 
+                      <Input
                         type="number"
-                        value={formData.ifMarriedChildren}
-                        onChange={(e) => handleInputChange("ifMarriedChildren", e.target.value)}
+                        {...register("ifMarriedChildren")}
                         className="h-9 text-sm"
                       />
                     </div>
                     <div>
                       <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Age of Youngest</Label>
-                      <Input 
+                      <Input
                         type="number"
-                        value={formData.ageOfYoungest}
-                        onChange={(e) => handleInputChange("ageOfYoungest", e.target.value)}
+                        {...register("ageOfYoungest")}
                         className="h-9 text-sm"
                       />
                     </div>
@@ -378,9 +319,9 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                 {/* Education Level */}
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-3 block">Education Level</Label>
-                  <RadioGroup 
-                    value={formData.educationLevel}
-                    onValueChange={(value) => handleInputChange("educationLevel", value)}
+                  <RadioGroup
+                    value={watch("educationLevel")}
+                    onValueChange={(value) => setValue("educationLevel", value, { shouldValidate: true })}
                     className="flex flex-row flex-wrap gap-4"
                   >
                     {["Illiterate", "Read and Write", "Primary", "Preparatory", "Secondary", "University", "Postgraduate"].map(level => (
@@ -402,59 +343,46 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
                     <label className="flex items-center space-x-2 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.smoking === "Yes"}
-                        onCheckedChange={(checked) => handleInputChange("smoking", checked ? "Yes" : "No")}
+                      <Checkbox
+                        checked={watch("smoking") === "Yes"}
+                        onCheckedChange={(checked) =>
+                          setValue("smoking", checked ? "Yes" : "No", { shouldValidate: true })
+                        }
                       />
                       <span className="text-sm font-medium text-slate-700">Smoking</span>
                     </label>
                     {formData.smoking === "Yes" && (
                       <>
                         <Label className="text-xs font-medium text-slate-700">Rate:</Label>
-                        <Input 
-                          value={formData.smokingRate}
-                          onChange={(e) => handleInputChange("smokingRate", e.target.value)}
+                        <Input
+                          {...register("smokingRate")}
                           className="h-8 text-sm w-24"
                           placeholder="/day"
                         />
                         <Label className="text-xs font-medium text-slate-700">Type:</Label>
-                        <Input 
-                          value={formData.smokingType}
-                          onChange={(e) => handleInputChange("smokingType", e.target.value)}
-                          className="h-8 text-sm w-28"
-                        />
+                        <Input {...register("smokingType")} className="h-8 text-sm w-28" />
                         <Label className="text-xs font-medium text-slate-700">Other:</Label>
-                        <Input 
-                          value={formData.smokingOther}
-                          onChange={(e) => handleInputChange("smokingOther", e.target.value)}
-                          className="h-8 text-sm flex-1"
-                        />
+                        <Input {...register("smokingOther")} className="h-8 text-sm flex-1" />
                       </>
                     )}
                   </div>
                   
                   <div className="flex items-center gap-3">
                     <label className="flex items-center space-x-2 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.smokingCessation === "Yes"}
-                        onCheckedChange={(checked) => handleInputChange("smokingCessation", checked ? "Yes" : "No")}
+                      <Checkbox
+                        checked={watch("smokingCessation") === "Yes"}
+                        onCheckedChange={(checked) =>
+                          setValue("smokingCessation", checked ? "Yes" : "No", { shouldValidate: true })
+                        }
                       />
                       <span className="text-sm font-medium text-slate-700">Smoking Cessation</span>
                     </label>
                     {formData.smokingCessation === "Yes" && (
                       <>
                         <Label className="text-xs font-medium text-slate-700">Details:</Label>
-                        <Input 
-                          value={formData.smokingIfYes}
-                          onChange={(e) => handleInputChange("smokingIfYes", e.target.value)}
-                          className="h-8 text-sm w-32"
-                        />
+                        <Input {...register("smokingIfYes")} className="h-8 text-sm w-32" />
                         <Label className="text-xs font-medium text-slate-700">Duration:</Label>
-                        <Input 
-                          value={formData.smokingDuration}
-                          onChange={(e) => handleInputChange("smokingDuration", e.target.value)}
-                          className="h-8 text-sm flex-1"
-                        />
+                        <Input {...register("smokingDuration")} className="h-8 text-sm flex-1" />
                       </>
                     )}
                   </div>
@@ -475,9 +403,11 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                         <div className="flex items-center space-x-4">
                           {["Regular", "Irregular", "Menopause"].map(type => (
                             <label key={type} className="flex items-center space-x-1.5 cursor-pointer">
-                              <Checkbox 
-                                checked={formData.menstruation === type}
-                                onCheckedChange={(checked) => handleInputChange("menstruation", checked ? type : "")}
+                              <Checkbox
+                                checked={watch("menstruation") === type}
+                                onCheckedChange={(checked) =>
+                                  setValue("menstruation", checked ? type : "", { shouldValidate: true })
+                                }
                               />
                               <span className="text-sm">{type}</span>
                             </label>
@@ -487,19 +417,17 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                       <div className="flex items-center space-x-4">
                         <div className="flex-1">
                           <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Gravida Number</Label>
-                          <Input 
+                          <Input
                             type="number"
-                            value={formData.gravidaNumber}
-                            onChange={(e) => handleInputChange("gravidaNumber", e.target.value)}
+                            {...register("gravidaNumber")}
                             className="h-9 text-sm"
                           />
                         </div>
                         <div className="flex-1">
                           <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Abortion Number</Label>
-                          <Input 
+                          <Input
                             type="number"
-                            value={formData.abortionNumber}
-                            onChange={(e) => handleInputChange("abortionNumber", e.target.value)}
+                            {...register("abortionNumber")}
                             className="h-9 text-sm"
                           />
                         </div>
@@ -511,16 +439,20 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                       <div className="flex items-center flex-wrap gap-3">
                         <Label className="text-xs font-medium text-slate-700">Contraception:</Label>
                         <label className="flex items-center space-x-1.5 cursor-pointer">
-                          <Checkbox 
-                            checked={formData.contraception === "Yes"}
-                            onCheckedChange={(checked) => handleInputChange("contraception", checked ? "Yes" : "")}
+                          <Checkbox
+                            checked={watch("contraception") === "Yes"}
+                            onCheckedChange={(checked) =>
+                              setValue("contraception", checked ? "Yes" : "", { shouldValidate: true })
+                            }
                           />
                           <span className="text-sm">Yes</span>
                         </label>
                         <label className="flex items-center space-x-1.5 cursor-pointer">
-                          <Checkbox 
-                            checked={formData.contraception === "No"}
-                            onCheckedChange={(checked) => handleInputChange("contraception", checked ? "No" : "")}
+                          <Checkbox
+                            checked={watch("contraception") === "No"}
+                            onCheckedChange={(checked) =>
+                              setValue("contraception", checked ? "No" : "", { shouldValidate: true })
+                            }
                           />
                           <span className="text-sm">No</span>
                         </label>
@@ -537,11 +469,7 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                               </label>
                             ))}
                             <Label className="text-xs font-medium text-slate-700">Other:</Label>
-                            <Input 
-                              value={formData.contraceptionOther}
-                              onChange={(e) => handleInputChange("contraceptionOther", e.target.value)}
-                              className="h-8 text-sm flex-1"
-                            />
+                            <Input {...register("contraceptionOther")} className="h-8 text-sm flex-1" />
                           </>
                         )}
                       </div>
@@ -633,9 +561,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                           </label>
                         ))}
                         <Label className="text-xs font-medium text-slate-700 ml-2">Others:</Label>
-                        <Input 
-                          value={formData.pastHistoryOthers}
-                          onChange={(e) => handleInputChange("pastHistoryOthers", e.target.value)}
+                        <Input
+                          {...register("pastHistoryOthers")}
                           className="h-8 text-sm flex-1"
                           placeholder="Other medical history..."
                         />
@@ -647,19 +574,17 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                         <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Blood Transfusion:</Label>
                         {["No", "Occasional", "Regular"].map(option => (
                           <label key={option} className="flex items-center space-x-1.5 cursor-pointer whitespace-nowrap">
-                            <Checkbox 
-                              checked={formData.bloodTransfusion === option}
-                              onCheckedChange={(checked) => handleInputChange("bloodTransfusion", checked ? option : "")}
+                            <Checkbox
+                              checked={watch("bloodTransfusion") === option}
+                              onCheckedChange={(checked) =>
+                                setValue("bloodTransfusion", checked ? option : "", { shouldValidate: true })
+                              }
                             />
                             <span className="text-sm">{option}</span>
                           </label>
                         ))}
                         <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Duration:</Label>
-                        <Input 
-                          value={formData.bloodTransfusionDuration}
-                          onChange={(e) => handleInputChange("bloodTransfusionDuration", e.target.value)}
-                          className="h-8 text-sm w-32"
-                        />
+                        <Input {...register("bloodTransfusionDuration")} className="h-8 text-sm w-32" />
                       </div>
                     </div>
                     
@@ -681,9 +606,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                           </label>
                         ))}
                       </div>
-                      <Input 
-                        value={formData.drugsOther}
-                        onChange={(e) => handleInputChange("drugsOther", e.target.value)}
+                      <Input
+                        {...register("drugsOther")}
                         className="h-9 text-sm mt-2"
                         placeholder="Other medications..."
                       />
@@ -701,9 +625,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                           <span className="text-sm font-medium text-slate-700">Has Allergies</span>
                         </label>
                         {formData.allergyYes && (
-                          <Input 
-                            value={formData.allergySpecify}
-                            onChange={(e) => handleInputChange("allergySpecify", e.target.value)}
+                          <Input
+                            {...register("allergySpecify")}
                             className="h-8 text-sm flex-1"
                             placeholder="Specify allergies..."
                           />
@@ -751,9 +674,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                       </label>
                     ))}
                     <Label className="text-xs font-medium text-slate-700 ml-2">Other:</Label>
-                    <Input 
-                      value={formData.familyOther}
-                      onChange={(e) => handleInputChange("familyOther", e.target.value)}
+                    <Input
+                      {...register("familyOther")}
                       className="h-8 text-sm flex-1"
                       placeholder="Other family history..."
                     />
@@ -775,9 +697,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                       {/* Column 1: BP */}
                       <div>
                         <Label className="text-xs text-slate-600 mb-1 block">BP</Label>
-                        <Input 
-                          value={formData.vitalBP}
-                          onChange={(e) => handleInputChange("vitalBP", e.target.value)}
+                        <Input
+                          {...register("vitalBP")}
                           className="h-8 text-xs"
                           placeholder="120/80"
                         />
@@ -787,18 +708,16 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                       <div className="space-y-2">
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">HR</Label>
-                          <Input 
-                            value={formData.vitalHR}
-                            onChange={(e) => handleInputChange("vitalHR", e.target.value)}
+                          <Input
+                            {...register("vitalHR")}
                             className="h-8 text-xs"
                             placeholder="bpm"
                           />
                         </div>
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">RBS</Label>
-                          <Input 
-                            value={formData.vitalRBS}
-                            onChange={(e) => handleInputChange("vitalRBS", e.target.value)}
+                          <Input
+                            {...register("vitalRBS")}
                             className="h-8 text-xs"
                             placeholder="mg/dL"
                           />
@@ -809,18 +728,16 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                       <div className="space-y-2">
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">Temp</Label>
-                          <Input 
-                            value={formData.vitalTemp}
-                            onChange={(e) => handleInputChange("vitalTemp", e.target.value)}
+                          <Input
+                            {...register("vitalTemp")}
                             className="h-8 text-xs"
                             placeholder="°C"
                           />
                         </div>
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">SpO2</Label>
-                          <Input 
-                            value={formData.vitalSpo2}
-                            onChange={(e) => handleInputChange("vitalSpo2", e.target.value)}
+                          <Input
+                            {...register("vitalSpo2")}
                             className="h-8 text-xs"
                             placeholder="%"
                           />
@@ -857,29 +774,26 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
                     <div className="grid grid-cols-3 gap-3">
                       <div>
                         <Label className="text-xs text-slate-600 mb-1 block">Weight (kg)</Label>
-                        <Input 
+                        <Input
                           type="number"
-                          value={formData.weight}
-                          onChange={(e) => handleInputChange("weight", e.target.value)}
+                          {...register("weight")}
                           className="h-8 text-sm"
                           placeholder="kg"
                         />
                       </div>
                       <div>
                         <Label className="text-xs text-slate-600 mb-1 block">Height (cm)</Label>
-                        <Input 
+                        <Input
                           type="number"
-                          value={formData.height}
-                          onChange={(e) => handleInputChange("height", e.target.value)}
+                          {...register("height")}
                           className="h-8 text-sm"
                           placeholder="cm"
                         />
                       </div>
                       <div>
                         <Label className="text-xs text-slate-600 mb-1 block">BMI</Label>
-                        <Input 
-                          value={formData.bmi}
-                          onChange={(e) => handleInputChange("bmi", e.target.value)}
+                        <Input
+                          {...register("bmi")}
                           className="h-8 text-sm bg-slate-50"
                           placeholder="Auto"
                           readOnly
@@ -930,10 +844,10 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData 
         
         <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex-shrink-0">
           <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button onClick={handleSubmit} className="bg-green-600 hover:bg-green-700">
+            <Button type="submit" form="adult-patient-form" disabled={isSubmitting} className="bg-green-600 hover:bg-green-700">
               Save Patient
             </Button>
           </div>

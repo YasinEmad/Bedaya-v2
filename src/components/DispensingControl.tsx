@@ -26,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchDispensingHistory,
   fetchMedicines,
@@ -130,6 +131,7 @@ export function DispensingControl() {
   );
 
   const [isDispenseDialogOpen, setIsDispenseDialogOpen] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [medsToDispense, setMedsToDispense] = useState<MedLine[]>([
     {
@@ -223,7 +225,9 @@ export function DispensingControl() {
     }
 
     try {
-      for (const line of medsToDispense) {
+      setIsMutating(true);
+      await runWithToast(async () => {
+        for (const line of medsToDispense) {
         const qty = parseInt(line.quantity, 10);
         const med = medicines.find((m) => m._id === line.medicationId);
         await dispatch(
@@ -237,8 +241,12 @@ export function DispensingControl() {
             instructions: "As directed",
           })
         ).unwrap();
-      }
-      toast.success("Dispensed");
+        }
+      }, {
+        loading: "Dispensing medicines...",
+        success: "Dispensed",
+        error: "Dispense failed — check stock",
+      });
       setIsDispenseDialogOpen(false);
       setSelectedPatientId("");
       setMedsToDispense([
@@ -252,7 +260,9 @@ export function DispensingControl() {
       dispatch(fetchDispensingHistory());
       dispatch(fetchMedicines());
     } catch {
-      toast.error("Dispense failed — check stock");
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -361,6 +371,7 @@ export function DispensingControl() {
                       <Select
                         value={selectedPatientId}
                         onValueChange={setSelectedPatientId}
+                        disabled={isMutating}
                       >
                         <SelectTrigger
                           id="patient-select"
@@ -388,6 +399,7 @@ export function DispensingControl() {
                           variant="outline"
                           size="sm"
                           onClick={handleAddMedicationField}
+                          disabled={isMutating}
                         >
                           <Plus className="w-4 h-4 mr-1" /> Add line
                         </Button>
@@ -407,6 +419,7 @@ export function DispensingControl() {
                                 size="sm"
                                 className="text-red-500"
                                 onClick={() => handleRemoveMedicationField(index)}
+                                disabled={isMutating}
                               >
                                 Remove
                               </Button>
@@ -437,6 +450,7 @@ export function DispensingControl() {
                                 }
                                 className="bg-white border-slate-200 rounded-lg"
                                 placeholder="0"
+                                disabled={isMutating}
                               />
                             </div>
                           </div>
@@ -452,6 +466,7 @@ export function DispensingControl() {
                         variant="outline"
                         className="flex-1 h-12 bg-white border-slate-200"
                         onClick={() => setIsDispenseDialogOpen(false)}
+                        disabled={isMutating}
                       >
                         Cancel
                       </Button>
@@ -459,6 +474,7 @@ export function DispensingControl() {
                         type="submit"
                         form="dispense-form"
                         className="flex-1 h-12 bg-primary hover:bg-primary/90 text-white font-bold shadow-md shadow-green-200 text-base"
+                        disabled={isMutating}
                       >
                         Confirm dispense
                       </Button>

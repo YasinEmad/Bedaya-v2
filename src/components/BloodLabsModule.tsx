@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchRecentLabTests,
   fetchLabStatistics,
@@ -103,6 +104,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     );
 
     const [isBloodDialogOpen, setIsBloodDialogOpen] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [bloodPatientId, setBloodPatientId] = useState("");
     const [bloodPatientName, setBloodPatientName] = useState("");
 
@@ -184,11 +186,13 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
             toast.error("Select a patient");
             return;
         }
+        setIsSubmitting(true);
         try {
             const p = [...adultPatients, ...pediatricPatients].find(
                 (x) => x._id === bloodPatientId
             );
-            await dispatch(
+            await runWithToast(
+              () => dispatch(
                 createLabTest({
                     patientId: bloodPatientId,
                     patientName: bloodPatientName || "Patient",
@@ -230,13 +234,19 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                         RBS: num(glucoseRandom),
                         HbA1c: num(hba1c),
                     },
-                })
-            ).unwrap();
-            toast.success("Blood lab record saved");
+                }),
+              ).unwrap(),
+              {
+                loading: "Saving blood lab...",
+                success: "Blood lab record saved",
+                error: "Failed to save blood lab",
+              },
+            );
             dispatch(fetchRecentLabTests());
         } catch {
-            toast.error("Failed to save blood lab");
             return;
+        } finally {
+            setIsSubmitting(false);
         }
         setIsBloodDialogOpen(false);
         setBloodPatientId("");
@@ -1029,10 +1039,10 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                                 <Separator className="my-4" /> {/* <--- NEW SEPARATOR */}
                             </div>
                             <DialogFooter className="gap-2 sm:justify-end">
-                                <Button type="button" variant="outline" onClick={() => setIsBloodDialogOpen(false)}>
+                                <Button type="button" variant="outline" onClick={() => setIsBloodDialogOpen(false)} disabled={isSubmitting}>
                                     Cancel
                                 </Button>
-                                <Button type="submit">Save changes</Button>
+                                <Button type="submit" disabled={isSubmitting}>Save changes</Button>
                             </DialogFooter>
                         </form>
                     </DialogContent>

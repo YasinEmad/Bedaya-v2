@@ -50,9 +50,10 @@ interface AddPatientToClinicFormProps {
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: ClinicQueueSubmitPayload) => void;
   clinicName: string;
+  isSubmitting?: boolean;
 }
 
-export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicName }: AddPatientToClinicFormProps) {
+export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicName, isSubmitting = false }: AddPatientToClinicFormProps) {
     const dispatch = useAppDispatch();
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
 
@@ -387,10 +388,10 @@ export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicNam
 
                 <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex-shrink-0">
                     <div className="flex justify-end gap-3">
-                        <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
                             Cancel
                         </Button>
-                        <Button type="button" onClick={handleSubmit}>
+                        <Button type="button" onClick={handleSubmit} disabled={isSubmitting}>
                             Add to Queue
                         </Button>
                     </div>
