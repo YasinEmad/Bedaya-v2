@@ -126,7 +126,9 @@ export function mapAdultPatientToFormData(p: AdultPatient): Record<string, unkno
     smokingType: sm?.type ?? "",
     smokingOther: "",
     smokingCessation:
-      sm?.cessationYears != null && sm.cessationYears > 0 ? "Yes" : "No",
+      sm?.status === "former" || (sm?.cessationYears != null && sm.cessationYears > 0)
+        ? "Yes"
+        : "No",
     smokingIfYes:
       sm?.cessationYears != null ? String(sm.cessationYears) : "",
     smokingDuration:

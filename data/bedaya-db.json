@@ -163,8 +163,8 @@
       "houseNumber": "1111",
       "patientCode": "111",
       "pov": true,
-      "patientName": "عبدالله أسامة عبدالفتاح ",
-      "sex": "female",
+      "patientName": "عبدالله أسامة عبدالفتاح",
+      "sex": "male",
       "age": 13,
       "occupation": "فلاح",
       "mobileNumber": "010938077",
@@ -253,7 +253,7 @@
       },
       "_id": "2503f16f-1aed-4d2d-ae6c-b9c39bdbc1c1",
       "createdAt": "2026-03-25T11:25:47.315Z",
-      "updatedAt": "2026-03-25T11:32:43.762Z"
+      "updatedAt": "2026-03-26T18:35:15.260Z"
     },
     {
       "houseNumber": "",
@@ -656,6 +656,42 @@
   ],
   "auditLogs": [
     {
+      "id": "9b81ef51-bd97-49fa-9caf-78b3b7b6693b",
+      "at": "2026-03-26T18:35:15.275Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "111",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (111) — عبدالله أسامة عبدالفتاح"
+    },
+    {
+      "id": "6c5032c8-735f-4991-8986-af31327fc17d",
+      "at": "2026-03-26T18:32:44.906Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "111",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (111) — عبدالله أسامة عبدالفتاح"
+    },
+    {
+      "id": "dfed1268-7627-4a49-886d-a28e153a317d",
+      "at": "2026-03-26T18:32:39.478Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "111",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (111) — عبدالله أسامة عبدالفتاح"
+    },
+    {
       "id": "4e634ef5-78e9-4cdd-a5e7-369e47912f08",
       "at": "2026-03-26T09:34:16.371Z",
       "domain": "clinics",
@@ -892,6 +928,13 @@
       "tokenHash": "329fb8cf85179cf9d12a6f8642daa495a4ecf31003f6664e305a8b134dbf2835",
       "expiresAt": "2026-04-25T09:33:32.720Z",
       "createdAt": "2026-03-26T09:33:32.720Z"
+    },
+    {
+      "id": "98249879-4d0f-4bd7-97b6-6ab3f252dac6",
+      "userId": "39c737c1-879f-4f04-b384-694eae92ca40",
+      "tokenHash": "e842fd95001efad8acbf65a3dd3afbcaac94fdf6a7a57ea47611579c16ce2d7e",
+      "expiresAt": "2026-04-25T18:40:12.783Z",
+      "createdAt": "2026-03-26T18:40:12.783Z"
     }
   ]
 }

@@ -342,16 +342,21 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                 
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <Checkbox
-                        checked={watch("smoking") === "Yes"}
-                        onCheckedChange={(checked) =>
-                          setValue("smoking", checked ? "Yes" : "No", { shouldValidate: true })
-                        }
-                      />
-                      <span className="text-sm font-medium text-slate-700">Smoking</span>
-                    </label>
-                    {formData.smoking === "Yes" && (
+                    <Label className="text-sm font-medium text-slate-700">Smoking</Label>
+                    <div className="flex items-center space-x-4">
+                      {["No", "Yes", "Former"].map((status) => (
+                        <label key={status} className="flex items-center space-x-1.5 cursor-pointer">
+                          <Checkbox
+                            checked={watch("smoking") === status}
+                            onCheckedChange={(checked) =>
+                              setValue("smoking", checked ? status : "", { shouldValidate: true })
+                            }
+                          />
+                          <span className="text-sm">{status}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {formData.smoking && formData.smoking !== "No" && (
                       <>
                         <Label className="text-xs font-medium text-slate-700">Rate:</Label>
                         <Input

@@ -123,7 +123,7 @@ export function AdultsModule() {
           details: formData.allergySpecify || undefined,
         },
         bloodTransfusion: formData.bloodTransfusion ? {
-          received: formData.bloodTransfusion === 'Yes',
+          received: formData.bloodTransfusion !== 'No',
           duration: formData.bloodTransfusionDuration || undefined,
         } : undefined,
         surgery: {
@@ -392,4 +392,3 @@ export function AdultsModule() {
     </div>
   );
 }
-
