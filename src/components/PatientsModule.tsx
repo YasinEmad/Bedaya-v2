@@ -234,14 +234,37 @@ export function AdultsModule() {
   }, [selectedPatient]);
 
   // Transform patient data for the table
+  const getReferredClinics = (referrals: any) => {
+    const clinicMap: Record<string, string> = {
+      internalMedicine: 'Internal Medicine',
+      cardiology: 'Cardiology',
+      surgery: 'Surgery',
+      ophthalmology: 'Ophthalmology',
+      obstetricGynecology: 'Obs & Gynecology',
+      ENT: 'ENT',
+      dermatology: 'Dermatology',
+      orthopedics: 'Orthopedics',
+      dental: 'Dental',
+      goHome: 'Go Home',
+    };
+
+    return Object.entries(referrals)
+      .filter(([_, value]) => value === true)
+      .map(([key]) => clinicMap[key] || key);
+  };
+
   const transformPatientData = (patients: any[]) => {
-    return patients.map((patient) => ({
-      patientCode: patient.patientCode,
-      name: patient.patientName,
-      clinics: clinicsByPatientId.get(patient._id) ?? [],
-      _id: patient._id,
-      ...patient,
-    }));
+    return patients.map((patient) => {
+      const refClinics = getReferredClinics(patient.referrals || {});
+      const visitClinics = clinicsByPatientId.get(patient._id) ?? [];
+      return {
+        patientCode: patient.patientCode,
+        name: patient.patientName,
+        clinics: Array.from(new Set([...visitClinics, ...refClinics])),
+        _id: patient._id,
+        ...patient,
+      };
+    });
   };
 
   const transformedPatients = transformPatientData(adultPatients);

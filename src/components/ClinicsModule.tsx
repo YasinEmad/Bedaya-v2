@@ -122,22 +122,60 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
-  const visitRows = useMemo(
-    () =>
-      clinicVisits.map((v) => ({
-        patientCode: resolvePatientCode(
-          v.patientId,
-          adultPatients,
-          pediatricPatients,
-          v.patientCode
-        ),
-        name: v.patientName,
-        time: formatLocalDateTime(v.visitDate || v.createdAt),
-        diagnosis: v.diagnosis.join(", "),
-        treatment: v.treatment.join(", "),
-      })),
-    [clinicVisits, adultPatients, pediatricPatients]
-  );
+  const clinicTypeToReferralKey: Record<ClinicVisit['clinicType'], string> = {
+    'internal-medicine': 'internalMedicine',
+    cardiology: 'cardiology',
+    surgery: 'surgery',
+    ophthalmology: 'ophthalmology',
+    'obstetrics-gynecology': 'obstetricGynecology',
+    dermatology: 'dermatology',
+    orthopedics: 'orthopedics',
+    dental: 'dental',
+    ent: 'ENT',
+    'pediatrics-clinic': 'pediatrics',
+  };
+
+  const visitRows = useMemo(() => {
+    const existingRows = clinicVisits.map((v) => ({
+      patientCode: resolvePatientCode(
+        v.patientId,
+        adultPatients,
+        pediatricPatients,
+        v.patientCode
+      ),
+      name: v.patientName,
+      time: formatLocalDateTime(v.visitDate || v.createdAt),
+      diagnosis: v.diagnosis.join(', '),
+      treatment: v.treatment.join(', '),
+      patientId: v.patientId,
+      clinicType: v.clinicType,
+    }));
+
+    if (!selectedClinic) return existingRows;
+
+    const referralKey = clinicTypeToReferralKey[selectedClinic.id];
+    if (!referralKey) return existingRows;
+
+    const allPatients = [...adultPatients, ...pediatricPatients];
+    const referredRows = allPatients
+      .filter((p) => (p as any).referrals?.[referralKey])
+      .filter((p) =>
+        !clinicVisits.some(
+          (v) => String(v.patientId) === String(p._id) && v.clinicType === selectedClinic.id
+        )
+      )
+      .map((p) => ({
+        patientCode: p.patientCode,
+        name: p.patientName,
+        time: 'Referred',
+        diagnosis: '',
+        treatment: '',
+        patientId: p._id,
+        clinicType: selectedClinic.id,
+      }));
+
+    return [...existingRows, ...referredRows];
+  }, [clinicVisits, adultPatients, pediatricPatients, selectedClinic]);
 
   const patientColumns = [
     {
@@ -224,8 +262,12 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
         },
       );
       setIsAddPatientFormOpen(false);
-      dispatch(fetchClinicVisitsByType(selectedClinic.id));
+      // Refresh clinic statistics
       dispatch(fetchClinicStatistics());
+      // Re-fetch visits after brief delay to ensure persistence
+      setTimeout(() => {
+        dispatch(fetchClinicVisitsByType(selectedClinic.id));
+      }, 800);
     } catch {
       // toast handled by helper
     } finally {

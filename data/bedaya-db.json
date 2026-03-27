@@ -1,6 +1,73 @@
 {
   "adultPatients": [
     {
+      "houseNumber": "864531",
+      "patientCode": "5454",
+      "pov": true,
+      "patientName": "test",
+      "sex": "male",
+      "age": 20,
+      "mobileNumber": "01265477895",
+      "maritalStatus": "single",
+      "educationLevel": "University",
+      "smoking": {
+        "status": "no"
+      },
+      "complaints": [
+        "Headache"
+      ],
+      "pastHistory": {
+        "diabetes": false,
+        "hypertension": false,
+        "HCV": false,
+        "RHD": true
+      },
+      "allergies": {
+        "hasAllergy": false
+      },
+      "surgery": {
+        "ICU": true,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": false,
+        "antiepileptic": false,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": false,
+        "hypertension": false,
+        "diabetes": false
+      },
+      "vitals": {},
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": false,
+          "central": false
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {},
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": false,
+        "cardiology": false,
+        "surgery": true,
+        "ophthalmology": false,
+        "obstetricGynecology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": true,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "0d0aee36-1ac1-4deb-85a4-8d661863f477",
+      "createdAt": "2026-03-27T11:57:09.657Z",
+      "updatedAt": "2026-03-27T11:57:09.657Z"
+    },
+    {
       "houseNumber": "12",
       "patientCode": "2222",
       "pov": false,
@@ -63,7 +130,7 @@
       "referrals": {
         "internalMedicine": true,
         "cardiology": false,
-        "surgery": false,
+        "surgery": true,
         "ophthalmology": true,
         "obstetricGynecology": false,
         "ENT": false,
@@ -74,7 +141,7 @@
       },
       "_id": "581ab9c1-3dfa-4e8d-949f-6c32dacaef5c",
       "createdAt": "2026-03-26T20:21:04.159Z",
-      "updatedAt": "2026-03-26T20:24:00.847Z",
+      "updatedAt": "2026-03-27T11:48:11.052Z",
       "bloodTransfusion": {
         "received": false
       }
@@ -601,6 +668,24 @@
       "patientId": "581ab9c1-3dfa-4e8d-949f-6c32dacaef5c",
       "patientName": "adham",
       "patientCode": "2222",
+      "clinicType": "surgery",
+      "diagnosis": [
+        "GERD"
+      ],
+      "treatment": [
+        "Antibiotics"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-27T11:49:31.920Z",
+      "_id": "5d3d6bef-619b-4713-878a-2de049609468",
+      "createdAt": "2026-03-27T11:49:31.941Z",
+      "updatedAt": "2026-03-27T11:49:31.941Z"
+    },
+    {
+      "patientId": "581ab9c1-3dfa-4e8d-949f-6c32dacaef5c",
+      "patientName": "adham",
+      "patientCode": "2222",
       "clinicType": "internal-medicine",
       "diagnosis": [
         "Hypertension"
@@ -790,6 +875,78 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": "b76f8631-2e10-4a6a-a527-020f3e6224c6",
+      "at": "2026-03-27T11:57:09.658Z",
+      "domain": "patients",
+      "action": "create",
+      "entity": "adult-patient",
+      "entityId": "5454",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE adult-patient (5454) — test"
+    },
+    {
+      "id": "47645140-ff13-4808-ab6e-c12d35a4ff0b",
+      "at": "2026-03-27T11:49:31.945Z",
+      "domain": "clinics",
+      "action": "create",
+      "entity": "clinic-visit",
+      "entityId": "5d3d6bef-619b-4713-878a-2de049609468",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE clinic-visit (5d3d6bef-619b-4713-878a-2de049609468)"
+    },
+    {
+      "id": "42ffc099-6cb6-4f93-8600-8199f58f97db",
+      "at": "2026-03-27T11:48:11.054Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "2222",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (2222) — adham"
+    },
+    {
+      "id": "ee654c15-15d5-4212-b599-eba31c74f46a",
+      "at": "2026-03-27T11:41:37.030Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "2222",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (2222) — adham"
+    },
+    {
+      "id": "d2c8b10a-d465-48ba-ad56-6e844f88f971",
+      "at": "2026-03-27T11:29:44.540Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "2222",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (2222) — adham"
+    },
+    {
+      "id": "538ec81f-8a0d-4999-84b9-257474f18210",
+      "at": "2026-03-27T11:20:44.731Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "2222",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (2222) — adham"
+    },
     {
       "id": "a3454ef7-7b6e-4ae5-85c8-18966844e1de",
       "at": "2026-03-26T20:40:24.993Z",
@@ -1086,6 +1243,28 @@
       "isGuest": true,
       "createdAt": "2026-03-25T20:11:56.424Z",
       "updatedAt": "2026-03-25T20:11:56.424Z"
+    },
+    {
+      "_id": "827f805d-4a06-4434-a40f-558ce19325dc",
+      "email": "yemad7676@gmail.com",
+      "displayName": "YasinEmad",
+      "passwordHash": "$2a$10$CRCU4Bf3PRRuv4XNNsUjOezTccZ/uPftYgXWw1KLaBVev8iLdoEOC",
+      "clinicRoles": [
+        "internal-medicine",
+        "orthopedics",
+        "ophthalmology",
+        "obstetrics-gynecology",
+        "dermatology",
+        "dental",
+        "cardiology",
+        "surgery",
+        "ent",
+        "pediatrics-clinic"
+      ],
+      "isAdmin": true,
+      "isGuest": false,
+      "createdAt": "2026-03-27T11:26:01.176Z",
+      "updatedAt": "2026-03-27T11:26:01.176Z"
     }
   ],
   "refreshTokens": [
@@ -1144,6 +1323,13 @@
       "tokenHash": "97922ef33a08913d52b981cc1144189b6abb194065ee38f060dcbd0095004315",
       "expiresAt": "2026-04-26T02:27:51.247Z",
       "createdAt": "2026-03-27T02:27:51.247Z"
+    },
+    {
+      "id": "0aa4d35b-6f38-4e25-bf1a-24bb0e855503",
+      "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "tokenHash": "f4443c812d3a4903607d73317277b801a43e69767ecfd6f0e5a13ee4a9829800",
+      "expiresAt": "2026-04-26T11:17:02.409Z",
+      "createdAt": "2026-03-27T11:17:02.409Z"
     }
   ]
 }

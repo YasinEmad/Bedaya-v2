@@ -177,6 +177,7 @@ router.post('/patients/adults', (req: Request, res: Response) => {
       updatedAt: ts,
     };
     db.adultPatients.unshift(doc);
+    autoCreateClinicVisitsForPatient(db, doc);
     created = doc;
   });
   if (duplicate) return fail(res, 409, 'Duplicate patient code');
@@ -202,6 +203,7 @@ router.put('/patients/adults/:patientId', (req: Request, res: Response) => {
     validationErr = adultRequiredFieldsError(cur);
     if (validationErr) return;
     db.adultPatients[i] = cur;
+    autoCreateClinicVisitsForPatient(db, cur);
     updated = cur;
   });
   if (validationErr) return fail(res, 400, validationErr);
@@ -294,6 +296,7 @@ router.post('/patients/pediatrics', (req: Request, res: Response) => {
       updatedAt: ts,
     };
     db.pediatricPatients.unshift(doc);
+    autoCreateClinicVisitsForPatient(db, doc);
     created = doc;
   });
   if (duplicate) return fail(res, 409, 'Duplicate patient code');
@@ -316,6 +319,7 @@ router.put('/patients/pediatrics/:patientId', (req: Request, res: Response) => {
     const cur = { ...db.pediatricPatients[i] };
     Object.assign(cur, body, { updatedAt: nowIso() });
     db.pediatricPatients[i] = cur;
+    autoCreateClinicVisitsForPatient(db, cur);
     updated = cur;
   });
   if (!updated) return fail(res, 404, 'Patient not found');
@@ -682,7 +686,8 @@ router.get('/clinics/type/:clinicType', (req: Request, res: Response) => {
   const clinicType = req.params.clinicType;
   const db = loadDb();
   const matches = db.clinicVisits.filter((v) => String(v.clinicType) === clinicType);
-  return ok(res, attachResolvedPatientName(db, matches, (v) => String(v.patientId)));
+  const result = attachResolvedPatientName(db, matches, (v) => String(v.patientId));
+  return ok(res, result);
 });
 
 router.get('/clinics/statistics', (_req: Request, res: Response) => {
@@ -711,6 +716,93 @@ router.get('/clinics/visit/:visitId', (req: Request, res: Response) => {
   });
 });
 
+// Helper function to map clinic types to referral field names
+function getClinicReferralField(clinicType: string, isAdult: boolean): string | null {
+  if (isAdult) {
+    const adultMapping: Record<string, string> = {
+      'internal-medicine': 'referralIM',
+      'cardiology': 'referralCardio',
+      'surgery': 'referralSurgery',
+      'ophthalmology': 'referralOphth',
+      'obstetrics-gynecology': 'referralObsGyn',
+      'ent': 'referralENT',
+      'dermatology': 'referralDerma',
+      'orthopedics': 'referralOrtho',
+      'dental': 'referralDental',
+    };
+    return adultMapping[clinicType] || null;
+  } else {
+    const pediatricMapping: Record<string, string> = {
+      'cardiology': 'referralCardio',
+      'surgery': 'referralSurgery',
+      'ophthalmology': 'referralOphthalmology',
+      'ent': 'referralENT',
+      'dermatology': 'referralDerma',
+      'orthopedics': 'referralOrtho',
+      'dental': 'referralDental',
+      'obstetrics-gynecology': 'referralGyn',
+      'internal-medicine': 'referralIM',
+    };
+    return pediatricMapping[clinicType] || null;
+  }
+}
+
+function referralKeyToClinicType(key: string): string | null {
+  const map: Record<string, string> = {
+    internalMedicine: 'internal-medicine',
+    cardiology: 'cardiology',
+    surgery: 'surgery',
+    ophthalmology: 'ophthalmology',
+    obstetricGynecology: 'obstetrics-gynecology',
+    ENT: 'ent',
+    dermatology: 'dermatology',
+    orthopedics: 'orthopedics',
+    dental: 'dental',
+    pediatrics: 'pediatrics-clinic',
+  };
+  return map[key] || null;
+}
+
+function autoCreateClinicVisitsForPatient(db: any, patient: any) {
+  const referralData = patient.referrals || {};
+  const patientId = String(patient._id || '');
+  const patientCode = String(patient.patientCode || '');
+  const patientName = String(patient.patientName || '');
+  const ts = nowIso();
+
+  Object.entries(referralData).forEach(([key, value]) => {
+    if (value !== true) return;
+    const clinicType = referralKeyToClinicType(key);
+    if (!clinicType) return;
+
+    const existingVisit = db.clinicVisits.find(
+      (v: any) =>
+        String(v.patientId) === patientId &&
+        v.clinicType === clinicType &&
+        v.status === 'referred'
+    );
+    if (existingVisit) return;
+
+    const visit = {
+      _id: randomUUID(),
+      patientId,
+      patientCode,
+      patientName,
+      clinicType,
+      diagnosis: [],
+      treatment: [],
+      medications: [],
+      doctorName: 'Referral',
+      status: 'referred',
+      visitDate: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    db.clinicVisits.unshift(visit);
+  });
+}
+
+
 router.post('/clinics/visit', (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown>;
   const ts = nowIso();
@@ -721,8 +813,36 @@ router.post('/clinics/visit', (req: Request, res: Response) => {
     createdAt: ts,
     updatedAt: ts,
   };
+  
+  const patientId = String(body.patientId || '');
+  const clinicType = String(body.clinicType || '');
+  
   mutateDb((db) => {
     db.clinicVisits.unshift(doc);
+    
+    // Auto-register patient in the clinic
+    if (patientId && clinicType) {
+      // Try to find in adult patients first
+      let adultIndex = db.adultPatients.findIndex((p) => p._id === patientId || p.patientCode === patientId);
+      if (adultIndex !== -1) {
+        const referralField = getClinicReferralField(clinicType, true);
+        if (referralField) {
+          (db.adultPatients[adultIndex] as Record<string, unknown>)[referralField] = true;
+          db.adultPatients[adultIndex].updatedAt = ts;
+        }
+        return;
+      }
+      
+      // Try to find in pediatric patients
+      let pediatricIndex = db.pediatricPatients.findIndex((p) => p._id === patientId || p.patientCode === patientId);
+      if (pediatricIndex !== -1) {
+        const referralField = getClinicReferralField(clinicType, false);
+        if (referralField) {
+          (db.pediatricPatients[pediatricIndex] as Record<string, unknown>)[referralField] = true;
+          db.pediatricPatients[pediatricIndex].updatedAt = ts;
+        }
+      }
+    }
   });
   pushAuditLog('clinics', 'create', 'clinic-visit', String((doc as any)._id || ''), req.authUser);
   return res.status(201).json({ success: true, data: doc, message: 'Created' });
