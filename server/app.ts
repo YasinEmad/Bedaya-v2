@@ -8,12 +8,21 @@ import pinoHttp from 'pino-http';
 import { randomUUID } from 'node:crypto';
 import { createV1Router } from './routes/v1.js';
 
+const isProduction = process.env.NODE_ENV === 'production';
+
 export const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
-  transport:
-    process.env.NODE_ENV !== 'production'
-      ? { target: 'pino/file', options: { destination: 1 } }
-      : undefined,
+  transport: isProduction
+    ? undefined
+    : {
+        target: 'pino-pretty',
+        options: {
+          colorize: true,
+          translateTime: 'SYS:yyyy-mm-dd HH:MM:ss.l',
+          ignore: 'pid,hostname',
+          singleLine: false,
+        },
+      },
 });
 
 function parseCorsOrigin(): cors.CorsOptions['origin'] {
