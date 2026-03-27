@@ -9,6 +9,9 @@ import { randomUUID } from 'node:crypto';
 import { createV1Router } from './routes/v1.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
+const isRateLimitDisabled = ['1', 'true', 'yes', 'on'].includes(
+  (process.env.DISABLE_RATE_LIMIT ?? '').toLowerCase(),
+);
 
 export const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
@@ -87,9 +90,13 @@ export function createApp() {
     });
   });
 
-  app.use('/api/v1/auth/login', authLimiter);
-  app.use('/api/v1/auth/refresh', authLimiter);
-  app.use('/api/v1/auth/bootstrap', authLimiter);
+  if (isRateLimitDisabled) {
+    logger.warn('Rate limiting is disabled via DISABLE_RATE_LIMIT');
+  } else {
+    app.use('/api/v1/auth/login', authLimiter);
+    app.use('/api/v1/auth/refresh', authLimiter);
+    app.use('/api/v1/auth/bootstrap', authLimiter);
+  }
 
   app.use('/api/v1', createV1Router());
 
