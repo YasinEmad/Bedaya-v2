@@ -22,8 +22,8 @@ export const logger = pino({
         options: {
           colorize: true,
           translateTime: 'SYS:yyyy-mm-dd HH:MM:ss.l',
-          ignore: 'pid,hostname',
-          singleLine: false,
+          ignore: 'pid,hostname,req,res,responseTime',
+          singleLine: true,
         },
       },
 });
@@ -67,10 +67,10 @@ export function createApp() {
       logger,
       genReqId: (req) =>
         (req.headers['x-request-id'] as string) || randomUUID(),
-      customSuccessMessage: (req, res) =>
-        `${req.method} ${req.url} ${res.statusCode}`,
-      customErrorMessage: (req, _res, err) =>
-        `${req.method} ${req.url} ${err.message}`,
+      customSuccessMessage: (req, res, responseTime) =>
+        `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} (${responseTime}ms)`,
+      customErrorMessage: (req, _res, err, responseTime) =>
+        `${req.method} ${req.originalUrl ?? req.url} ${err.message} (${responseTime}ms)`,
     }),
   );
 

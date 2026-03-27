@@ -1,8 +1,33 @@
-import React, { useState } from "react";
-import { AppSidebar as Sidebar, TopBar, Dashboard, AdultsModule, PediatricsModule, ClinicsModule, LabsModule, LogsModule, PharmacyModule, UsersModule } from "./components";
+import React, { lazy, Suspense, useState } from "react";
+import { Sidebar } from "./components/Sidebar";
 import { useAppSelector } from "./store/hooks";
 import { CLINIC_IDS } from "./constants/clinics";
 import type { AuthUser } from "./store/slices/authSlice";
+
+const Dashboard = lazy(() =>
+  import("./components/Dashboard").then((m) => ({ default: m.Dashboard })),
+);
+const AdultsModule = lazy(() =>
+  import("./components/PatientsModule").then((m) => ({ default: m.AdultsModule })),
+);
+const PediatricsModule = lazy(() =>
+  import("./components/PediatricsModule").then((m) => ({ default: m.PediatricsModule })),
+);
+const ClinicsModule = lazy(() =>
+  import("./components/ClinicsModule").then((m) => ({ default: m.ClinicsModule })),
+);
+const LabsModule = lazy(() =>
+  import("./components/LabsModule").then((m) => ({ default: m.LabsModule })),
+);
+const PharmacyModule = lazy(() =>
+  import("./components/PharmacyModule").then((m) => ({ default: m.PharmacyModule })),
+);
+const LogsModule = lazy(() =>
+  import("./components/LogsModule").then((m) => ({ default: m.LogsModule })),
+);
+const UsersModule = lazy(() =>
+  import("./components/UsersModule").then((m) => ({ default: m.UsersModule })),
+);
 
 function NoClinicAccess() {
   return (
@@ -17,6 +42,14 @@ function canAccessClinicsHub(user: AuthUser | null) {
   if (!user) return false;
   if (user.isAdmin) return true;
   return user.clinicRoles.length > 0;
+}
+
+function ModuleFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center text-slate-500">
+      Loading module...
+    </div>
+  );
 }
 
 export default function App() {
@@ -81,7 +114,7 @@ export default function App() {
           </div>
         )}
         <main className="flex-1 overflow-auto p-3">
-          {renderModule()}
+          <Suspense fallback={<ModuleFallback />}>{renderModule()}</Suspense>
         </main>
       </div>
     </div>

@@ -8,6 +8,7 @@ import pinoHttp from 'pino-http';
 import { randomUUID } from 'node:crypto';
 import { createV1Router } from './routes/v1.js';
 const isProduction = process.env.NODE_ENV === 'production';
+const isRateLimitDisabled = ['1', 'true', 'yes', 'on'].includes((process.env.DISABLE_RATE_LIMIT ?? '').toLowerCase());
 export const logger = pino({
     level: process.env.LOG_LEVEL || 'info',
     transport: isProduction
@@ -17,8 +18,8 @@ export const logger = pino({
             options: {
                 colorize: true,
                 translateTime: 'SYS:yyyy-mm-dd HH:MM:ss.l',
-                ignore: 'pid,hostname',
-                singleLine: false,
+                ignore: 'pid,hostname,req,res,responseTime',
+                singleLine: true,
             },
         },
 });
@@ -53,8 +54,8 @@ export function createApp() {
     app.use(pinoHttp({
         logger,
         genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
-        customSuccessMessage: (req, res) => `${req.method} ${req.url} ${res.statusCode}`,
-        customErrorMessage: (req, _res, err) => `${req.method} ${req.url} ${err.message}`,
+        customSuccessMessage: (req, res, responseTime) => `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} (${responseTime}ms)`,
+        customErrorMessage: (req, _res, err, responseTime) => `${req.method} ${req.originalUrl ?? req.url} ${err.message} (${responseTime}ms)`,
     }));
     app.use(express.json({ limit: '10mb' }));
     app.use(cookieParser());
@@ -70,9 +71,14 @@ export function createApp() {
             message: 'OK',
         });
     });
-    app.use('/api/v1/auth/login', authLimiter);
-    app.use('/api/v1/auth/refresh', authLimiter);
-    app.use('/api/v1/auth/bootstrap', authLimiter);
+    if (isRateLimitDisabled) {
+        logger.warn('Rate limiting is disabled via DISABLE_RATE_LIMIT');
+    }
+    else {
+        app.use('/api/v1/auth/login', authLimiter);
+        app.use('/api/v1/auth/refresh', authLimiter);
+        app.use('/api/v1/auth/bootstrap', authLimiter);
+    }
     app.use('/api/v1', createV1Router());
     return app;
 }
