@@ -206,7 +206,8 @@ const clinicsSlice = createSlice({
       })
       .addCase(fetchPatientClinicVisits.fulfilled, (state, action) => {
         state.loading = false;
-        state.patientClinicVisits = action.payload.data;
+        const visitData = Array.isArray(action.payload) ? action.payload : (action.payload?.data || []);
+        state.patientClinicVisits = visitData;
       })
       .addCase(fetchPatientClinicVisits.rejected, (state, action) => {
         state.loading = false;
@@ -220,7 +221,9 @@ const clinicsSlice = createSlice({
       })
       .addCase(fetchClinicVisitsByType.fulfilled, (state, action) => {
         state.loading = false;
-        state.clinicVisits = action.payload.data;
+        // Handle both direct array and wrapped data object
+        const visitData = Array.isArray(action.payload) ? action.payload : (action.payload?.data || []);
+        state.clinicVisits = visitData;
       })
       .addCase(fetchClinicVisitsByType.rejected, (state, action) => {
         state.loading = false;
@@ -234,7 +237,9 @@ const clinicsSlice = createSlice({
       })
       .addCase(fetchClinicStatistics.fulfilled, (state, action) => {
         state.loading = false;
-        state.statistics = action.payload.data;
+        state.statistics = typeof action.payload === 'object' && 'data' in action.payload 
+          ? action.payload.data 
+          : action.payload;
       })
       .addCase(fetchClinicStatistics.rejected, (state, action) => {
         state.loading = false;
@@ -248,7 +253,8 @@ const clinicsSlice = createSlice({
       })
       .addCase(fetchVisitsForDateRange.fulfilled, (state, action) => {
         state.loading = false;
-        state.clinicVisits = action.payload.data;
+        const visitData = Array.isArray(action.payload) ? action.payload : (action.payload?.data || []);
+        state.clinicVisits = visitData;
       })
       .addCase(fetchVisitsForDateRange.rejected, (state, action) => {
         state.loading = false;

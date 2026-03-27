@@ -620,9 +620,13 @@ router.get('/clinics/patient/:patientId', (req, res) => {
 });
 router.get('/clinics/type/:clinicType', (req, res) => {
     const clinicType = req.params.clinicType;
+    console.log('[DEBUG] Getting visits for clinic type:', clinicType);
     const db = loadDb();
+    console.log('[DEBUG] Total clinicVisits in DB:', db.clinicVisits.length);
     const matches = db.clinicVisits.filter((v) => String(v.clinicType) === clinicType);
-    return ok(res, attachResolvedPatientName(db, matches, (v) => String(v.patientId)));
+    console.log('[DEBUG] Matches for', clinicType, ':', matches.length);
+    const result = attachResolvedPatientName(db, matches, (v) => String(v.patientId));
+    return ok(res, result);
 });
 router.get('/clinics/statistics', (_req, res) => {
     const db = loadDb();
@@ -648,6 +652,36 @@ router.get('/clinics/visit/:visitId', (req, res) => {
         patientName: resolvePatientName(db, String(v.patientId)),
     });
 });
+// Helper function to map clinic types to referral field names
+function getClinicReferralField(clinicType, isAdult) {
+    if (isAdult) {
+        const adultMapping = {
+            'internal-medicine': 'referralIM',
+            'cardiology': 'referralCardio',
+            'surgery': 'referralSurgery',
+            'ophthalmology': 'referralOphth',
+            'obstetrics-gynecology': 'referralObsGyn',
+            'ent': 'referralENT',
+            'dermatology': 'referralDerma',
+            'orthopedics': 'referralOrtho',
+            'dental': 'referralDental',
+        };
+        return adultMapping[clinicType] || null;
+    }
+    else {
+        const pediatricMapping = {
+            'cardiology': 'referralCardio',
+            'surgery': 'referralSurgery',
+            'ophthalmology': 'referralOphthalmology',
+            'ent': 'referralENT',
+            'dermatology': 'referralDerma',
+            'orthopedics': 'referralOrtho',
+            'dental': 'referralDental',
+            'obstetrics-gynecology': 'referralGyn',
+        };
+        return pediatricMapping[clinicType] || null;
+    }
+}
 router.post('/clinics/visit', (req, res) => {
     const body = req.body;
     const ts = nowIso();
@@ -658,9 +692,36 @@ router.post('/clinics/visit', (req, res) => {
         createdAt: ts,
         updatedAt: ts,
     };
+    const patientId = String(body.patientId || '');
+    const clinicType = String(body.clinicType || '');
+    console.log('[DEBUG] Creating clinic visit:', { patientId, clinicType, docId: doc._id });
     mutateDb((db) => {
         db.clinicVisits.unshift(doc);
+        console.log('[DEBUG] After insert, total visits:', db.clinicVisits.length);
+        // Auto-register patient in the clinic
+        if (patientId && clinicType) {
+            // Try to find in adult patients first
+            let adultIndex = db.adultPatients.findIndex((p) => p._id === patientId || p.patientCode === patientId);
+            if (adultIndex !== -1) {
+                const referralField = getClinicReferralField(clinicType, true);
+                if (referralField) {
+                    db.adultPatients[adultIndex][referralField] = true;
+                    db.adultPatients[adultIndex].updatedAt = ts;
+                }
+                return;
+            }
+            // Try to find in pediatric patients
+            let pediatricIndex = db.pediatricPatients.findIndex((p) => p._id === patientId || p.patientCode === patientId);
+            if (pediatricIndex !== -1) {
+                const referralField = getClinicReferralField(clinicType, false);
+                if (referralField) {
+                    db.pediatricPatients[pediatricIndex][referralField] = true;
+                    db.pediatricPatients[pediatricIndex].updatedAt = ts;
+                }
+            }
+        }
     });
+    console.log('[DEBUG] After mutateDb, clinicVisits count:', doc._id);
     pushAuditLog('clinics', 'create', 'clinic-visit', String(doc._id || ''), req.authUser);
     return res.status(201).json({ success: true, data: doc, message: 'Created' });
 });
