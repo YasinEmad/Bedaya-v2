@@ -66,10 +66,36 @@ export async function apiFetch(input: string | URL, init: RequestInit = {}): Pro
   return res;
 }
 
+export class ApiError extends Error {
+  status: number;
+  details?: unknown;
+  body?: unknown;
+
+  constructor(status: number, message: string, details?: unknown, body?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.details = details;
+    this.body = body;
+  }
+}
+
 export async function apiFetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await apiFetch(url, init);
   if (!res.ok) {
-    throw new Error(`Request failed: ${res.status}`);
+    let msg = `Request failed: ${res.status}`;
+    let details: unknown;
+    let body: unknown;
+    try {
+      const text = await res.text();
+      const json = JSON.parse(text);
+      body = json;
+      if (typeof json.message === 'string') msg = json.message;
+      if (json.details !== undefined) details = json.details;
+    } catch {
+      /* response wasn't JSON — keep default message */
+    }
+    throw new ApiError(res.status, msg, details, body);
   }
   return res.json() as Promise<T>;
 }

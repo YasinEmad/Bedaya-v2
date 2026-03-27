@@ -1,6 +1,6 @@
 # Bedaya — System Architecture
 
-This document describes the **FullStack-Bedaya** application: a single-page medical operations dashboard with an embedded API and file-backed persistence. Despite living under a “Next.js projects” folder, **this codebase is not Next.js**; it uses **Vite + React** for the client and **Express** for the server.
+This document describes the **Bedaya** application: a single-page medical operations dashboard with an embedded API and file-backed persistence. The stack is **Vite + React SPA** for the client and **Express** for the server (not Next.js, despite the parent folder name).
 
 ---
 
@@ -72,9 +72,11 @@ flowchart TB
 | HTTP client | `fetch` via `apiFetch` / `apiFetchJson` (`src/lib/api.ts`) |
 | UX feedback | Sonner toasts (global `Toaster` top-center) + shared mutation helper (`runWithToast`) |
 | Realtime | Socket.IO (server `server/realtime.ts`, client `RealtimeSync.tsx`) |
-| Backend | Express 4, `compression`, `cookie-parser` |
+| Backend | Express 4, `compression`, `cookie-parser`, `cors`, `express-rate-limit`, `pino`, `pino-http` |
 | Auth | JWT access tokens (sessionStorage) + httpOnly refresh cookie; bcrypt password hashing |
 | Persistence | Embedded JSON DB (`server/embeddedDb.ts` → `data/bedaya-db.json`) |
+| Contracts | Shared Zod schemas in `shared/schemas/*` + OpenAPI JSON at `GET /api/v1/openapi.json` |
+| Testing | Bun test runner (`bun:test`) and Node/Vitest (`vitest` + `supertest` + `@testing-library/react`) |
 | Build | Vite 6 (client), `tsc` for server (`server/tsconfig.json` → `dist-server/`) |
 | Runtime (scripts) | Bun or Node (`tsx` / `node` per `package.json` scripts) |
 
@@ -90,9 +92,12 @@ flowchart TB
 | `dist/` | Vite production build output |
 | `dist-server/` | Compiled server (from `npm run build:server`) |
 | `Images/` | Static image assets used by the UI |
+| `shared/` | Shared Zod schemas (`schemas/`) and OpenAPI document generator (`openapi.ts`), used by both server and client |
+| `tests/` | Automated tests for both runtimes: Bun suite in `tests/server` + `tests/client`, and Node/Vitest suite in `tests/vitest/*` |
 | `tools/` | Maintenance scripts (e.g. `fix-imports.js`) |
+| `.env.example` | Documented environment variables (`JWT_ACCESS_SECRET`, `CORS_ORIGIN`, `BEDAYA_DATA_DIR`, etc.) |
 
-Package name in `package.json` may still reference a template name; the working name in code and docs is **Bedaya**.
+Package name in `package.json` is `bedaya`.
 
 ---
 
@@ -148,8 +153,9 @@ Package name in `package.json` may still reference a template name; the working 
 
 ### 6.2 HTTP API surface
 
-- **`GET /api/health`** — Liveness JSON.
+- **`GET /api/health`** — Liveness JSON + uptime and process memory snapshot.
 - **`/api/v1`** — Mounted **`createV1Router()`** from `server/routes/v1.ts`.
+- **`GET /api/v1/openapi.json`** — OpenAPI 3.0.3 JSON generated from shared Zod schemas.
 
 **Auth** (`registerAuthRoutes` on the same router; paths are relative to `/api/v1`):
 
@@ -164,7 +170,7 @@ Package name in `package.json` may still reference a template name; the working 
 
 Adult patient create/update additionally enforce required fields server-side: `patientCode`, `houseNumber`, `patientName`, `sex`, `mobileNumber`.
 
-Responses generally follow `{ success, data, message }` or paginated shapes for lists.
+Responses generally follow `{ success, data, message }` or paginated shapes for lists. Error responses include `{ success: false, message, details? }`; the client parses these in `ApiError`.
 
 ### 6.3 Embedded database (`server/embeddedDb.ts`)
 
@@ -197,6 +203,10 @@ Responses generally follow `{ success, data, message }` or paginated shapes for 
 - **Sessions**: Short-lived **JWT access** in memory/sessionStorage; **refresh** token in **httpOnly** cookie (`bedaya_refresh`), hashed in DB.
 - **Authorization**: JWT claims carry `isAdmin`, `isGuest`, and `clinicRoles`; UI enforces clinic visibility; API enforces admin for `/users`, JWT for protected routes, and write denial for guest accounts.
 - **Production cookies**: `secure: true` when `NODE_ENV === 'production'`.
+- **CORS**: configurable via `CORS_ORIGIN` env variable; defaults to allow-all in dev, same-origin in production.
+- **Rate limiting**: `express-rate-limit` on `/auth/login`, `/auth/refresh`, and `/auth/bootstrap` (30 requests per 15-minute window).
+- **Structured logging**: `pino` + `pino-http` with JSON output, request IDs (`X-Request-Id`), and response times.
+- **HTTPS**: expected to terminate at the reverse proxy (nginx/caddy). In production, `trust proxy` is enabled for correct `X-Forwarded-For` handling.
 
 ---
 
@@ -205,6 +215,8 @@ Responses generally follow `{ success, data, message }` or paginated shapes for 
 1. **Client**: `npm run build` (or `bun run build`) → `dist/`.
 2. **Server**: `npm run build:server` → `dist-server/`.
 3. **Run**: `npm run start:node` (or `bun ./server/prod.ts` if using Bun) with `PORT` / `HOST` as needed; ensure `data/` is writable and persistent on the host.
+4. **Test (Bun)**: `npm test` (alias of `bun test ./tests/server ./tests/client`).
+5. **Test (Node/Vitest)**: `npm run test:node` (Node-driven Vitest suite in `tests/vitest`).
 
 Single binary layout: one Node (or Bun) process serves API, static files, and WebSocket.
 
@@ -254,5 +266,10 @@ Single binary layout: one Node (or Bun) process serves API, static files, and We
 | Mutation UX helper | `src/lib/mutationFeedback.ts` |
 | Adult form schema | `src/lib/adultPatientFormSchema.ts` |
 | Realtime | `server/realtime.ts`, `src/RealtimeSync.tsx` |
+| App factory | `server/app.ts` (shared Express setup: CORS, rate limits, logging, routes) |
+| Shared schemas | `shared/schemas/adultPatient.ts`, `shared/schemas/auth.ts` |
+| OpenAPI | `shared/openapi.ts` (served at `GET /api/v1/openapi.json`) |
+| Tests (Bun) | `tests/server/auth.test.ts`, `tests/server/patients.test.ts`, `tests/client/` |
+| Tests (Node/Vitest) | `tests/vitest/server/*.vitest.test.ts`, `tests/vitest/client/*.vitest.test.*` |
 
 This architecture prioritizes **simplicity**, **single-process deployment**, and **live multi-tab updates** via Socket.IO without requiring a separate database service for typical demo or small-clinic scenarios.

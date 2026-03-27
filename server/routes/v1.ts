@@ -17,8 +17,14 @@ import {
 } from '../middleware/auth.js';
 import { registerAuthRoutes } from './authRoutes.js';
 import { createUsersRouter } from './usersRoutes.js';
+import { adultPatientApiSchema } from '../../shared/schemas/adultPatient.js';
+import { buildOpenApiDocument } from '../../shared/openapi.js';
 
 const router = Router();
+
+router.get('/openapi.json', (_req: Request, res: Response) => {
+  res.json(buildOpenApiDocument());
+});
 
 router.use(skipAuthOrAuthenticate);
 router.use(denyGuestWrite);
@@ -47,19 +53,10 @@ function patientDisplayName(rec: Record<string, unknown> | null | undefined): st
   return n.length > 0 ? n : undefined;
 }
 
-/** Required fields for adult patients (create and full update). */
 function adultRequiredFieldsError(rec: Record<string, unknown>): string | null {
-  const code = String(rec.patientCode ?? '').trim();
-  if (!code) return 'Patient code is required';
-  const house = String(rec.houseNumber ?? '').trim();
-  if (!house) return 'House number is required';
-  const name = String(rec.patientName ?? '').trim();
-  if (!name) return 'Patient name is required';
-  const sex = String(rec.sex ?? '').trim().toLowerCase();
-  if (sex !== 'male' && sex !== 'female') return 'Sex is required (male or female)';
-  const mobile = String(rec.mobileNumber ?? '').trim();
-  if (!mobile) return 'Mobile number is required';
-  return null;
+  const result = adultPatientApiSchema.safeParse(rec);
+  if (result.success) return null;
+  return result.error.issues[0]?.message ?? 'Validation failed';
 }
 
 type PushAuditOptions = {

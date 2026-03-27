@@ -20,9 +20,11 @@
       "@ui/*": ["src/components/ui/*"],
       "@ui": ["src/components/ui/index.ts"],
       "@lib/*": ["src/lib/*"],
-      "@lib": ["src/lib/index.ts"]
+      "@lib": ["src/lib/index.ts"],
+      "@shared/*": ["shared/*"],
+      "@shared": ["shared/schemas/index.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "shared"],
   "exclude": ["node_modules", "dist", "build"]
 }

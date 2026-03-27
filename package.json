@@ -1,5 +1,5 @@
 {
-      "name": "medical-convoy-dashboard-design-copy",
+      "name": "bedaya",
       "version": "0.1.0",
       "private": true,
       "type": "module",
@@ -27,7 +27,7 @@
             "@radix-ui/react-separator": "^1.1.2",
             "@radix-ui/react-slider": "^1.2.3",
             "@radix-ui/react-slot": "^1.1.2",
-            "@radix-ui/react-switch": "*",
+            "@radix-ui/react-switch": "^1.2.6",
             "@radix-ui/react-tabs": "^1.1.3",
             "@radix-ui/react-toggle": "^1.1.2",
             "@radix-ui/react-toggle-group": "^1.1.2",
@@ -38,16 +38,20 @@
             "@tanstack/react-query-devtools": "^5.95.2",
             "bcryptjs": "^2.4.3",
             "class-variance-authority": "^0.7.1",
-            "clsx": "*",
+            "clsx": "^2.1.1",
             "cmdk": "^1.1.1",
             "compression": "^1.8.1",
             "cookie-parser": "^1.4.7",
+            "cors": "^2.8.6",
             "embla-carousel-react": "^8.6.0",
             "express": "^4.21.2",
+            "express-rate-limit": "^8.3.1",
             "input-otp": "^1.4.2",
             "jsonwebtoken": "^9.0.2",
             "lucide-react": "^0.487.0",
             "next-themes": "^0.4.6",
+            "pino": "^10.3.1",
+            "pino-http": "^11.0.0",
             "react": "^18.3.1",
             "react-day-picker": "^8.10.1",
             "react-dom": "^18.3.1",
@@ -64,14 +68,18 @@
             "zod": "^4.3.6"
       },
       "devDependencies": {
+            "@testing-library/jest-dom": "^6.9.1",
+            "@testing-library/react": "^16.3.2",
             "@types/bcryptjs": "^2.4.6",
             "@types/compression": "^1.8.1",
             "@types/cookie-parser": "^1.4.7",
+            "@types/cors": "^2.8.19",
             "@types/express": "^4.17.21",
             "@types/jsonwebtoken": "^9.0.7",
             "@types/node": "^20.10.0",
             "@types/react": "^19.2.14",
             "@types/react-dom": "^19.2.3",
+            "@types/supertest": "^7.2.0",
             "@typescript-eslint/eslint-plugin": "^5.59.0",
             "@typescript-eslint/parser": "^5.59.0",
             "@vitejs/plugin-react-swc": "^3.10.2",
@@ -79,9 +87,12 @@
             "eslint-config-prettier": "^8.8.0",
             "eslint-plugin-react": "^7.32.2",
             "eslint-plugin-react-hooks": "^4.6.0",
+            "jsdom": "^29.0.1",
             "prettier": "^2.8.8",
+            "supertest": "^7.2.2",
             "tsx": "^4.19.3",
-            "vite": "6.3.5"
+            "vite": "6.3.5",
+            "vitest": "^2"
       },
       "scripts": {
             "dev": "bun ./server/dev.ts",
@@ -94,6 +105,11 @@
             "start:node": "node dist-server/prod.js",
             "lint": "eslint 'src/**/*.{ts,tsx}' --max-warnings=0",
             "format": "prettier --write 'src/**/*.{ts,tsx,css,md,json}'",
-            "fix-imports": "node tools/fix-imports.js"
+            "fix-imports": "node tools/fix-imports.js",
+            "test": "bun test ./tests/server ./tests/client",
+            "test:bun": "bun test ./tests/server ./tests/client",
+            "test:vitest": "vitest run",
+            "test:node": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs run",
+            "test:node:watch": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs"
       }
 }

@@ -3,8 +3,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const DATA_FILE = path.join(DATA_DIR, 'bedaya-db.json');
+const DEFAULT_DATA_DIR = path.join(__dirname, '..', 'data');
+
+function getDataDir() {
+  return process.env.BEDAYA_DATA_DIR || DEFAULT_DATA_DIR;
+}
+
+function getDataFile() {
+  return path.join(getDataDir(), 'bedaya-db.json');
+}
 
 export type UserDoc = {
   _id: string;
@@ -53,13 +60,15 @@ const empty = (): EmbeddedDb => ({
 });
 
 export function loadDb(): EmbeddedDb {
+  const dataDir = getDataDir();
+  const dataFile = getDataFile();
   try {
-    if (!fs.existsSync(DATA_FILE)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(DATA_FILE, JSON.stringify(empty(), null, 2), 'utf8');
+    if (!fs.existsSync(dataFile)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(dataFile, JSON.stringify(empty(), null, 2), 'utf8');
       return empty();
     }
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    const raw = fs.readFileSync(dataFile, 'utf8');
     const parsed = JSON.parse(raw) as Partial<EmbeddedDb>;
     const base = empty();
     const rawAudit = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
@@ -97,8 +106,10 @@ export function loadDb(): EmbeddedDb {
 }
 
 export function saveDb(db: EmbeddedDb): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2), 'utf8');
+  const dataDir = getDataDir();
+  const dataFile = getDataFile();
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(dataFile, JSON.stringify(db, null, 2), 'utf8');
 }
 
 export function mutateDb(fn: (db: EmbeddedDb) => void): void {

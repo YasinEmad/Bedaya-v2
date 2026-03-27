@@ -1,6 +1,85 @@
 {
   "adultPatients": [
     {
+      "houseNumber": "12",
+      "patientCode": "2222",
+      "pov": false,
+      "patientName": "adham",
+      "sex": "male",
+      "age": 20,
+      "occupation": "student",
+      "mobileNumber": "01113370537",
+      "maritalStatus": "single",
+      "educationLevel": "Primary",
+      "smoking": {
+        "status": "no"
+      },
+      "complaints": [
+        "Headache",
+        "Cough",
+        "Abdominal Pain"
+      ],
+      "pastHistory": {
+        "diabetes": true,
+        "hypertension": false,
+        "HCV": false,
+        "RHD": false
+      },
+      "allergies": {
+        "hasAllergy": false
+      },
+      "surgery": {
+        "ICU": false,
+        "operation": false
+      },
+      "chronicMedications": {
+        "antiHTN": false,
+        "oralHypoglycemic": true,
+        "antiepileptic": false,
+        "antidiuretic": false
+      },
+      "familyHistory": {
+        "similar": true,
+        "hypertension": false,
+        "diabetes": false
+      },
+      "vitals": {
+        "BP": "120/80"
+      },
+      "physicalExam": {
+        "cyanosis": {
+          "peripheral": false,
+          "central": false
+        },
+        "jaundice": false,
+        "pallor": false
+      },
+      "anthropometry": {
+        "weight": 60,
+        "height": 165,
+        "BMI": 22
+      },
+      "diabetesScreening": "none",
+      "referrals": {
+        "internalMedicine": true,
+        "cardiology": false,
+        "surgery": false,
+        "ophthalmology": true,
+        "obstetricGynecology": false,
+        "ENT": false,
+        "dermatology": false,
+        "orthopedics": false,
+        "dental": false,
+        "goHome": false
+      },
+      "_id": "581ab9c1-3dfa-4e8d-949f-6c32dacaef5c",
+      "createdAt": "2026-03-26T20:21:04.159Z",
+      "updatedAt": "2026-03-26T20:24:00.847Z",
+      "bloodTransfusion": {
+        "received": false
+      }
+    },
+    {
       "houseNumber": "",
       "pov": false,
       "patientName": "",
@@ -495,9 +574,65 @@
     }
   ],
   "labTests": [],
-  "medicines": [],
+  "medicines": [
+    {
+      "name": "paracetamol",
+      "genericName": "",
+      "category": "tablets ",
+      "dosage": "20",
+      "unit": "",
+      "stock": 0,
+      "minStock": 5,
+      "maxStock": 1000,
+      "expiryDate": "2026-03-26",
+      "batchNumber": "20",
+      "manufacturer": "",
+      "price": 0,
+      "requiresPrescription": false,
+      "description": "",
+      "_id": "727a2363-6f38-4c27-9dfd-bb625985e04a",
+      "createdAt": "2026-03-26T20:40:24.966Z",
+      "updatedAt": "2026-03-26T20:40:24.966Z"
+    }
+  ],
   "dispensing": [],
   "clinicVisits": [
+    {
+      "patientId": "581ab9c1-3dfa-4e8d-949f-6c32dacaef5c",
+      "patientName": "adham",
+      "patientCode": "2222",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Hypertension"
+      ],
+      "treatment": [
+        "Anti-inflammatory drugs"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-26T20:26:04.235Z",
+      "_id": "f91a4d44-7372-4bf8-b045-435f2fe6f2c1",
+      "createdAt": "2026-03-26T20:26:04.219Z",
+      "updatedAt": "2026-03-26T20:26:04.219Z"
+    },
+    {
+      "patientId": "581ab9c1-3dfa-4e8d-949f-6c32dacaef5c",
+      "patientName": "adham",
+      "patientCode": "2222",
+      "clinicType": "internal-medicine",
+      "diagnosis": [
+        "Type 2 Diabetes"
+      ],
+      "treatment": [
+        "Oral hypoglycemics"
+      ],
+      "doctorName": "—",
+      "status": "completed",
+      "visitDate": "2026-03-26T20:25:17.276Z",
+      "_id": "148d2ef9-907b-489f-aec0-7f7332946e0b",
+      "createdAt": "2026-03-26T20:25:17.290Z",
+      "updatedAt": "2026-03-26T20:25:17.290Z"
+    },
     {
       "patientId": "843fb257-c907-4c76-abd9-1a6394315da1",
       "patientName": "Yousef",
@@ -655,6 +790,66 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": "a3454ef7-7b6e-4ae5-85c8-18966844e1de",
+      "at": "2026-03-26T20:40:24.993Z",
+      "domain": "pharmacy",
+      "action": "create",
+      "entity": "medicine",
+      "entityId": "727a2363-6f38-4c27-9dfd-bb625985e04a",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE medicine (727a2363-6f38-4c27-9dfd-bb625985e04a)"
+    },
+    {
+      "id": "4f0a213a-ab79-4ca6-85a4-bb502a45409b",
+      "at": "2026-03-26T20:26:04.240Z",
+      "domain": "clinics",
+      "action": "create",
+      "entity": "clinic-visit",
+      "entityId": "f91a4d44-7372-4bf8-b045-435f2fe6f2c1",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE clinic-visit (f91a4d44-7372-4bf8-b045-435f2fe6f2c1)"
+    },
+    {
+      "id": "10ec1172-9e63-4fa2-bc93-509e1da975ae",
+      "at": "2026-03-26T20:25:17.311Z",
+      "domain": "clinics",
+      "action": "create",
+      "entity": "clinic-visit",
+      "entityId": "148d2ef9-907b-489f-aec0-7f7332946e0b",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE clinic-visit (148d2ef9-907b-489f-aec0-7f7332946e0b)"
+    },
+    {
+      "id": "1a4eab46-65f9-449a-b159-4516677f4937",
+      "at": "2026-03-26T20:24:00.870Z",
+      "domain": "patients",
+      "action": "update",
+      "entity": "adult-patient",
+      "entityId": "2222",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "UPDATE adult-patient (2222) — adham"
+    },
+    {
+      "id": "0eacd164-de12-42c5-9c56-c20fc2936583",
+      "at": "2026-03-26T20:21:04.179Z",
+      "domain": "patients",
+      "action": "create",
+      "entity": "adult-patient",
+      "entityId": "2222",
+      "actorId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "actorEmail": "abdullah@gmail.com",
+      "actorDisplayName": "abdullah",
+      "message": "CREATE adult-patient (2222) — adham"
+    },
     {
       "id": "9b81ef51-bd97-49fa-9caf-78b3b7b6693b",
       "at": "2026-03-26T18:35:15.275Z",
@@ -930,11 +1125,18 @@
       "createdAt": "2026-03-26T09:33:32.720Z"
     },
     {
-      "id": "98249879-4d0f-4bd7-97b6-6ab3f252dac6",
+      "id": "c3e40457-7d92-4bd4-a832-cedbda041066",
+      "userId": "ff59462d-0d10-40cb-9b96-a9f827407182",
+      "tokenHash": "bd92746b319dd0eacdeb16e891d80e8d5f86914118ff458e4a8aacb90668aa55",
+      "expiresAt": "2026-04-25T20:19:04.772Z",
+      "createdAt": "2026-03-26T20:19:04.772Z"
+    },
+    {
+      "id": "e02aacff-fe28-44cd-bd73-61c7ccaf54ed",
       "userId": "39c737c1-879f-4f04-b384-694eae92ca40",
-      "tokenHash": "e842fd95001efad8acbf65a3dd3afbcaac94fdf6a7a57ea47611579c16ce2d7e",
-      "expiresAt": "2026-04-25T18:40:12.783Z",
-      "createdAt": "2026-03-26T18:40:12.783Z"
+      "tokenHash": "901a698763d9b6c53a6e3bde83a7697495ed433d36753ae50e485f5663150191",
+      "expiresAt": "2026-04-26T01:52:34.074Z",
+      "createdAt": "2026-03-27T01:52:34.074Z"
     }
   ]
 }

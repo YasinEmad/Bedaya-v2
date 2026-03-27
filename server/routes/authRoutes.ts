@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { loadDb, mutateDb, type UserDoc } from '../embeddedDb.js';
 import { signAccessToken, REFRESH_TTL_MS } from '../auth/jwt.js';
 import { isValidClinicId } from '../constants/clinics.js';
+import { loginSchema, bootstrapSchema } from '../../shared/schemas/auth.js';
 
 export const REFRESH_COOKIE = 'bedaya_refresh';
 
@@ -100,24 +101,20 @@ export function registerAuthRoutes(router: Router) {
     if (db.users.length > 0) {
       return fail(res, 403, 'Bootstrap already completed');
     }
-    const body = req.body as Record<string, unknown>;
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
-    const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
-    if (!email || !password || !displayName) {
-      return fail(res, 400, 'email, password, and displayName are required');
+    const parsed = bootstrapSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return fail(res, 400, parsed.error.issues[0]?.message ?? 'Validation failed');
     }
-    const clinicRoles = validateClinicRoles(body.clinicRoles);
-    if (clinicRoles === null) {
-      return fail(res, 400, 'Invalid clinicRoles');
-    }
+    const { email: rawEmail, password, displayName: rawName, clinicRoles } = parsed.data;
+    const email = rawEmail.trim().toLowerCase();
+    const displayName = rawName.trim();
     const ts = nowIso();
     const user: UserDoc = {
       _id: randomUUID(),
       email,
       displayName,
       passwordHash: bcrypt.hashSync(password, 10),
-      clinicRoles,
+      clinicRoles: [...new Set(clinicRoles)],
       isAdmin: true,
       isGuest: false,
       createdAt: ts,
@@ -139,12 +136,12 @@ export function registerAuthRoutes(router: Router) {
   });
 
   router.post('/auth/login', (req: Request, res: Response) => {
-    const body = req.body as Record<string, unknown>;
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
-    if (!email || !password) {
-      return fail(res, 400, 'email and password are required');
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return fail(res, 400, parsed.error.issues[0]?.message ?? 'Validation failed');
     }
+    const email = parsed.data.email.trim().toLowerCase();
+    const password = parsed.data.password;
     const db = loadDb();
     const user = db.users.find((u) => u.email === email);
     if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
