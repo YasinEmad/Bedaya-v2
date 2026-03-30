@@ -9,6 +9,9 @@ export default defineConfig({
         port: 3000,
         allowedHosts: ['bedaya2.ggpanel.site'],
         open: true,
+        watch: {
+            ignored: ['**/data/bedaya-db.json'],
+        },
     },
     resolve: {
         alias: {

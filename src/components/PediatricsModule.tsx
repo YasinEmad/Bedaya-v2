@@ -4,17 +4,17 @@ import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
-import { toast } from "sonner";
 import { useAppSelector, useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
-import { fetchPediatricPatients, createPediatricPatient } from "../store/slices/patientsSlice";
+import { fetchPediatricPatients, createPediatricPatient, deletePediatricPatient } from "../store/slices/patientsSlice";
 import {
   UserPlus,
   Baby,
   Stethoscope,
   Clock,
-  Loader2
+  Loader2,
+  Trash2,
 } from "lucide-react";
 
 export function PediatricsModule() {
@@ -77,6 +77,24 @@ export function PediatricsModule() {
       setIsAddPatientOpen(false);
       
       // Refresh the patient list
+      dispatch(fetchPediatricPatients({}));
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleDeletePatient = async (row: { _id: string; patientCode: string; name: string }) => {
+    if (!canEdit) return;
+    if (!confirm(`Permanently delete patient ${row.name}?`)) return;
+    setIsMutating(true);
+    try {
+      await runWithToast(() => dispatch(deletePediatricPatient(row._id || row.patientCode)).unwrap(), {
+        loading: "Deleting pediatric patient...",
+        success: "Patient deleted",
+        error: "Failed to delete pediatric patient",
+      });
       dispatch(fetchPediatricPatients({}));
     } catch {
       // toast handled by helper
@@ -153,7 +171,35 @@ export function PediatricsModule() {
           ))}
         </div>
       )
-    }
+    },
+    ...(canEdit
+      ? [
+          {
+            key: "actions",
+            header: "Remove",
+            sortable: false,
+            width: "w-24",
+            render: (value: unknown, row: { _id: string; patientCode: string; name: string }) => {
+              void value;
+              return (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                  disabled={isMutating}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDeletePatient(row);
+                  }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   return (

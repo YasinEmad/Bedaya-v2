@@ -1,0 +1,21 @@
+---
+description: Persistent project instructions provided by the user
+alwaysApply: true
+---
+
+# User Instructions
+
+Use this file to store instructions you want the AI to follow in this project.
+Keep each rule short and direct.
+
+## How to write instructions
+
+- Start with an action verb (Use, Avoid, Prefer, Never, Always).
+- Keep each bullet to one idea.
+- Include file paths or examples when possible.
+
+## Instructions
+
+- Add your instructions here.
+- Example: Prefer `ApplyPatch` for single-file edits.
+- Example: Always run tests for changed modules before finalizing.

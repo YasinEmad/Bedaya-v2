@@ -6,7 +6,6 @@ import {
   AddPatientToClinicForm,
   type ClinicQueueSubmitPayload,
 } from "./AddPatientToClinicForm";
-import { toast } from "sonner";
 import {
   Heart,
   Bone,
@@ -19,6 +18,7 @@ import {
   Plus,
   Clock,
   Loader2,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@ui/button";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -28,6 +28,8 @@ import {
   fetchClinicStatistics,
   fetchClinicVisitsByType,
   createClinicVisit,
+  deleteClinicVisit,
+  updateClinicVisit,
   type ClinicVisit,
 } from "../store/slices/clinicsSlice";
 import { fetchAdultPatients, fetchPediatricPatients } from "../store/slices/patientsSlice";
@@ -37,6 +39,13 @@ import { formatLocalDateTime } from "../utils/dateTime";
 interface ClinicsModuleProps {
   activeClinic: string;
 }
+
+type ClinicVisitFormSeed = {
+  patientId: string;
+  patientName: string;
+  selectedDiagnoses: string[];
+  selectedTreatments: string[];
+};
 
 const CLINIC_META: Array<{
   id: ClinicVisit["clinicType"];
@@ -100,6 +109,19 @@ function isClinicType(id: string): id is ClinicVisit["clinicType"] {
   return CLINIC_META.some((c) => c.id === id);
 }
 
+const CLINIC_TYPE_TO_REFERRAL_KEY: Record<ClinicVisit["clinicType"], string> = {
+  "internal-medicine": "internalMedicine",
+  cardiology: "cardiology",
+  surgery: "surgery",
+  ophthalmology: "ophthalmology",
+  "obstetrics-gynecology": "obstetricGynecology",
+  dermatology: "dermatology",
+  orthopedics: "orthopedics",
+  dental: "dental",
+  ent: "ENT",
+  "pediatrics-clinic": "pediatrics",
+};
+
 export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
@@ -107,6 +129,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
   const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
+  const [editingVisit, setEditingVisit] = useState<ClinicVisit | null>(null);
+  const [formSeed, setFormSeed] = useState<ClinicVisitFormSeed | null>(null);
 
   useEffect(() => {
     dispatch(fetchClinicStatistics());
@@ -122,21 +146,9 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
-  const clinicTypeToReferralKey: Record<ClinicVisit['clinicType'], string> = {
-    'internal-medicine': 'internalMedicine',
-    cardiology: 'cardiology',
-    surgery: 'surgery',
-    ophthalmology: 'ophthalmology',
-    'obstetrics-gynecology': 'obstetricGynecology',
-    dermatology: 'dermatology',
-    orthopedics: 'orthopedics',
-    dental: 'dental',
-    ent: 'ENT',
-    'pediatrics-clinic': 'pediatrics',
-  };
-
   const visitRows = useMemo(() => {
     const existingRows = clinicVisits.map((v) => ({
+      visitId: v._id,
       patientCode: resolvePatientCode(
         v.patientId,
         adultPatients,
@@ -149,22 +161,27 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       treatment: v.treatment.join(', '),
       patientId: v.patientId,
       clinicType: v.clinicType,
+      isExistingVisit: true,
     }));
 
     if (!selectedClinic) return existingRows;
 
-    const referralKey = clinicTypeToReferralKey[selectedClinic.id];
+    const referralKey = CLINIC_TYPE_TO_REFERRAL_KEY[selectedClinic.id];
     if (!referralKey) return existingRows;
 
     const allPatients = [...adultPatients, ...pediatricPatients];
     const referredRows = allPatients
-      .filter((p) => (p as any).referrals?.[referralKey])
+      .filter((p) => {
+        const referrals = (p as { referrals?: Record<string, boolean> }).referrals;
+        return !!referrals?.[referralKey];
+      })
       .filter((p) =>
         !clinicVisits.some(
           (v) => String(v.patientId) === String(p._id) && v.clinicType === selectedClinic.id
         )
       )
       .map((p) => ({
+        visitId: undefined as string | undefined,
         patientCode: p.patientCode,
         name: p.patientName,
         time: 'Referred',
@@ -172,6 +189,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
         treatment: '',
         patientId: p._id,
         clinicType: selectedClinic.id,
+        isExistingVisit: false,
       }));
 
     return [...existingRows, ...referredRows];
@@ -231,6 +249,36 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
         <span className="text-xs text-slate-600 whitespace-nowrap">{value}</span>
       ),
     },
+    ...(canEdit
+      ? [
+          {
+            key: "actions",
+            header: "Remove",
+            sortable: false,
+            width: "w-24",
+            render: (value: unknown, row: { visitId?: string; name: string; isExistingVisit?: boolean }) => {
+              void value;
+              return row.isExistingVisit && row.visitId ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                  disabled={isMutating}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDeleteVisit(row.visitId as string, row.name);
+                  }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              ) : (
+                <span className="text-xs text-slate-400">—</span>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   const handleAddPatientSubmit = async (data: ClinicQueueSubmitPayload) => {
@@ -240,34 +288,117 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     );
     setIsMutating(true);
     try {
-      await runWithToast(
-        () =>
-          dispatch(
-            createClinicVisit({
-              patientId: data.patientId,
-              patientName: data.patientName,
-              patientCode: p?.patientCode,
-              clinicType: selectedClinic.id,
-              diagnosis: data.selectedDiagnoses,
-              treatment: data.selectedTreatments,
-              doctorName: "—",
-              status: "completed",
-              visitDate: new Date().toISOString(),
-            }),
-          ).unwrap(),
-        {
-          loading: "Recording clinic visit...",
-          success: `Visit recorded — ${data.patientName}`,
-          error: "Failed to save visit",
-        },
-      );
+      if (editingVisit) {
+        await runWithToast(
+          () =>
+            dispatch(
+              updateClinicVisit({
+                id: editingVisit._id,
+                visitData: {
+                  diagnosis: data.selectedDiagnoses,
+                  treatment: data.selectedTreatments,
+                  patientName: data.patientName,
+                },
+              }),
+            ).unwrap(),
+          {
+            loading: "Updating clinic visit...",
+            success: `Visit updated — ${data.patientName}`,
+            error: "Failed to update visit",
+          },
+        );
+      } else {
+        await runWithToast(
+          () =>
+            dispatch(
+              createClinicVisit({
+                patientId: data.patientId,
+                patientName: data.patientName,
+                patientCode: p?.patientCode,
+                clinicType: selectedClinic.id,
+                diagnosis: data.selectedDiagnoses,
+                treatment: data.selectedTreatments,
+                doctorName: "—",
+                status: "completed",
+                visitDate: new Date().toISOString(),
+              }),
+            ).unwrap(),
+          {
+            loading: "Recording clinic visit...",
+            success: `Visit recorded — ${data.patientName}`,
+            error: "Failed to save visit",
+          },
+        );
+      }
       setIsAddPatientFormOpen(false);
+      setEditingVisit(null);
       // Refresh clinic statistics
       dispatch(fetchClinicStatistics());
       // Re-fetch visits after brief delay to ensure persistence
       setTimeout(() => {
         dispatch(fetchClinicVisitsByType(selectedClinic.id));
       }, 800);
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleVisitRowClick = (row: {
+    visitId?: string;
+    patientId: string;
+    name: string;
+    isExistingVisit?: boolean;
+  }) => {
+    if (!canEdit) return;
+
+    // Existing visit: open edit mode
+    if (row.isExistingVisit && row.visitId) {
+      const visit = clinicVisits.find((v) => v._id === row.visitId);
+      if (!visit) return;
+      setFormSeed(null);
+      setEditingVisit(visit);
+      setIsAddPatientFormOpen(true);
+      return;
+    }
+
+    // Referred row without visit yet: open add mode with patient preselected
+    setEditingVisit(null);
+    setFormSeed({
+      patientId: row.patientId,
+      patientName: row.name,
+      selectedDiagnoses: [],
+      selectedTreatments: [],
+    });
+    setIsAddPatientFormOpen(true);
+  };
+
+  const handleVisitFormOpenChange = (open: boolean) => {
+    setIsAddPatientFormOpen(open);
+    if (!open) {
+      setEditingVisit(null);
+      setFormSeed(null);
+    }
+  };
+
+  const handleDeleteVisit = async (visitId: string, patientName: string) => {
+    if (!canEdit) return;
+    if (!confirm(`Permanently delete clinic visit for ${patientName}?`)) return;
+    setIsMutating(true);
+    try {
+      await runWithToast(
+        () => dispatch(deleteClinicVisit(visitId)).unwrap(),
+        {
+          loading: "Deleting clinic visit...",
+          success: "Visit deleted",
+          error: "Failed to delete visit",
+        },
+      );
+      if (selectedClinic) {
+        dispatch(fetchClinicStatistics());
+        dispatch(fetchClinicVisitsByType(selectedClinic.id));
+      }
     } catch {
       // toast handled by helper
     } finally {
@@ -307,7 +438,11 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           </div>
           {canEdit && (
             <Button
-              onClick={() => setIsAddPatientFormOpen(true)}
+              onClick={() => {
+                setEditingVisit(null);
+                setFormSeed(null);
+                setIsAddPatientFormOpen(true);
+              }}
               disabled={isMutating}
               className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
             >
@@ -332,17 +467,32 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
                 <Loader2 className="w-8 h-8 animate-spin" />
               </div>
             ) : (
-              <DataTable columns={patientColumns} data={visitRows} />
+              <DataTable
+                columns={patientColumns}
+                data={visitRows}
+                onRowClick={canEdit ? handleVisitRowClick : undefined}
+              />
             )}
           </CardContent>
         </Card>
 
         <AddPatientToClinicForm
           open={isAddPatientFormOpen}
-          onOpenChange={setIsAddPatientFormOpen}
+          onOpenChange={handleVisitFormOpenChange}
           onSubmit={handleAddPatientSubmit}
           clinicName={selectedClinic.name}
           isSubmitting={isMutating}
+          mode={editingVisit ? "edit" : "add"}
+          initialData={
+            editingVisit
+              ? {
+                  patientId: editingVisit.patientId,
+                  patientName: editingVisit.patientName,
+                  selectedDiagnoses: editingVisit.diagnosis,
+                  selectedTreatments: editingVisit.treatment,
+                }
+              : formSeed ?? undefined
+          }
         />
       </div>
     );

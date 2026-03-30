@@ -51,9 +51,19 @@ interface AddPatientToClinicFormProps {
   onSubmit: (data: ClinicQueueSubmitPayload) => void;
   clinicName: string;
   isSubmitting?: boolean;
+  initialData?: Partial<ClinicQueueSubmitPayload>;
+  mode?: "add" | "edit";
 }
 
-export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicName, isSubmitting = false }: AddPatientToClinicFormProps) {
+export function AddPatientToClinicForm({
+    open,
+    onOpenChange,
+    onSubmit,
+    clinicName,
+    isSubmitting = false,
+    initialData,
+    mode = "add",
+}: AddPatientToClinicFormProps) {
     const dispatch = useAppDispatch();
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
 
@@ -107,11 +117,18 @@ export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicNam
     );
 
     useEffect(() => {
-        if (!open) {
-            setShowDiagnosisDropdown(false);
-            setShowTreatmentDropdown(false);
-        }
-    }, [open]);
+        if (!open) return;
+
+        setSelectedPatientId(initialData?.patientId ?? "");
+        setSelectedDiagnoses(initialData?.selectedDiagnoses ?? []);
+        setSelectedTreatments(initialData?.selectedTreatments ?? []);
+        setDiagnosisSearch("");
+        setTreatmentSearch("");
+        setShowDiagnosisDropdown(false);
+        setShowTreatmentDropdown(false);
+        setShowFollowupPdfUpload(false);
+        setUploadedFile(null);
+    }, [open, initialData]);
 
     const handleSubmit = (e?: React.FormEvent) => {
         e?.preventDefault();
@@ -126,7 +143,6 @@ export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicNam
             selectedDiagnoses,
             selectedTreatments,
         });
-        setSelectedPatientId("");
     };
 
     // Helper functions for tag system
@@ -173,8 +189,12 @@ export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicNam
                             <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
                             </div>
                             <div>
-                                <DrawerTitle className="font-semibold text-base text-slate-900">Add Patient to {clinicName}</DrawerTitle>
-                                <DrawerDescription className="text-xs text-slate-500">Search and assign patient to clinic queue</DrawerDescription>
+                                <DrawerTitle className="font-semibold text-base text-slate-900">
+                                    {mode === "edit" ? `Edit Visit in ${clinicName}` : `Add Patient to ${clinicName}`}
+                                </DrawerTitle>
+                                <DrawerDescription className="text-xs text-slate-500">
+                                    {mode === "edit" ? "Update diagnosis and treatment details" : "Search and assign patient to clinic queue"}
+                                </DrawerDescription>
                             </div>
                         </div>
                         <Button variant="ghost" size="icon" onClick={() => onOpenChange(false)}>
@@ -189,7 +209,7 @@ export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicNam
                             <Label className="text-sm font-medium text-slate-700 mb-2 block">
                                 Patient
                             </Label>
-                            <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
+                            <Select value={selectedPatientId} onValueChange={setSelectedPatientId} disabled={mode === "edit"}>
                                 <SelectTrigger className="h-11">
                                     <SelectValue placeholder="Select patient" />
                                 </SelectTrigger>
@@ -392,7 +412,7 @@ export function AddPatientToClinicForm({ open, onOpenChange, onSubmit, clinicNam
                             Cancel
                         </Button>
                         <Button type="button" onClick={handleSubmit} disabled={isSubmitting}>
-                            Add to Queue
+                            {mode === "edit" ? "Save Changes" : "Add to Queue"}
                         </Button>
                     </div>
                 </DrawerFooter>

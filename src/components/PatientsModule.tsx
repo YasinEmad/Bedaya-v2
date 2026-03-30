@@ -7,12 +7,13 @@ import AddAdultPatientForm, { type FormData } from "./AddAdultPatientForm";
 import { runWithToast } from "../lib/mutationFeedback";
 import { useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
-import { createAdultPatient, updateAdultPatient, type AdultPatient } from "../store/slices/patientsSlice";
+import { createAdultPatient, deleteAdultPatient, updateAdultPatient, type AdultPatient } from "../store/slices/patientsSlice";
 import { mapAdultPatientToFormData } from "./adultPatientFormMapper";
 import { 
   UserPlus,
   Users,
-  Loader2
+  Loader2,
+  Trash2,
 } from "lucide-react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { queryKeys, useAdultPatientsQuery } from "../lib/queries";
@@ -221,6 +222,30 @@ export function AdultsModule() {
     setIsAddPatientOpen(true);
   };
 
+  const handleDeletePatient = async (patient: { patientCode: string; patientName?: string }) => {
+    if (!canEdit) return;
+    if (!confirm(`Permanently delete patient ${patient.patientName ?? patient.patientCode}?`)) return;
+    setIsMutating(true);
+    try {
+      await runWithToast(
+        () => dispatch(deleteAdultPatient(patient.patientCode)).unwrap(),
+        {
+          loading: "Deleting patient...",
+          success: "Patient deleted",
+          error: (e) => (e instanceof Error ? e.message : "Failed to delete patient"),
+        },
+      );
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.patients.all,
+        exact: false,
+      });
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
   const handleOpenChange = (isOpen: boolean) => {
     setIsAddPatientOpen(isOpen);
     if (!isOpen) {
@@ -304,7 +329,35 @@ export function AdultsModule() {
           ))}
         </div>
       )
-    }
+    },
+    ...(canEdit
+      ? [
+          {
+            key: 'actions',
+            header: 'Remove',
+            sortable: false,
+            width: 'w-24',
+            render: (value: unknown, row: { patientCode: string; patientName?: string }) => {
+              void value;
+              return (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                  disabled={isMutating}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDeletePatient({ patientCode: row.patientCode, patientName: row.patientName });
+                  }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   return (

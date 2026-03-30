@@ -362,6 +362,19 @@ export const deleteAdultPatient = createAsyncThunk(
   }
 );
 
+export const deletePediatricPatient = createAsyncThunk(
+  'patients/deletePediatricPatient',
+  async (patientId: string) => {
+    const response = await apiFetch(`/api/v1/patients/pediatrics/${patientId}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) throw new Error('Failed to delete pediatric patient');
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Failed to delete pediatric patient');
+    return patientId;
+  }
+);
+
 const initialState: PatientsState = {
   adultPatients: [],
   pediatricPatients: [],
@@ -495,6 +508,29 @@ const patientsSlice = createSlice({
       .addCase(deleteAdultPatient.rejected, (state, action) => {
         state.loading = false;
         state.error = action.error.message || 'Failed to delete adult patient';
+      })
+
+      // Delete Pediatric Patient
+      .addCase(deletePediatricPatient.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(deletePediatricPatient.fulfilled, (state, action) => {
+        state.loading = false;
+        state.pediatricPatients = state.pediatricPatients.filter(
+          p => p._id !== action.payload && p.patientCode !== action.payload
+        );
+        state.pediatricPagination.total = Math.max(0, state.pediatricPagination.total - 1);
+        if (
+          state.selectedPatient &&
+          (state.selectedPatient._id === action.payload || state.selectedPatient.patientCode === action.payload)
+        ) {
+          state.selectedPatient = null;
+        }
+      })
+      .addCase(deletePediatricPatient.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to delete pediatric patient';
       });
   },
 });

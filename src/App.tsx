@@ -54,6 +54,7 @@ function ModuleFallback() {
 
 export default function App() {
   const [activeModule, setActiveModule] = useState("dashboard");
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const user = useAppSelector((s) => s.auth.user);
 
   const canAccessClinic = (clinicId: string) => {
@@ -103,7 +104,12 @@ export default function App() {
 
   return (
     <div className="flex h-screen bg-slate-50">
-      <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
+      <Sidebar
+        activeModule={activeModule}
+        setActiveModule={setActiveModule}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+      />
       <div className="flex-1 flex flex-col min-w-0">
         {user?.isGuest && (
           <div

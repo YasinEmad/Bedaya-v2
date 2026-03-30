@@ -13,6 +13,8 @@ import {
     Activity,
     Baby,
     ChevronDown,
+    PanelLeftClose,
+    PanelLeftOpen,
     LayoutDashboard,
     LogOut,
     Pill,
@@ -24,6 +26,8 @@ import BedayaLogo from '../assets/bedaya logo colored.png';
 interface SidebarProps {
     activeModule: string;
     setActiveModule: (module: string) => void;
+    isCollapsed?: boolean;
+    onToggleCollapse?: () => void;
 }
 
 function badgeStr(n: number | null | undefined, loading: boolean) {
@@ -32,7 +36,25 @@ function badgeStr(n: number | null | undefined, loading: boolean) {
     return String(n);
 }
 
-export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
+const ALL_CLINICS = [
+    { id: "internal-medicine", name: "Internal Medicine" },
+    { id: "orthopedics", name: "Orthopedics" },
+    { id: "ophthalmology", name: "Ophthalmology" },
+    { id: "obstetrics-gynecology", name: "Obs & Gynecology" },
+    { id: "dermatology", name: "Dermatology" },
+    { id: "dental", name: "Dental" },
+    { id: "cardiology", name: "Cardiology" },
+    { id: "surgery", name: "Surgery" },
+    { id: "ent", name: "ENT" },
+    { id: "pediatrics-clinic", name: "Pediatrics" },
+];
+
+export function Sidebar({
+    activeModule,
+    setActiveModule,
+    isCollapsed = false,
+    onToggleCollapse,
+}: SidebarProps) {
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
     const user = useAppSelector((s) => s.auth.user);
@@ -58,23 +80,10 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
     const [isPharmacyOpen, setIsPharmacyOpen] = useState(false);
     const [isAdminOpen, setIsAdminOpen] = useState(false);
 
-    const allClinics = [
-        { id: "internal-medicine", name: "Internal Medicine" },
-        { id: "orthopedics", name: "Orthopedics" },
-        { id: "ophthalmology", name: "Ophthalmology" },
-        { id: "obstetrics-gynecology", name: "Obs & Gynecology" },
-        { id: "dermatology", name: "Dermatology" },
-        { id: "dental", name: "Dental" },
-        { id: "cardiology", name: "Cardiology" },
-        { id: "surgery", name: "Surgery" },
-        { id: "ent", name: "ENT" },
-        { id: "pediatrics-clinic", name: "Pediatrics" },
-    ];
-
     const visibleClinics = useMemo(() => {
-        if (!user) return allClinics;
-        if (user.isAdmin) return allClinics;
-        return allClinics.filter((c) => user.clinicRoles.includes(c.id));
+        if (!user) return ALL_CLINICS;
+        if (user.isAdmin) return ALL_CLINICS;
+        return ALL_CLINICS.filter((c) => user.clinicRoles.includes(c.id));
     }, [user]);
 
     const menuItems = useMemo(() => {
@@ -182,17 +191,39 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
     };
 
     return (
-        <div className="w-64 bg-white border-r border-border p-4 flex flex-col h-screen">
+        <div
+            className={`bg-white border-r border-border p-4 flex flex-col h-screen transition-[width] duration-300 ease-in-out ${isCollapsed ? "w-20" : "w-64"
+                }`}
+        >
             {/* Header */}
-            <div className="mb-8 px-2">
-                <div className="flex items-center gap-3">
-                    <div className="p-2 bg-green-50 rounded-lg">
-                        <img src={BedayaLogo} alt="Bedaya Caravan Logo" className="w-6 h-6 object-contain" />
+            <div className="mb-6 px-1">
+                <div className={`flex items-center ${isCollapsed ? "justify-center" : "justify-between"} gap-2`}>
+                    <div className={`flex items-center gap-3 overflow-hidden ${isCollapsed ? "justify-center w-full" : ""}`}>
+                        <div className="p-2 bg-green-50 rounded-lg shrink-0">
+                            <img src={BedayaLogo} alt="Bedaya Caravan Logo" className="w-6 h-6 object-contain" />
+                        </div>
+                        <div
+                            className={`transition-all duration-200 ${isCollapsed ? "max-w-0 opacity-0 pointer-events-none" : "max-w-[220px] opacity-100"
+                                }`}
+                        >
+                            <h1 className="text-base font-bold text-slate-900 leading-tight whitespace-nowrap">Bedaya Caravan</h1>
+                            <p className="text-xs text-slate-500 font-medium whitespace-nowrap">Medical System</p>
+                        </div>
                     </div>
-                    <div>
-                        <h1 className="text-base font-bold text-slate-900 leading-tight">Bedaya Caravan</h1>
-                        <p className="text-xs text-slate-500 font-medium">Medical System</p>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={onToggleCollapse}
+                        className={`h-8 w-8 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors shrink-0 ${isCollapsed ? "bg-white shadow-sm" : ""
+                            }`}
+                        aria-label={isCollapsed ? "Open sidebar" : "Close sidebar"}
+                        title={isCollapsed ? "Open sidebar" : "Close sidebar"}
+                    >
+                        {isCollapsed ? (
+                            <PanelLeftOpen className="w-4 h-4 mx-auto" />
+                        ) : (
+                            <PanelLeftClose className="w-4 h-4 mx-auto" />
+                        )}
+                    </button>
                 </div>
             </div>
 
@@ -212,7 +243,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
                                   : item.id === "pharmacy"
                                     ? isPharmacyOpen
                                     : isAdminOpen;
-                        const showSubMenu = isParentOpen || isSubItemActive;
+                        const showSubMenu = (isParentOpen || isSubItemActive) && !isCollapsed;
                         const setIsOpen =
                             item.id === "clinics" ? setIsClinicsOpen :
                                 (item.id === "labs" ? setIsLabsOpen : item.id === "pharmacy" ? setIsPharmacyOpen : setIsAdminOpen);
@@ -221,19 +252,24 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
                             <div key={item.id} className="mb-1">
                                 <button
                                     onClick={() => {
+                                        if (isCollapsed) {
+                                            setActiveModule(item.id);
+                                            return;
+                                        }
                                         setIsOpen((prev) => !prev);
                                         setActiveModule(item.id);
                                     }}
-                                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium ${isActive || isSubItemActive
+                                    className={`w-full flex items-center ${isCollapsed ? "justify-center" : "justify-between"} px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium ${isActive || isSubItemActive
                                         ? "bg-primary text-primary-foreground shadow-sm shadow-green-200"
                                         : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                         }`}
+                                    title={isCollapsed ? item.label : undefined}
                                 >
                                     <div className="flex items-center gap-3">
                                         <Icon className={`w-4 h-4 ${isActive || isSubItemActive ? "text-white" : "text-slate-500 group-hover:text-slate-900"}`} />
-                                        <span>{item.label}</span>
+                                        {!isCollapsed && <span>{item.label}</span>}
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className={`flex items-center gap-2 ${isCollapsed ? "hidden" : ""}`}>
                                         {item.badge && !showSubMenu && (
                                             <span className="bg-green-100 text-green-700 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
                                                 {item.badge}
@@ -272,16 +308,17 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
                         <button
                             key={item.id}
                             onClick={() => setActiveModule(item.id)}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium mb-1 ${isActive
+                            className={`w-full flex items-center ${isCollapsed ? "justify-center" : "justify-between"} px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium mb-1 ${isActive
                                 ? "bg-primary text-primary-foreground shadow-sm shadow-green-200"
                                 : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                 }`}
+                            title={isCollapsed ? item.label : undefined}
                         >
                             <div className="flex items-center gap-3">
                                 <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500"}`} />
-                                <span>{item.label}</span>
+                                {!isCollapsed && <span>{item.label}</span>}
                             </div>
-                            {item.badge && (
+                            {item.badge && !isCollapsed && (
                                 <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${isActive 
                                     ? "bg-white/20 text-white" 
                                     : "bg-slate-100 text-slate-600"}`}>
@@ -295,30 +332,33 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
 
             {/* Footer Profile/User */}
             <div className="pt-4 mt-4 border-t border-slate-100 space-y-2">
-                <div className="flex items-center gap-3 px-2 py-2 rounded-lg">
-                    <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 shrink-0">
-                        {initials}
+                {!isCollapsed && (
+                    <div className="flex items-center gap-3 px-2 py-2 rounded-lg">
+                        <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 shrink-0">
+                            {initials}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-slate-900 truncate">
+                                {user?.displayName ?? "User"}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">
+                                {user?.isGuest
+                                    ? "Guest (view only)"
+                                    : user?.isAdmin
+                                        ? "Administrator"
+                                        : "Doctor"}
+                            </p>
+                        </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-900 truncate">
-                            {user?.displayName ?? "User"}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate">
-                            {user?.isGuest
-                              ? "Guest (view only)"
-                              : user?.isAdmin
-                                ? "Administrator"
-                                : "Doctor"}
-                        </p>
-                    </div>
-                </div>
+                )}
                 <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 rounded-lg transition-colors"
+                    className={`w-full flex items-center ${isCollapsed ? "justify-center" : "gap-2"} px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 rounded-lg transition-colors`}
+                    title={isCollapsed ? "Log out" : undefined}
                 >
                     <LogOut className="w-4 h-4" />
-                    Log out
+                    {!isCollapsed && "Log out"}
                 </button>
             </div>
         </div>
