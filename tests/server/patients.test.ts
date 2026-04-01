@@ -1,14 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, beforeAll } from 'bun:test';
 import request from 'supertest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { initDb, sequelize } from '../../server/db/sequelize.js';
 
 process.env.LOG_LEVEL = 'silent';
 
 import { createApp } from '../../server/app.js';
 
-let tmpDir: string;
 let token: string;
 
 const bootstrapUser = {
@@ -27,17 +24,15 @@ const validPatient = {
   age: 30,
 };
 
+beforeAll(async () => {
+  await initDb();
+});
+
 beforeEach(async () => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bedaya-patients-'));
-  process.env.BEDAYA_DATA_DIR = tmpDir;
+  await sequelize.truncate({ cascade: true });
   const a = createApp();
   const res = await request(a).post('/api/v1/auth/bootstrap').send(bootstrapUser);
   token = res.body.data.accessToken;
-});
-
-afterEach(() => {
-  delete process.env.BEDAYA_DATA_DIR;
-  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
 });
 
 describe('Adult Patients API', () => {

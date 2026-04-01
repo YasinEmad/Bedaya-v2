@@ -2,7 +2,8 @@ import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { Router } from 'express';
-import { loadDb, mutateDb, type UserDoc } from '../embeddedDb.js';
+import { User, type UserDoc } from '../models/User.js';
+import { RefreshToken } from '../models/RefreshToken.js';
 import { isValidClinicId } from '../constants/clinics.js';
 
 function nowIso() {
@@ -43,33 +44,33 @@ function validateClinicRoles(roles: unknown): string[] | null {
 export function createUsersRouter() {
   const router = Router();
 
-  router.get('/', (_req: Request, res: Response) => {
-    const db = loadDb();
-    return ok(res, db.users.map(toPublicUser));
+  router.get('/', async (_req: Request, res: Response) => {
+    try {
+      const users = await User.findAll();
+      return ok(res, users.map((u) => toPublicUser(u)));
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
   });
 
-  router.post('/', (req: Request, res: Response) => {
-    const body = req.body as Record<string, unknown>;
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
-    const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
-    const clinicRoles = validateClinicRoles(body.clinicRoles);
-    const isGuest = Boolean(body.isGuest);
-    let isAdmin = Boolean(body.isAdmin);
-    if (isGuest) isAdmin = false;
-    if (isGuest && Boolean(body.isAdmin)) {
-      return fail(res, 400, 'Guest cannot be administrator');
-    }
-    if (!email || !password || !displayName || clinicRoles === null) {
-      return fail(res, 400, 'email, password, displayName, and valid clinicRoles are required');
-    }
-    let created: UserDoc | null = null;
-    let duplicate = false;
-    mutateDb((db) => {
-      if (db.users.some((u) => u.email === email)) {
-        duplicate = true;
-        return;
+  router.post('/', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
+      const clinicRoles = validateClinicRoles(body.clinicRoles);
+      const isGuest = Boolean(body.isGuest);
+      let isAdmin = Boolean(body.isAdmin);
+      if (isGuest) isAdmin = false;
+      if (isGuest && Boolean(body.isAdmin)) {
+        return fail(res, 400, 'Guest cannot be administrator');
       }
+      if (!email || !password || !displayName || clinicRoles === null) {
+        return fail(res, 400, 'email, password, displayName, and valid clinicRoles are required');
+      }
+      const existing = await User.findOne({ where: { email } });
+      if (existing) return fail(res, 409, 'Email already in use');
       const ts = nowIso();
       const doc: UserDoc = {
         _id: randomUUID(),
@@ -82,85 +83,67 @@ export function createUsersRouter() {
         createdAt: ts,
         updatedAt: ts,
       };
-      db.users.push(doc);
-      created = doc;
-    });
-    if (duplicate) return fail(res, 409, 'Email already in use');
-    if (!created) return fail(res, 500, 'Failed to create user');
-    return res.status(201).json({ success: true, data: toPublicUser(created), message: 'Created' });
+      await User.create(doc as Record<string, unknown>);
+      return res.status(201).json({ success: true, data: toPublicUser(doc), message: 'Created' });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
   });
 
-  router.patch('/:userId', (req: Request, res: Response) => {
-    const userId = req.params.userId;
-    const body = req.body as Record<string, unknown>;
-    let updated: UserDoc | null = null;
-    let patchErr: 'NOT_FOUND' | 'BAD_ROLES' | 'DUP_EMAIL' | null = null;
-    mutateDb((db) => {
-      const i = db.users.findIndex((u) => u._id === userId);
-      if (i === -1) {
-        patchErr = 'NOT_FOUND';
-        return;
-      }
-      const cur = { ...db.users[i] };
+  router.patch('/:userId', async (req: Request, res: Response) => {
+    try {
+      const userId = req.params.userId;
+      const body = req.body as Record<string, unknown>;
+      const user = await User.findByPk(userId);
+      if (!user) return fail(res, 404, 'User not found');
+
       if (typeof body.displayName === 'string' && body.displayName.trim()) {
-        cur.displayName = body.displayName.trim();
+        user.displayName = body.displayName.trim();
       }
       if (body.clinicRoles !== undefined) {
         const roles = validateClinicRoles(body.clinicRoles);
-        if (roles === null) {
-          patchErr = 'BAD_ROLES';
-          return;
-        }
-        cur.clinicRoles = roles;
+        if (roles === null) return fail(res, 400, 'Invalid clinicRoles');
+        user.clinicRoles = roles;
       }
       if (body.isGuest !== undefined) {
-        cur.isGuest = Boolean(body.isGuest);
-        if (cur.isGuest) cur.isAdmin = false;
+        user.isGuest = Boolean(body.isGuest);
+        if (user.isGuest) user.isAdmin = false;
       }
-      if (body.isAdmin !== undefined && !cur.isGuest) {
-        cur.isAdmin = Boolean(body.isAdmin);
+      if (body.isAdmin !== undefined && !user.isGuest) {
+        user.isAdmin = Boolean(body.isAdmin);
       }
       if (typeof body.password === 'string' && body.password.length > 0) {
-        cur.passwordHash = bcrypt.hashSync(body.password, 10);
+        user.passwordHash = bcrypt.hashSync(body.password, 10);
       }
       if (typeof body.email === 'string' && body.email.trim()) {
         const em = body.email.trim().toLowerCase();
-        if (db.users.some((u) => u.email === em && u._id !== userId)) {
-          patchErr = 'DUP_EMAIL';
-          return;
-        }
-        cur.email = em;
+        const dup = await User.findOne({ where: { email: em } });
+        if (dup && dup._id !== userId) return fail(res, 409, 'Email already in use');
+        user.email = em;
       }
-      cur.updatedAt = nowIso();
-      db.users[i] = cur;
-      updated = cur;
-    });
-    if (patchErr === 'NOT_FOUND' || (!updated && patchErr === null)) {
-      return fail(res, 404, 'User not found');
+      user.updatedAt = nowIso();
+      await user.save();
+      return ok(res, toPublicUser(user));
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
     }
-    if (patchErr === 'BAD_ROLES') return fail(res, 400, 'Invalid clinicRoles');
-    if (patchErr === 'DUP_EMAIL') return fail(res, 409, 'Email already in use');
-    if (!updated) return fail(res, 500, 'Update failed');
-    return ok(res, toPublicUser(updated));
   });
 
-  router.delete('/:userId', (req: Request, res: Response) => {
-    const userId = req.params.userId;
-    const selfId = req.authUser?.id;
-    if (userId === selfId) {
-      return fail(res, 400, 'Cannot delete your own account');
-    }
-    let found = false;
-    mutateDb((db) => {
-      const i = db.users.findIndex((u) => u._id === userId);
-      if (i !== -1) {
-        db.users.splice(i, 1);
-        db.refreshTokens = db.refreshTokens.filter((t) => t.userId !== userId);
-        found = true;
+  router.delete('/:userId', async (req: Request, res: Response) => {
+    try {
+      const userId = req.params.userId;
+      const selfId = req.authUser?.id;
+      if (userId === selfId) {
+        return fail(res, 400, 'Cannot delete your own account');
       }
-    });
-    if (!found) return fail(res, 404, 'User not found');
-    return ok(res, { deleted: true });
+      const user = await User.findByPk(userId);
+      if (!user) return fail(res, 404, 'User not found');
+      await RefreshToken.destroy({ where: { userId } });
+      await user.destroy();
+      return ok(res, { deleted: true });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
   });
 
   return router;

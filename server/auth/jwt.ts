@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import type { UserDoc } from '../embeddedDb.js';
+import type { UserDoc } from '../models/User.js';
 
 export type AccessPayload = {
   sub: string;

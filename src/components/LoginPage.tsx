@@ -9,6 +9,7 @@ import { Label } from '@ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ui/card';
 import { Checkbox } from '@ui/checkbox';
 import { Loader2 } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 
 export function LoginPage() {
   const dispatch = useAppDispatch();
@@ -81,6 +82,9 @@ export function LoginPage() {
   if (needsBootstrap === null) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="fixed right-4 top-4">
+          <ThemeToggle compact />
+        </div>
         <Loader2 className="h-8 w-8 animate-spin text-green-600" />
       </div>
     );
@@ -89,6 +93,9 @@ export function LoginPage() {
   if (needsBootstrap) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="fixed right-4 top-4">
+          <ThemeToggle compact />
+        </div>
         <Card className="w-full max-w-md shadow-md">
           <CardHeader>
             <CardTitle>First-time setup</CardTitle>
@@ -158,6 +165,9 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+      <div className="fixed right-4 top-4">
+        <ThemeToggle compact />
+      </div>
       <Card className="w-full max-w-md shadow-md">
         <CardHeader>
           <CardTitle>Sign in</CardTitle>

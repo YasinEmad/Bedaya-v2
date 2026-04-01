@@ -147,7 +147,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
   const visitRows = useMemo(() => {
-    const existingRows = clinicVisits.map((v) => ({
+    return clinicVisits.map((v) => ({
       visitId: v._id,
       patientCode: resolvePatientCode(
         v.patientId,
@@ -161,39 +161,29 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       treatment: v.treatment.join(', '),
       patientId: v.patientId,
       clinicType: v.clinicType,
-      isExistingVisit: true,
     }));
+  }, [clinicVisits, adultPatients, pediatricPatients]);
 
-    if (!selectedClinic) return existingRows;
-
+  const eligibleFlaggedPatientIds = useMemo(() => {
+    if (!selectedClinic) return undefined;
     const referralKey = CLINIC_TYPE_TO_REFERRAL_KEY[selectedClinic.id];
-    if (!referralKey) return existingRows;
+    if (!referralKey) return undefined;
+
+    const existingPatientIds = new Set(
+      clinicVisits
+        .filter((v) => v.clinicType === selectedClinic.id)
+        .map((v) => String(v.patientId))
+    );
 
     const allPatients = [...adultPatients, ...pediatricPatients];
-    const referredRows = allPatients
+    return allPatients
       .filter((p) => {
         const referrals = (p as { referrals?: Record<string, boolean> }).referrals;
         return !!referrals?.[referralKey];
       })
-      .filter((p) =>
-        !clinicVisits.some(
-          (v) => String(v.patientId) === String(p._id) && v.clinicType === selectedClinic.id
-        )
-      )
-      .map((p) => ({
-        visitId: undefined as string | undefined,
-        patientCode: p.patientCode,
-        name: p.patientName,
-        time: 'Referred',
-        diagnosis: '',
-        treatment: '',
-        patientId: p._id,
-        clinicType: selectedClinic.id,
-        isExistingVisit: false,
-      }));
-
-    return [...existingRows, ...referredRows];
-  }, [clinicVisits, adultPatients, pediatricPatients, selectedClinic]);
+      .filter((p) => !existingPatientIds.has(String(p._id)))
+      .map((p) => p._id);
+  }, [selectedClinic, clinicVisits, adultPatients, pediatricPatients]);
 
   const patientColumns = [
     {
@@ -256,9 +246,9 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
             header: "Remove",
             sortable: false,
             width: "w-24",
-            render: (value: unknown, row: { visitId?: string; name: string; isExistingVisit?: boolean }) => {
+            render: (value: unknown, row: { visitId?: string; name: string }) => {
               void value;
-              return row.isExistingVisit && row.visitId ? (
+              return row.visitId ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -272,9 +262,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>
-              ) : (
-                <span className="text-xs text-slate-400">—</span>
-              );
+              ) : null;
             },
           },
         ]
@@ -349,28 +337,14 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     visitId?: string;
     patientId: string;
     name: string;
-    isExistingVisit?: boolean;
   }) => {
     if (!canEdit) return;
+    if (!row.visitId) return;
 
-    // Existing visit: open edit mode
-    if (row.isExistingVisit && row.visitId) {
-      const visit = clinicVisits.find((v) => v._id === row.visitId);
-      if (!visit) return;
-      setFormSeed(null);
-      setEditingVisit(visit);
-      setIsAddPatientFormOpen(true);
-      return;
-    }
-
-    // Referred row without visit yet: open add mode with patient preselected
-    setEditingVisit(null);
-    setFormSeed({
-      patientId: row.patientId,
-      patientName: row.name,
-      selectedDiagnoses: [],
-      selectedTreatments: [],
-    });
+    const visit = clinicVisits.find((v) => v._id === row.visitId);
+    if (!visit) return;
+    setFormSeed(null);
+    setEditingVisit(visit);
     setIsAddPatientFormOpen(true);
   };
 
@@ -452,9 +426,9 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           )}
         </div>
 
-        <Card className="border-slate-100 shadow-sm overflow-hidden">
-          <CardHeader className="bg-slate-50/50 border-b border-slate-100 pb-4">
-            <CardTitle className="text-base font-semibold text-slate-800">
+        <Card className="border-slate-100 shadow-sm bg-white overflow-hidden">
+          <CardHeader className="border-b border-slate-100 px-6 py-4">
+            <CardTitle className="text-lg font-bold text-slate-900">
               Visits
             </CardTitle>
             <p className="text-sm text-slate-500">
@@ -493,6 +467,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
                 }
               : formSeed ?? undefined
           }
+          allowedPatientIds={editingVisit ? undefined : eligibleFlaggedPatientIds}
         />
       </div>
     );

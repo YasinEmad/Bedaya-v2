@@ -325,16 +325,22 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     };
 
     return (
-        <Card>
+        <div className="space-y-6 animate-in fade-in duration-300">
+        <Card className="border-slate-100 shadow-sm bg-white overflow-hidden">
             <CardHeader className="bg-white border-b border-slate-100 [.border-b]:pb-6 py-5">
-                <CardTitle className="text-xl font-bold text-slate-900">
-                    {getLabSectionTitle(activeLabSection)}
-                </CardTitle>
+                <div>
+                    <CardTitle className="text-xl font-bold text-slate-900">
+                        {getLabSectionTitle(activeLabSection)}
+                    </CardTitle>
+                    <p className="text-sm text-slate-500 mt-1">Manage lab requests and results status</p>
+                </div>
                 <CardAction className="self-center">
                     {canEdit ? (
                     <Dialog open={isBloodDialogOpen} onOpenChange={setIsBloodDialogOpen}>
                     <DialogTrigger asChild>
-                        <Button>Add Patient to Blood Lab</Button>
+                        <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
+                          Add Patient to Blood Lab
+                        </Button>
                     </DialogTrigger>
                     <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none p-0 translate-x-0 translate-y-0 overflow-y-auto bg-white">
                         <DialogHeader>
@@ -1050,7 +1056,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                     ) : null}
                 </CardAction>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0">
                 {labsLoading && filteredPatients.length === 0 ? (
                     <div className="flex justify-center py-12 text-slate-500">
                         <Loader2 className="w-8 h-8 animate-spin" />
@@ -1060,6 +1066,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                 )}
             </CardContent>
         </Card>
+        </div>
     );
 }
 

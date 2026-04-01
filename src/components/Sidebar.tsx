@@ -23,6 +23,7 @@ import {
     Building2,
 } from "lucide-react";
 import BedayaLogo from '../assets/bedaya logo colored.png';
+import { ThemeToggle } from "./ThemeToggle";
 interface SidebarProps {
     activeModule: string;
     setActiveModule: (module: string) => void;
@@ -332,6 +333,9 @@ export function Sidebar({
 
             {/* Footer Profile/User */}
             <div className="pt-4 mt-4 border-t border-slate-100 space-y-2">
+                <div className={isCollapsed ? "flex justify-center" : ""}>
+                    <ThemeToggle compact={isCollapsed} className={!isCollapsed ? "w-full justify-start" : ""} />
+                </div>
                 {!isCollapsed && (
                     <div className="flex items-center gap-3 px-2 py-2 rounded-lg">
                         <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 shrink-0">

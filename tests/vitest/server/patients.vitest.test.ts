@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../server/app.js';
-import { setupTempDataDir } from './helpers.js';
+import { setupTestDb } from './helpers.js';
 
-setupTempDataDir('bedaya-patients-vitest-');
+setupTestDb();
 
 describe('Adult Patients API (Node/Vitest)', () => {
   let token = '';

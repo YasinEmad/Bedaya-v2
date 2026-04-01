@@ -77,25 +77,21 @@ export function Dashboard() {
       title: "Adult Patients",
       value: fmtCount(adultPagination?.total, patientsLoading),
       icon: Users,
-      accent: true,
     },
     {
       title: "Pediatric Patients",
       value: fmtCount(pediatricPagination?.total, patientsLoading),
       icon: Users,
-      accent: false,
     },
     {
       title: "Total Clinic Referrals",
       value: fmtCount(totalClinicReferrals, clinicsLoading),
       icon: Stethoscope,
-      accent: false,
     },
     {
       title: "Total Lab Samples",
       value: fmtCount(totalLabSamples, labsLoading),
       icon: TestTube,
-      accent: false,
     },
   ];
 
@@ -105,8 +101,8 @@ export function Dashboard() {
   };
 
   return (
-    <div className="space-y-8 p-8 bg-slate-50/50 min-h-full fade-in">
-      <div className="flex items-center gap-3 mb-8">
+    <div className="space-y-6 animate-in fade-in duration-300">
+      <div className="flex items-center gap-3">
         <div className="w-1.5 h-8 bg-primary rounded-full"></div>
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
@@ -122,49 +118,31 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
         {stats.map((stat, index) => {
           const Icon = stat.icon;
           return (
             <Card
               key={index}
-              className={`border transition-all duration-200 hover:shadow-md ${
-                stat.accent
-                  ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-green-200"
-                  : "bg-white border-slate-100 shadow-sm"
-              }`}
+              className="group border-slate-100 shadow-sm bg-white overflow-hidden hover:shadow-md transition-all duration-200"
             >
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle
-                  className={`text-sm font-medium ${
-                    stat.accent ? "text-primary-foreground/80" : "text-slate-500"
-                  }`}
-                >
+                <CardTitle className="text-sm font-medium text-slate-500 group-hover:!text-primary transition-colors">
                   {stat.title}
                 </CardTitle>
-                <div
-                  className={`p-2.5 rounded-xl ${
-                    stat.accent ? "bg-white/20 text-white" : "bg-slate-50 text-primary"
-                  }`}
-                >
+                <div className="p-2.5 rounded-xl bg-transparent text-primary dark:text-emerald-400">
                   <Icon className="w-4 h-4" />
                 </div>
               </CardHeader>
               <CardContent>
-                <div
-                  className={`text-3xl font-bold tracking-tight ${
-                    stat.accent ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  {stat.value}
-                </div>
+                <div className="text-3xl font-bold tracking-tight text-slate-900">{stat.value}</div>
               </CardContent>
             </Card>
           );
         })}
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="flex items-center gap-2 px-1">
           <Activity className="w-5 h-5 text-primary" />
           <h2 className="text-lg font-semibold text-slate-900">Clinic visits by type</h2>
@@ -172,7 +150,7 @@ export function Dashboard() {
         <p className="text-xs text-slate-500 px-1 -mt-2">
           Bar shows each clinic&apos;s share of all recorded visits (done / total visits in system).
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {clinicReferrals.map((clinic, index) => {
             const Icon = clinic.icon;
             const percentage = getProgressPercentage(clinic.done, clinic.total);
@@ -182,10 +160,10 @@ export function Dashboard() {
                 className="shadow-sm border-slate-100 hover:border-slate-200 hover:shadow-md transition-all duration-200 group"
               >
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
+                  <CardTitle className="text-sm font-medium text-slate-700 group-hover:!text-primary transition-colors">
                     {clinic.title}
                   </CardTitle>
-                  <div className="p-2 rounded-lg bg-green-50 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                  <div className="p-2 rounded-lg bg-green-50 text-primary group-hover:bg-primary group-hover:text-white dark:bg-transparent dark:text-emerald-400 dark:group-hover:bg-transparent dark:group-hover:text-emerald-300 transition-colors">
                     <Icon className="w-4 h-4" />
                   </div>
                 </CardHeader>
@@ -212,7 +190,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="flex items-center gap-2 px-1">
           <TestTube className="w-5 h-5 text-primary" />
           <h2 className="text-lg font-semibold text-slate-900">Lab samples by type</h2>
@@ -220,7 +198,7 @@ export function Dashboard() {
         <p className="text-xs text-slate-500 px-1 -mt-2">
           Completed per type is estimated from global completion rate; bar shows share of each type among all lab tests.
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {labNumbers.map((lab, index) => {
             const Icon = lab.icon;
             const percentage = lab.barPct;
@@ -230,10 +208,10 @@ export function Dashboard() {
                 className="shadow-sm border-slate-100 hover:border-slate-200 hover:shadow-md transition-all duration-200 group"
               >
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
+                  <CardTitle className="text-sm font-medium text-slate-700 group-hover:!text-primary transition-colors">
                     {lab.title}
                   </CardTitle>
-                  <div className="p-2 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                  <div className="p-2 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:bg-transparent dark:text-blue-400 dark:group-hover:bg-transparent dark:group-hover:text-blue-300 transition-colors">
                     <Icon className="w-4 h-4" />
                   </div>
                 </CardHeader>

@@ -1,23 +1,17 @@
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, beforeAll } from 'bun:test';
 import request from 'supertest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { initDb, sequelize } from '../../server/db/sequelize.js';
 
 process.env.LOG_LEVEL = 'silent';
 
 import { createApp } from '../../server/app.js';
 
-let tmpDir: string;
-
-beforeEach(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bedaya-auth-'));
-  process.env.BEDAYA_DATA_DIR = tmpDir;
+beforeAll(async () => {
+  await initDb();
 });
 
-afterEach(() => {
-  delete process.env.BEDAYA_DATA_DIR;
-  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+beforeEach(async () => {
+  await sequelize.truncate({ cascade: true });
 });
 
 describe('Auth API', () => {

@@ -5,30 +5,40 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { createApp, getCorsOrigin, logger } from './app.js';
 import { setDashboardIo } from './realtime.js';
+import { initDb } from './db/sequelize.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 const dist = path.join(root, 'dist');
 
-const app = createApp();
+async function main() {
+  await initDb();
 
-app.use(express.static(dist));
-app.get('*', (req, res) => {
-  if (req.path.startsWith('/api')) {
-    res.status(404).json({ success: false, message: 'Not found' });
-    return;
-  }
-  res.sendFile(path.join(dist, 'index.html'));
-});
+  const app = createApp();
 
-const port = Number(process.env.PORT || 3000);
-const host = process.env.HOST ?? '0.0.0.0';
-const httpServer = http.createServer(app);
-const io = new Server(httpServer, {
-  cors: { origin: getCorsOrigin(), credentials: true },
-});
-setDashboardIo(io);
+  app.use(express.static(dist));
+  app.get('*', (req, res) => {
+    if (req.path.startsWith('/api')) {
+      res.status(404).json({ success: false, message: 'Not found' });
+      return;
+    }
+    res.sendFile(path.join(dist, 'index.html'));
+  });
 
-httpServer.listen(port, host, () => {
-  logger.info(`Bedaya: http://localhost:${port} (Socket.IO) — listening on ${host}`);
+  const port = Number(process.env.PORT || 3000);
+  const host = process.env.HOST ?? '0.0.0.0';
+  const httpServer = http.createServer(app);
+  const io = new Server(httpServer, {
+    cors: { origin: getCorsOrigin(), credentials: true },
+  });
+  setDashboardIo(io);
+
+  httpServer.listen(port, host, () => {
+    logger.info(`Bedaya: http://localhost:${port} (Socket.IO) — listening on ${host}`);
+  });
+}
+
+main().catch((err) => {
+  logger.fatal(err);
+  process.exit(1);
 });

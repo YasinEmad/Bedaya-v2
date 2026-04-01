@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../server/app.js';
-import { setupTempDataDir } from './helpers.js';
+import { setupTestDb } from './helpers.js';
 
-setupTempDataDir('bedaya-auth-vitest-');
+setupTestDb();
 
 describe('Auth API (Node/Vitest)', () => {
   const bootstrapUser = {

@@ -6,11 +6,14 @@ import { Server } from 'socket.io';
 import { createServer as createViteServer } from 'vite';
 import { createApp, getCorsOrigin, logger } from './app.js';
 import { setDashboardIo } from './realtime.js';
+import { initDb } from './db/sequelize.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 async function main() {
+  await initDb();
+
   const app = createApp();
 
   const vite = await createViteServer({
@@ -48,7 +51,7 @@ async function main() {
 
   httpServer.listen(port, host, () => {
     logger.info(
-      `Bedaya dev: http://localhost:${port} (embedded API at /api/v1, Socket.IO) — listening on ${host}`,
+      `Bedaya dev: http://localhost:${port} (API at /api/v1, Socket.IO) — listening on ${host}`,
     );
   });
 }

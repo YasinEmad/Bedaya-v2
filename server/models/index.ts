@@ -1,0 +1,32 @@
+import type { Sequelize } from 'sequelize';
+import { initUser } from './User.js';
+import { initRefreshToken } from './RefreshToken.js';
+import { initAdultPatient } from './AdultPatient.js';
+import { initPediatricPatient } from './PediatricPatient.js';
+import { initLabTest } from './LabTest.js';
+import { initMedicine } from './Medicine.js';
+import { initDispensing } from './Dispensing.js';
+import { initClinicVisit } from './ClinicVisit.js';
+import { initAuditLog } from './AuditLog.js';
+
+export function initModels(sequelize: Sequelize) {
+  initUser(sequelize);
+  initRefreshToken(sequelize);
+  initAdultPatient(sequelize);
+  initPediatricPatient(sequelize);
+  initLabTest(sequelize);
+  initMedicine(sequelize);
+  initDispensing(sequelize);
+  initClinicVisit(sequelize);
+  initAuditLog(sequelize);
+}
+
+export { User, type UserDoc } from './User.js';
+export { RefreshToken } from './RefreshToken.js';
+export { AdultPatient } from './AdultPatient.js';
+export { PediatricPatient } from './PediatricPatient.js';
+export { LabTest } from './LabTest.js';
+export { Medicine } from './Medicine.js';
+export { Dispensing } from './Dispensing.js';
+export { ClinicVisit } from './ClinicVisit.js';
+export { AuditLog } from './AuditLog.js';

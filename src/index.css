@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   --color-border: hsl(var(--border));
@@ -104,4 +105,38 @@
   body {
     @apply bg-background text-foreground;
   }
+
+  button,
+  [role="button"],
+  a[href],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  input:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
 }
+
+/* Broad dark-mode overrides for existing slate/white utility usage */
+.dark .bg-white { background-color: hsl(222 22% 12%) !important; }
+.dark .bg-slate-50 { background-color: hsl(222 22% 10%) !important; }
+.dark .bg-slate-100 { background-color: hsl(222 20% 14%) !important; }
+.dark .border-slate-50 { border-color: hsl(217 18% 20%) !important; }
+.dark .border-slate-100 { border-color: hsl(217 18% 22%) !important; }
+.dark .border-slate-200 { border-color: hsl(217 18% 28%) !important; }
+.dark .text-slate-900 { color: hsl(210 40% 96%) !important; }
+.dark .text-slate-800 { color: hsl(210 35% 90%) !important; }
+.dark .text-slate-700 { color: hsl(210 30% 84%) !important; }
+.dark .text-slate-600 { color: hsl(210 20% 76%) !important; }
+.dark .text-slate-500 { color: hsl(210 16% 66%) !important; }
+.dark .text-slate-400 { color: hsl(210 12% 58%) !important; }
+.dark .hover\:bg-slate-50:hover { background-color: hsl(222 20% 16%) !important; }
+.dark .hover\:bg-slate-100:hover { background-color: hsl(222 20% 18%) !important; }

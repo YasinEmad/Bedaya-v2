@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Request, Response, Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { loadDb, mutateDb, type UserDoc } from '../embeddedDb.js';
+import { Op } from 'sequelize';
+import { User, type UserDoc } from '../models/User.js';
+import { RefreshToken } from '../models/RefreshToken.js';
 import { signAccessToken, REFRESH_TTL_MS } from '../auth/jwt.js';
 import { isValidClinicId } from '../constants/clinics.js';
 import { loginSchema, bootstrapSchema } from '../../shared/schemas/auth.js';
@@ -62,143 +64,152 @@ function clearRefreshCookie(res: Response) {
   res.clearCookie(REFRESH_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax' });
 }
 
-function issueRefreshAndCookie(res: Response, userId: string) {
+async function issueRefreshAndCookie(res: Response, userId: string) {
   const raw = randomBytes(48).toString('base64url');
   const tokenHash = hashRefresh(raw);
   const id = randomUUID();
   const expiresAt = new Date(Date.now() + REFRESH_TTL_MS).toISOString();
   const ts = nowIso();
-  mutateDb((db) => {
-    db.refreshTokens.push({
-      id,
-      userId,
-      tokenHash,
-      expiresAt,
-      createdAt: ts,
+
+  await RefreshToken.create({ id, userId, tokenHash, expiresAt, createdAt: ts });
+
+  const count = await RefreshToken.count();
+  if (count > 5000) {
+    const excess = await RefreshToken.findAll({
+      order: [['createdAt', 'ASC']],
+      limit: count - 4000,
+      attributes: ['id'],
     });
-    if (db.refreshTokens.length > 5000) {
-      db.refreshTokens = db.refreshTokens.slice(-4000);
-    }
-  });
+    await RefreshToken.destroy({ where: { id: excess.map((t) => t.id) } });
+  }
+
   setRefreshCookie(res, raw);
 }
 
-function pruneExpiredRefreshTokens() {
+async function pruneExpiredRefreshTokens() {
   const cutoff = new Date().toISOString();
-  mutateDb((db) => {
-    db.refreshTokens = db.refreshTokens.filter((t) => t.expiresAt > cutoff);
-  });
+  await RefreshToken.destroy({ where: { expiresAt: { [Op.lt]: cutoff } } });
 }
 
 export function registerAuthRoutes(router: Router) {
-  router.get('/auth/setup-required', (_req: Request, res: Response) => {
-    const db = loadDb();
-    return ok(res, { needsBootstrap: db.users.length === 0 });
+  router.get('/auth/setup-required', async (_req: Request, res: Response) => {
+    try {
+      const count = await User.count();
+      return ok(res, { needsBootstrap: count === 0 });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
   });
 
-  router.post('/auth/bootstrap', (req: Request, res: Response) => {
-    const db = loadDb();
-    if (db.users.length > 0) {
-      return fail(res, 403, 'Bootstrap already completed');
-    }
-    const parsed = bootstrapSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return fail(res, 400, parsed.error.issues[0]?.message ?? 'Validation failed');
-    }
-    const { email: rawEmail, password, displayName: rawName, clinicRoles } = parsed.data;
-    const email = rawEmail.trim().toLowerCase();
-    const displayName = rawName.trim();
-    const ts = nowIso();
-    const user: UserDoc = {
-      _id: randomUUID(),
-      email,
-      displayName,
-      passwordHash: bcrypt.hashSync(password, 10),
-      clinicRoles: [...new Set(clinicRoles)],
-      isAdmin: true,
-      isGuest: false,
-      createdAt: ts,
-      updatedAt: ts,
-    };
-    mutateDb((d) => {
-      d.users.push(user);
-    });
-    const accessToken = signAccessToken(user);
-    issueRefreshAndCookie(res, user._id);
-    return res.status(201).json({
-      success: true,
-      data: {
-        accessToken,
-        user: toPublicUser(user),
-      },
-      message: 'Created',
-    });
-  });
-
-  router.post('/auth/login', (req: Request, res: Response) => {
-    const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return fail(res, 400, parsed.error.issues[0]?.message ?? 'Validation failed');
-    }
-    const email = parsed.data.email.trim().toLowerCase();
-    const password = parsed.data.password;
-    const db = loadDb();
-    const user = db.users.find((u) => u.email === email);
-    if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
-      return fail(res, 401, 'Invalid credentials');
-    }
-    pruneExpiredRefreshTokens();
-    const accessToken = signAccessToken(user);
-    issueRefreshAndCookie(res, user._id);
-    return ok(res, { accessToken, user: toPublicUser(user) });
-  });
-
-  router.post('/auth/refresh', (req: Request, res: Response) => {
-    const raw = req.cookies?.[REFRESH_COOKIE] as string | undefined;
-    if (!raw) {
-      return fail(res, 401, 'No refresh token');
-    }
-    const tokenHash = hashRefresh(raw);
-    const db = loadDb();
-    const row = db.refreshTokens.find((t) => t.tokenHash === tokenHash);
-    if (!row || row.expiresAt <= nowIso()) {
-      clearRefreshCookie(res);
-      return fail(res, 401, 'Invalid refresh token');
-    }
-    const user = db.users.find((u) => u._id === row.userId);
-    if (!user) {
-      mutateDb((d) => {
-        d.refreshTokens = d.refreshTokens.filter((t) => t.id !== row.id);
+  router.post('/auth/bootstrap', async (req: Request, res: Response) => {
+    try {
+      const count = await User.count();
+      if (count > 0) {
+        return fail(res, 403, 'Bootstrap already completed');
+      }
+      const parsed = bootstrapSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return fail(res, 400, parsed.error.issues[0]?.message ?? 'Validation failed');
+      }
+      const { email: rawEmail, password, displayName: rawName, clinicRoles } = parsed.data;
+      const email = rawEmail.trim().toLowerCase();
+      const displayName = rawName.trim();
+      const ts = nowIso();
+      const user: UserDoc = {
+        _id: randomUUID(),
+        email,
+        displayName,
+        passwordHash: bcrypt.hashSync(password, 10),
+        clinicRoles: [...new Set(clinicRoles)],
+        isAdmin: true,
+        isGuest: false,
+        createdAt: ts,
+        updatedAt: ts,
+      };
+      await User.create(user as Record<string, unknown>);
+      const accessToken = signAccessToken(user);
+      await issueRefreshAndCookie(res, user._id);
+      return res.status(201).json({
+        success: true,
+        data: { accessToken, user: toPublicUser(user) },
+        message: 'Created',
       });
-      clearRefreshCookie(res);
-      return fail(res, 401, 'User not found');
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
     }
-    mutateDb((d) => {
-      d.refreshTokens = d.refreshTokens.filter((t) => t.id !== row.id);
-    });
-    const accessToken = signAccessToken(user);
-    issueRefreshAndCookie(res, user._id);
-    return ok(res, { accessToken, user: toPublicUser(user) });
   });
 
-  router.post('/auth/logout', (req: Request, res: Response) => {
-    const raw = req.cookies?.[REFRESH_COOKIE] as string | undefined;
-    if (raw) {
+  router.post('/auth/login', async (req: Request, res: Response) => {
+    try {
+      const parsed = loginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return fail(res, 400, parsed.error.issues[0]?.message ?? 'Validation failed');
+      }
+      const email = parsed.data.email.trim().toLowerCase();
+      const password = parsed.data.password;
+      const user = await User.findOne({ where: { email } });
+      if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
+        return fail(res, 401, 'Invalid credentials');
+      }
+      await pruneExpiredRefreshTokens();
+      const accessToken = signAccessToken(user);
+      await issueRefreshAndCookie(res, user._id);
+      return ok(res, { accessToken, user: toPublicUser(user) });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
+  });
+
+  router.post('/auth/refresh', async (req: Request, res: Response) => {
+    try {
+      const raw = req.cookies?.[REFRESH_COOKIE] as string | undefined;
+      if (!raw) {
+        return fail(res, 401, 'No refresh token');
+      }
       const tokenHash = hashRefresh(raw);
-      mutateDb((d) => {
-        d.refreshTokens = d.refreshTokens.filter((t) => t.tokenHash !== tokenHash);
-      });
+      const row = await RefreshToken.findOne({ where: { tokenHash } });
+      if (!row || row.expiresAt <= nowIso()) {
+        clearRefreshCookie(res);
+        return fail(res, 401, 'Invalid refresh token');
+      }
+      const user = await User.findByPk(row.userId);
+      if (!user) {
+        await row.destroy();
+        clearRefreshCookie(res);
+        return fail(res, 401, 'User not found');
+      }
+      await row.destroy();
+      const accessToken = signAccessToken(user);
+      await issueRefreshAndCookie(res, user._id);
+      return ok(res, { accessToken, user: toPublicUser(user) });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
     }
-    clearRefreshCookie(res);
-    return ok(res, { loggedOut: true });
   });
 
-  router.get('/auth/me', (req: Request, res: Response) => {
-    const u = req.authUser;
-    if (!u) return fail(res, 401, 'Unauthorized');
-    const db = loadDb();
-    const user = db.users.find((x) => x._id === u.id);
-    if (!user) return fail(res, 401, 'User not found');
-    return ok(res, toPublicUser(user));
+  router.post('/auth/logout', async (req: Request, res: Response) => {
+    try {
+      const raw = req.cookies?.[REFRESH_COOKIE] as string | undefined;
+      if (raw) {
+        const tokenHash = hashRefresh(raw);
+        await RefreshToken.destroy({ where: { tokenHash } });
+      }
+      clearRefreshCookie(res);
+      return ok(res, { loggedOut: true });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
+  });
+
+  router.get('/auth/me', async (req: Request, res: Response) => {
+    try {
+      const u = req.authUser;
+      if (!u) return fail(res, 401, 'Unauthorized');
+      const user = await User.findByPk(u.id);
+      if (!user) return fail(res, 401, 'User not found');
+      return ok(res, toPublicUser(user));
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
   });
 }

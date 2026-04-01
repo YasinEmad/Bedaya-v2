@@ -53,6 +53,7 @@ interface AddPatientToClinicFormProps {
   isSubmitting?: boolean;
   initialData?: Partial<ClinicQueueSubmitPayload>;
   mode?: "add" | "edit";
+  allowedPatientIds?: string[];
 }
 
 export function AddPatientToClinicForm({
@@ -63,6 +64,7 @@ export function AddPatientToClinicForm({
     isSubmitting = false,
     initialData,
     mode = "add",
+    allowedPatientIds,
 }: AddPatientToClinicFormProps) {
     const dispatch = useAppDispatch();
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
@@ -74,8 +76,8 @@ export function AddPatientToClinicForm({
         }
     }, [open, dispatch]);
 
-    const patientOptions = useMemo(
-        () => [
+    const patientOptions = useMemo(() => {
+        const all = [
             ...adultPatients.map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
@@ -86,9 +88,13 @@ export function AddPatientToClinicForm({
                 label: `${p.patientName} (${p.patientCode})`,
                 name: p.patientName,
             })),
-        ],
-        [adultPatients, pediatricPatients]
-    );
+        ];
+        if (mode === "add" && allowedPatientIds) {
+            const allowed = new Set(allowedPatientIds);
+            return all.filter((o) => allowed.has(o.id));
+        }
+        return all;
+    }, [adultPatients, pediatricPatients, mode, allowedPatientIds]);
 
     const [selectedPatientId, setSelectedPatientId] = useState("");
     const [diagnosisSearch, setDiagnosisSearch] = useState("");

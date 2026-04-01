@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { loadDb, mutateDb } from '../embeddedDb.js';
+import { Op } from 'sequelize';
+import { sequelize } from '../db/sequelize.js';
+import { User } from '../models/User.js';
+import { AdultPatient } from '../models/AdultPatient.js';
+import { PediatricPatient } from '../models/PediatricPatient.js';
+import { LabTest } from '../models/LabTest.js';
+import { Medicine } from '../models/Medicine.js';
+import { Dispensing } from '../models/Dispensing.js';
+import { ClinicVisit } from '../models/ClinicVisit.js';
+import { AuditLog as AuditLogModel } from '../models/AuditLog.js';
 import {
   broadcastAuditLog,
   broadcastDashboardChange,
@@ -8,7 +17,7 @@ import {
   type AuditLogAction,
   type DashboardDomain,
 } from '../realtime.js';
-import { attachResolvedPatientName, resolvePatientName } from '../patientJoin.js';
+import { resolvePatientName, attachResolvedPatientName } from '../patientJoin.js';
 import {
   skipAuthOrAuthenticate,
   denyGuestWrite,
@@ -47,6 +56,13 @@ function genCode(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function byIdOrCode(id: string) {
+  if (UUID_RE.test(id)) return { [Op.or]: [{ patientCode: id }, { _id: id }] };
+  return { patientCode: id };
+}
+
 function patientDisplayName(rec: Record<string, unknown> | null | undefined): string | undefined {
   if (!rec) return undefined;
   const n = String(rec.patientName ?? '').trim();
@@ -60,11 +76,10 @@ function adultRequiredFieldsError(rec: Record<string, unknown>): string | null {
 }
 
 type PushAuditOptions = {
-  /** e.g. patient display name — shown in the message after the id/code */
   subjectLabel?: string;
 };
 
-function pushAuditLog(
+async function pushAuditLog(
   domain: DashboardDomain,
   action: AuditLogAction,
   entity: string,
@@ -72,18 +87,15 @@ function pushAuditLog(
   actor: AuthUser | undefined,
   options?: PushAuditOptions,
 ) {
-  const dbSnapshot = loadDb();
   let actorDisplayName: string | undefined;
   if (actor?.id) {
-    const u = dbSnapshot.users.find((x) => x._id === actor.id);
+    const u = await User.findByPk(actor.id);
     actorDisplayName = u?.displayName;
   }
   const actorId = actor?.id ?? 'unknown';
   const actorEmail = actor?.email ?? 'unknown';
   const label = options?.subjectLabel?.trim();
-  const subjectPart =
-    label && label.length > 0 ? ` — ${label}` : '';
-  /** Action summary only; user name/email live in actor* fields and are shown separately in the UI. */
+  const subjectPart = label && label.length > 0 ? ` — ${label}` : '';
   const log: AuditLog = {
     id: randomUUID(),
     at: nowIso(),
@@ -96,277 +108,303 @@ function pushAuditLog(
     ...(actorDisplayName ? { actorDisplayName } : {}),
     message: `${action.toUpperCase()} ${entity}${entityId ? ` (${entityId})` : ''}${subjectPart}`,
   };
-  mutateDb((db) => {
-    db.auditLogs.unshift(log);
-    if (db.auditLogs.length > 1000) {
-      db.auditLogs = db.auditLogs.slice(0, 1000);
-    }
+  await AuditLogModel.create({
+    id: log.id,
+    at: log.at,
+    domain: log.domain,
+    action: log.action,
+    entity: log.entity,
+    entityId: entityId || null,
+    actorId: log.actorId,
+    actorEmail: log.actorEmail,
+    actorDisplayName: actorDisplayName || null,
+    message: log.message,
   });
+
+  const count = await AuditLogModel.count();
+  if (count > 1000) {
+    const oldest = await AuditLogModel.findAll({
+      order: [['at', 'ASC']],
+      limit: count - 1000,
+      attributes: ['id'],
+    });
+    if (oldest.length > 0) {
+      await AuditLogModel.destroy({ where: { id: oldest.map((o) => o.id) } });
+    }
+  }
+
   broadcastDashboardChange(domain);
   broadcastAuditLog(log);
 }
 
-router.get('/logs', (req: Request, res: Response) => {
-  const limit = Math.min(500, Math.max(1, parseInt(String(req.query.limit || '100'), 10) || 100));
-  const db = loadDb();
-  return ok(res, db.auditLogs.slice(0, limit));
+// --- Logs ---
+
+router.get('/logs', async (req: Request, res: Response) => {
+  try {
+    const limit = Math.min(500, Math.max(1, parseInt(String(req.query.limit || '100'), 10) || 100));
+    const logs = await AuditLogModel.findAll({ order: [['at', 'DESC']], limit });
+    return ok(res, logs.map((l) => l.toJSON()));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
 // --- Patients: adults ---
 
-router.get('/patients/adults', (req: Request, res: Response) => {
-  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
-  const search = String(req.query.search || '')
-    .trim()
-    .toLowerCase();
-  const db = loadDb();
-  let rows = [...db.adultPatients];
-  if (search) {
-    rows = rows.filter((p) => {
-      const name = String(p.patientName || '').toLowerCase();
-      const code = String(p.patientCode || '').toLowerCase();
-      return name.includes(search) || code.includes(search);
+router.get('/patients/adults', async (req: Request, res: Response) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+    const search = String(req.query.search || '').trim().toLowerCase();
+
+    const where: Record<string, unknown> = {};
+    if (search) {
+      Object.assign(where, {
+        [Op.or]: [
+          { patientName: { [Op.iLike]: `%${search}%` } },
+          { patientCode: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    const { count, rows } = await AdultPatient.findAndCountAll({
+      where,
+      order: [['createdAt', 'DESC']],
+      offset: (page - 1) * limit,
+      limit,
     });
+    return res.json({
+      success: true,
+      data: rows.map((r) => r.data),
+      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      message: 'OK',
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
   }
-  const total = rows.length;
-  const pages = Math.max(1, Math.ceil(total / limit));
-  const start = (page - 1) * limit;
-  const data = rows.slice(start, start + limit);
-  return res.json({
-    success: true,
-    data,
-    pagination: { total, page, limit, pages },
-    message: 'OK',
-  });
 });
 
-router.get('/patients/adults/:patientId', (req: Request, res: Response) => {
-  const db = loadDb();
-  const id = req.params.patientId;
-  const p = db.adultPatients.find(
-    (x) => x.patientCode === id || x._id === id
-  );
-  if (!p) return fail(res, 404, 'Patient not found');
-  return ok(res, p);
+router.get('/patients/adults/:patientId', async (req: Request, res: Response) => {
+  try {
+    const id = req.params.patientId;
+    const p = await AdultPatient.findOne({ where: byIdOrCode(id) });
+    if (!p) return fail(res, 404, 'Patient not found');
+    return ok(res, p.data);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.post('/patients/adults', (req: Request, res: Response) => {
-  const body = req.body as Record<string, unknown>;
-  const patientCode =
-    typeof body.patientCode === 'string' && body.patientCode.trim()
-      ? String(body.patientCode).trim()
-      : '';
-  const preview = { ...body, patientCode };
-  const requiredErr = adultRequiredFieldsError(preview);
-  if (requiredErr) return fail(res, 400, requiredErr);
+router.post('/patients/adults', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const patientCode =
+      typeof body.patientCode === 'string' && body.patientCode.trim()
+        ? String(body.patientCode).trim()
+        : '';
+    const preview = { ...body, patientCode };
+    const requiredErr = adultRequiredFieldsError(preview);
+    if (requiredErr) return fail(res, 400, requiredErr);
 
-  let created: Record<string, unknown> | null = null;
-  let duplicate = false;
-  mutateDb((db) => {
-    if (db.adultPatients.some((p) => p.patientCode === patientCode)) {
-      duplicate = true;
-      return;
-    }
+    const existing = await AdultPatient.findOne({ where: { patientCode } });
+    if (existing) return fail(res, 409, 'Duplicate patient code');
+
     const ts = nowIso();
-    const doc = {
-      ...body,
-      _id: randomUUID(),
+    const id = randomUUID();
+    const doc = { ...body, _id: id, patientCode, createdAt: ts, updatedAt: ts };
+
+    await AdultPatient.create({
+      _id: id,
       patientCode,
+      patientName: String(body.patientName || ''),
+      data: doc,
       createdAt: ts,
-      updatedAt: ts,
-    };
-    db.adultPatients.unshift(doc);
-    autoCreateClinicVisitsForPatient(db, doc);
-    created = doc;
-  });
-  if (duplicate) return fail(res, 409, 'Duplicate patient code');
-  if (!created) return fail(res, 500, 'Failed to create patient');
-  pushAuditLog('patients', 'create', 'adult-patient', String((created as any).patientCode || (created as any)._id || ''), req.authUser, {
-    subjectLabel: patientDisplayName(created),
-  });
-  return res.status(201).json({ success: true, data: created, message: 'Created' });
+    });
+
+    await pushAuditLog('patients', 'create', 'adult-patient', patientCode || id, req.authUser, {
+      subjectLabel: patientDisplayName(doc),
+    });
+    return res.status(201).json({ success: true, data: doc, message: 'Created' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.put('/patients/adults/:patientId', (req: Request, res: Response) => {
-  const patientId = req.params.patientId;
-  const body = req.body as Record<string, unknown>;
-  let updated: Record<string, unknown> | null = null;
-  let validationErr: string | null = null;
-  mutateDb((db) => {
-    const i = db.adultPatients.findIndex(
-      (p) => p.patientCode === patientId || p._id === patientId
-    );
-    if (i === -1) return;
-    const cur = { ...db.adultPatients[i] };
-    Object.assign(cur, body, { updatedAt: nowIso() });
-    validationErr = adultRequiredFieldsError(cur);
-    if (validationErr) return;
-    db.adultPatients[i] = cur;
-    autoCreateClinicVisitsForPatient(db, cur);
-    updated = cur;
-  });
-  if (validationErr) return fail(res, 400, validationErr);
-  if (!updated) return fail(res, 404, 'Patient not found');
-  pushAuditLog('patients', 'update', 'adult-patient', patientId, req.authUser, {
-    subjectLabel: patientDisplayName(updated),
-  });
-  return ok(res, updated);
+router.put('/patients/adults/:patientId', async (req: Request, res: Response) => {
+  try {
+    const patientId = req.params.patientId;
+    const body = req.body as Record<string, unknown>;
+    const row = await AdultPatient.findOne({ where: byIdOrCode(patientId) });
+    if (!row) return fail(res, 404, 'Patient not found');
+
+    const currentData = row.data as Record<string, unknown>;
+    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+    const validationErr = adultRequiredFieldsError(merged);
+    if (validationErr) return fail(res, 400, validationErr);
+
+    row.patientName = String(merged.patientName || row.patientName);
+    row.data = merged;
+    await row.save();
+
+    await pushAuditLog('patients', 'update', 'adult-patient', patientId, req.authUser, {
+      subjectLabel: patientDisplayName(merged),
+    });
+    return ok(res, merged);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.delete('/patients/adults/:patientId', (req: Request, res: Response) => {
-  const patientId = req.params.patientId;
-  let found = false;
-  let deletedName: string | undefined;
-  mutateDb((db) => {
-    const i = db.adultPatients.findIndex(
-      (p) => p.patientCode === patientId || p._id === patientId
-    );
-    if (i !== -1) {
-      deletedName = patientDisplayName(db.adultPatients[i] as Record<string, unknown>);
-      db.adultPatients.splice(i, 1);
-      found = true;
-    }
-  });
-  if (!found) return fail(res, 404, 'Patient not found');
-  pushAuditLog('patients', 'delete', 'adult-patient', patientId, req.authUser, {
-    subjectLabel: deletedName,
-  });
-  return ok(res, { deleted: true });
+router.delete('/patients/adults/:patientId', async (req: Request, res: Response) => {
+  try {
+    const patientId = req.params.patientId;
+    const row = await AdultPatient.findOne({ where: byIdOrCode(patientId) });
+    if (!row) return fail(res, 404, 'Patient not found');
+    const deletedName = patientDisplayName(row.data as Record<string, unknown>);
+    await row.destroy();
+    await pushAuditLog('patients', 'delete', 'adult-patient', patientId, req.authUser, {
+      subjectLabel: deletedName,
+    });
+    return ok(res, { deleted: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
 // --- Patients: pediatrics ---
 
-router.get('/patients/pediatrics', (req: Request, res: Response) => {
-  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
-  const search = String(req.query.search || '')
-    .trim()
-    .toLowerCase();
-  const db = loadDb();
-  let rows = [...db.pediatricPatients];
-  if (search) {
-    rows = rows.filter((p) => {
-      const name = String(p.patientName || '').toLowerCase();
-      const code = String(p.patientCode || '').toLowerCase();
-      return name.includes(search) || code.includes(search);
+router.get('/patients/pediatrics', async (req: Request, res: Response) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+    const search = String(req.query.search || '').trim().toLowerCase();
+
+    const where: Record<string, unknown> = {};
+    if (search) {
+      Object.assign(where, {
+        [Op.or]: [
+          { patientName: { [Op.iLike]: `%${search}%` } },
+          { patientCode: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    const { count, rows } = await PediatricPatient.findAndCountAll({
+      where,
+      order: [['createdAt', 'DESC']],
+      offset: (page - 1) * limit,
+      limit,
     });
+    return res.json({
+      success: true,
+      data: rows.map((r) => r.data),
+      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      message: 'OK',
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
   }
-  const total = rows.length;
-  const pages = Math.max(1, Math.ceil(total / limit));
-  const start = (page - 1) * limit;
-  const data = rows.slice(start, start + limit);
-  return res.json({
-    success: true,
-    data,
-    pagination: { total, page, limit, pages },
-    message: 'OK',
-  });
 });
 
-router.get('/patients/pediatrics/:patientId', (req: Request, res: Response) => {
-  const db = loadDb();
-  const id = req.params.patientId;
-  const p = db.pediatricPatients.find(
-    (x) => x.patientCode === id || x._id === id
-  );
-  if (!p) return fail(res, 404, 'Patient not found');
-  return ok(res, p);
+router.get('/patients/pediatrics/:patientId', async (req: Request, res: Response) => {
+  try {
+    const id = req.params.patientId;
+    const p = await PediatricPatient.findOne({ where: byIdOrCode(id) });
+    if (!p) return fail(res, 404, 'Patient not found');
+    return ok(res, p.data);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.post('/patients/pediatrics', (req: Request, res: Response) => {
-  const body = req.body as Record<string, unknown>;
-  let created: Record<string, unknown> | null = null;
-  let duplicate = false;
-  mutateDb((db) => {
+router.post('/patients/pediatrics', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Record<string, unknown>;
     const patientCode =
       typeof body.patientCode === 'string' && body.patientCode.trim()
         ? String(body.patientCode).trim()
         : genCode('P');
-    if (db.pediatricPatients.some((p) => p.patientCode === patientCode)) {
-      duplicate = true;
-      return;
-    }
+
+    const existing = await PediatricPatient.findOne({ where: { patientCode } });
+    if (existing) return fail(res, 409, 'Duplicate patient code');
+
     const ts = nowIso();
-    const doc = {
-      ...body,
-      _id: randomUUID(),
+    const id = randomUUID();
+    const doc = { ...body, _id: id, patientCode, createdAt: ts, updatedAt: ts };
+
+    await PediatricPatient.create({
+      _id: id,
       patientCode,
+      patientName: String(body.patientName || ''),
+      data: doc,
       createdAt: ts,
-      updatedAt: ts,
-    };
-    db.pediatricPatients.unshift(doc);
-    autoCreateClinicVisitsForPatient(db, doc);
-    created = doc;
-  });
-  if (duplicate) return fail(res, 409, 'Duplicate patient code');
-  if (!created) return fail(res, 500, 'Failed to create patient');
-  pushAuditLog('patients', 'create', 'pediatric-patient', String((created as any).patientCode || (created as any)._id || ''), req.authUser, {
-    subjectLabel: patientDisplayName(created),
-  });
-  return res.status(201).json({ success: true, data: created, message: 'Created' });
+    });
+
+    await pushAuditLog('patients', 'create', 'pediatric-patient', patientCode || id, req.authUser, {
+      subjectLabel: patientDisplayName(doc),
+    });
+    return res.status(201).json({ success: true, data: doc, message: 'Created' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.put('/patients/pediatrics/:patientId', (req: Request, res: Response) => {
-  const patientId = req.params.patientId;
-  const body = req.body as Record<string, unknown>;
-  let updated: Record<string, unknown> | null = null;
-  mutateDb((db) => {
-    const i = db.pediatricPatients.findIndex(
-      (p) => p.patientCode === patientId || p._id === patientId
-    );
-    if (i === -1) return;
-    const cur = { ...db.pediatricPatients[i] };
-    Object.assign(cur, body, { updatedAt: nowIso() });
-    db.pediatricPatients[i] = cur;
-    autoCreateClinicVisitsForPatient(db, cur);
-    updated = cur;
-  });
-  if (!updated) return fail(res, 404, 'Patient not found');
-  pushAuditLog('patients', 'update', 'pediatric-patient', patientId, req.authUser, {
-    subjectLabel: patientDisplayName(updated),
-  });
-  return ok(res, updated);
+router.put('/patients/pediatrics/:patientId', async (req: Request, res: Response) => {
+  try {
+    const patientId = req.params.patientId;
+    const body = req.body as Record<string, unknown>;
+    const row = await PediatricPatient.findOne({ where: byIdOrCode(patientId) });
+    if (!row) return fail(res, 404, 'Patient not found');
+
+    const currentData = row.data as Record<string, unknown>;
+    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+
+    row.patientName = String(merged.patientName || row.patientName);
+    row.data = merged;
+    await row.save();
+
+    await pushAuditLog('patients', 'update', 'pediatric-patient', patientId, req.authUser, {
+      subjectLabel: patientDisplayName(merged),
+    });
+    return ok(res, merged);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.delete('/patients/pediatrics/:patientId', (req: Request, res: Response) => {
-  const patientId = req.params.patientId;
-  let found = false;
-  let deletedName: string | undefined;
-  mutateDb((db) => {
-    const i = db.pediatricPatients.findIndex(
-      (p) => p.patientCode === patientId || p._id === patientId
-    );
-    if (i !== -1) {
-      deletedName = patientDisplayName(db.pediatricPatients[i] as Record<string, unknown>);
-      db.pediatricPatients.splice(i, 1);
-      found = true;
-    }
-  });
-  if (!found) return fail(res, 404, 'Patient not found');
-  pushAuditLog('patients', 'delete', 'pediatric-patient', patientId, req.authUser, {
-    subjectLabel: deletedName,
-  });
-  return ok(res, { deleted: true });
+router.delete('/patients/pediatrics/:patientId', async (req: Request, res: Response) => {
+  try {
+    const patientId = req.params.patientId;
+    const row = await PediatricPatient.findOne({ where: byIdOrCode(patientId) });
+    if (!row) return fail(res, 404, 'Patient not found');
+    const deletedName = patientDisplayName(row.data as Record<string, unknown>);
+    await row.destroy();
+    await pushAuditLog('patients', 'delete', 'pediatric-patient', patientId, req.authUser, {
+      subjectLabel: deletedName,
+    });
+    return ok(res, { deleted: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
 // --- Labs ---
 
-function buildLabStatistics(db: ReturnType<typeof loadDb>) {
-  const tests = db.labTests;
-  const byType = { blood: 0, urine: 0, stool: 0, cr_urea: 0 };
+async function buildLabStatistics() {
+  const tests = await LabTest.findAll();
+  const byType: Record<string, number> = { blood: 0, urine: 0, stool: 0, cr_urea: 0 };
   let pending = 0;
   let completed = 0;
   for (const t of tests) {
     const tt = String(t.testType || '');
-    if (tt in byType) (byType as Record<string, number>)[tt]++;
+    if (tt in byType) byType[tt]++;
     const st = String(t.status || '');
     if (st === 'pending') pending++;
     else if (st === 'completed') completed++;
   }
   const dayMap = new Map<string, number>();
   for (const t of tests) {
-    const d = String(t.testDate || t.createdAt || '').slice(0, 10);
+    const d = String((t.data as Record<string, unknown>).testDate || t.createdAt || '').slice(0, 10);
     if (d) dayMap.set(d, (dayMap.get(d) || 0) + 1);
   }
   const recentActivity = [...dayMap.entries()]
@@ -382,105 +420,126 @@ function buildLabStatistics(db: ReturnType<typeof loadDb>) {
   };
 }
 
-router.get('/labs/patient/:patientId', (req: Request, res: Response) => {
-  const pid = req.params.patientId;
-  const db = loadDb();
-  const matches = db.labTests.filter(
-    (t) => String(t.patientId) === pid || String(t.patientCode) === pid,
-  );
-  return ok(res, attachResolvedPatientName(db, matches, (t) => String(t.patientId)));
-});
-
-router.get('/labs/recent', (_req: Request, res: Response) => {
-  const db = loadDb();
-  const sorted = attachResolvedPatientName(db, [...db.labTests], (t) => String(t.patientId))
-    .sort((a, b) => {
-      const da = new Date(
-        String((b as any).testDate || (b as any).createdAt),
-      ).getTime();
-      const daa = new Date(
-        String((a as any).testDate || (a as any).createdAt),
-      ).getTime();
-      return da - daa;
+router.get('/labs/patient/:patientId', async (req: Request, res: Response) => {
+  try {
+    const pid = req.params.patientId;
+    const rows = await LabTest.findAll({
+      where: { [Op.or]: [{ patientId: pid }, { patientCode: pid }] },
     });
-  return ok(res, sorted.slice(0, 50));
+    const docs = rows.map((r) => r.data as Record<string, unknown>);
+    return ok(res, await attachResolvedPatientName(docs, (t) => String(t.patientId)));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/labs/statistics', (_req: Request, res: Response) => {
-  const db = loadDb();
-  return ok(res, buildLabStatistics(db));
+router.get('/labs/recent', async (_req: Request, res: Response) => {
+  try {
+    const rows = await LabTest.findAll();
+    const docs = rows.map((r) => r.data as Record<string, unknown>);
+    const withNames = await attachResolvedPatientName(docs, (t) => String(t.patientId));
+    const sorted = withNames.sort((a, b) => {
+      const da = new Date(String(b.testDate || b.createdAt)).getTime();
+      const db2 = new Date(String(a.testDate || a.createdAt)).getTime();
+      return da - db2;
+    });
+    return ok(res, sorted.slice(0, 50));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.post('/labs/tests', (req: Request, res: Response) => {
-  const body = req.body as Record<string, unknown>;
-  const ts = nowIso();
-  const doc = {
-    ...body,
-    _id: randomUUID(),
-    testDate: body.testDate || ts,
-    status: body.status || 'pending',
-    createdAt: ts,
-    updatedAt: ts,
-  };
-  mutateDb((db) => {
-    db.labTests.unshift(doc);
-  });
-  pushAuditLog('labs', 'create', 'lab-test', String((doc as any)._id || ''), req.authUser);
-  return res.status(201).json({ success: true, data: doc, message: 'Created' });
+router.get('/labs/statistics', async (_req: Request, res: Response) => {
+  try {
+    return ok(res, await buildLabStatistics());
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.put('/labs/test/:testId', (req: Request, res: Response) => {
-  const testId = req.params.testId;
-  const body = req.body as Record<string, unknown>;
-  let updated: Record<string, unknown> | null = null;
-  mutateDb((db) => {
-    const i = db.labTests.findIndex((t) => t._id === testId);
-    if (i === -1) return;
-    const cur = { ...db.labTests[i] };
-    Object.assign(cur, body, { updatedAt: nowIso() });
-    db.labTests[i] = cur;
-    updated = cur;
-  });
-  if (!updated) return fail(res, 404, 'Lab test not found');
-  pushAuditLog('labs', 'update', 'lab-test', testId, req.authUser);
-  return ok(res, updated);
+router.post('/labs/tests', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const ts = nowIso();
+    const id = randomUUID();
+    const doc = {
+      ...body,
+      _id: id,
+      testDate: body.testDate || ts,
+      status: body.status || 'pending',
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    await LabTest.create({
+      _id: id,
+      patientId: String(body.patientId || ''),
+      patientCode: String(body.patientCode || ''),
+      testType: String(body.testType || ''),
+      status: String(body.status || 'pending'),
+      data: doc,
+      createdAt: ts,
+    });
+    await pushAuditLog('labs', 'create', 'lab-test', id, req.authUser);
+    return res.status(201).json({ success: true, data: doc, message: 'Created' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.delete('/labs/test/:testId', (req: Request, res: Response) => {
-  const testId = req.params.testId;
-  let found = false;
-  mutateDb((db) => {
-    const i = db.labTests.findIndex((t) => t._id === testId);
-    if (i !== -1) {
-      db.labTests.splice(i, 1);
-      found = true;
-    }
-  });
-  if (!found) return fail(res, 404, 'Lab test not found');
-  pushAuditLog('labs', 'delete', 'lab-test', testId, req.authUser);
-  return ok(res, { deleted: true });
+router.put('/labs/test/:testId', async (req: Request, res: Response) => {
+  try {
+    const testId = req.params.testId;
+    const body = req.body as Record<string, unknown>;
+    const row = await LabTest.findByPk(testId);
+    if (!row) return fail(res, 404, 'Lab test not found');
+
+    const currentData = row.data as Record<string, unknown>;
+    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+
+    row.status = String(merged.status || row.status);
+    row.testType = String(merged.testType || row.testType);
+    row.data = merged;
+    await row.save();
+
+    await pushAuditLog('labs', 'update', 'lab-test', testId, req.authUser);
+    return ok(res, merged);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.delete('/labs/test/:testId', async (req: Request, res: Response) => {
+  try {
+    const testId = req.params.testId;
+    const row = await LabTest.findByPk(testId);
+    if (!row) return fail(res, 404, 'Lab test not found');
+    await row.destroy();
+    await pushAuditLog('labs', 'delete', 'lab-test', testId, req.authUser);
+    return ok(res, { deleted: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
 // --- Pharmacy ---
 
-function buildPharmacyStatistics(db: ReturnType<typeof loadDb>) {
-  const meds = db.medicines;
+async function buildPharmacyStatistics() {
+  const meds = await Medicine.findAll();
   let low = 0;
   for (const m of meds) {
-    const stock = Number(m.stock ?? 0);
-    const min = Number(m.minStock ?? 0);
-    if (stock <= min) low++;
+    if (Number(m.stock ?? 0) <= Number(m.minStock ?? 0)) low++;
   }
-  const disp = db.dispensing;
+  const dispRows = await Dispensing.findAll();
   const monthMap = new Map<string, number>();
   const medCount = new Map<string, { name: string; count: number }>();
-  for (const d of disp) {
-    const at = String(d.dispensedAt || d.createdAt || '');
+  for (const d of dispRows) {
+    const dd = d.data as Record<string, unknown>;
+    const at = String(dd.dispensedAt || dd.createdAt || '');
     const month = at.slice(0, 7);
     if (month) monthMap.set(month, (monthMap.get(month) || 0) + 1);
-    const mid = String(d.medicineName || 'Unknown');
+    const mid = String(dd.medicineName || 'Unknown');
     const prev = medCount.get(mid) || { name: mid, count: 0 };
-    prev.count += Number(d.quantity || 1);
+    prev.count += Number(dd.quantity || 1);
     medCount.set(mid, prev);
   }
   const monthlyDispensing = [...monthMap.entries()]
@@ -493,166 +552,203 @@ function buildPharmacyStatistics(db: ReturnType<typeof loadDb>) {
   return {
     totalMedicines: meds.length,
     lowStockMedicines: low,
-    totalDispensing: disp.length,
+    totalDispensing: dispRows.length,
     monthlyDispensing,
     topMedicines,
   };
 }
 
-router.get('/pharmacy/medicines', (_req: Request, res: Response) => {
-  const db = loadDb();
-  return ok(res, db.medicines);
+router.get('/pharmacy/medicines', async (_req: Request, res: Response) => {
+  try {
+    const rows = await Medicine.findAll({ order: [['createdAt', 'DESC']] });
+    return ok(res, rows.map((r) => r.data));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/pharmacy/medicines/low-stock', (_req: Request, res: Response) => {
-  const db = loadDb();
-  const data = db.medicines.filter((m) => {
-    const stock = Number(m.stock ?? 0);
-    const min = Number(m.minStock ?? 0);
-    return stock <= min;
-  });
-  return ok(res, data);
+router.get('/pharmacy/medicines/low-stock', async (_req: Request, res: Response) => {
+  try {
+    const rows = await Medicine.findAll();
+    const low = rows.filter((m) => Number(m.stock ?? 0) <= Number(m.minStock ?? 0));
+    return ok(res, low.map((r) => r.data));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/pharmacy/medicines/:medicineId', (req: Request, res: Response) => {
-  const db = loadDb();
-  const m = db.medicines.find((x) => x._id === req.params.medicineId);
-  if (!m) return fail(res, 404, 'Medicine not found');
-  return ok(res, m);
+router.get('/pharmacy/medicines/:medicineId', async (req: Request, res: Response) => {
+  try {
+    const row = await Medicine.findByPk(req.params.medicineId);
+    if (!row) return fail(res, 404, 'Medicine not found');
+    return ok(res, row.data);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.post('/pharmacy/medicines', (req: Request, res: Response) => {
-  const body = req.body as Record<string, unknown>;
-  const ts = nowIso();
-  const doc = {
-    ...body,
-    _id: randomUUID(),
-    createdAt: ts,
-    updatedAt: ts,
-  };
-  mutateDb((db) => {
-    db.medicines.unshift(doc);
-  });
-  pushAuditLog('pharmacy', 'create', 'medicine', String((doc as any)._id || ''), req.authUser);
-  return res.status(201).json({ success: true, data: doc, message: 'Created' });
-});
-
-router.put('/pharmacy/medicines/:medicineId/stock', (req: Request, res: Response) => {
-  const medicineId = req.params.medicineId;
-  const stock = Number((req.body as { stock?: number }).stock);
-  if (Number.isNaN(stock)) return fail(res, 400, 'Invalid stock');
-  let updated: Record<string, unknown> | null = null;
-  mutateDb((db) => {
-    const i = db.medicines.findIndex((m) => m._id === medicineId);
-    if (i === -1) return;
-    const cur = { ...db.medicines[i], stock, updatedAt: nowIso() };
-    db.medicines[i] = cur;
-    updated = cur;
-  });
-  if (!updated) return fail(res, 404, 'Medicine not found');
-  pushAuditLog('pharmacy', 'update', 'medicine-stock', medicineId, req.authUser);
-  return ok(res, updated);
-});
-
-router.delete('/pharmacy/medicines/:medicineId', (req: Request, res: Response) => {
-  const medicineId = req.params.medicineId;
-  let found = false;
-  mutateDb((db) => {
-    const i = db.medicines.findIndex((m) => m._id === medicineId);
-    if (i !== -1) {
-      db.medicines.splice(i, 1);
-      found = true;
-    }
-  });
-  if (!found) return fail(res, 404, 'Medicine not found');
-  pushAuditLog('pharmacy', 'delete', 'medicine', medicineId, req.authUser);
-  return ok(res, { deleted: true });
-});
-
-router.get('/pharmacy/dispensing/history', (_req: Request, res: Response) => {
-  const db = loadDb();
-  const sorted = attachResolvedPatientName(db, [...db.dispensing], (r) => String(r.patientId))
-    .sort((a, b) => {
-      const da = new Date(
-        String((b as any).dispensedAt || (b as any).createdAt),
-      ).getTime();
-      const daa = new Date(
-        String((a as any).dispensedAt || (a as any).createdAt),
-      ).getTime();
-      return da - daa;
-    });
-  return ok(res, sorted);
-});
-
-router.get('/pharmacy/statistics', (_req: Request, res: Response) => {
-  const db = loadDb();
-  return ok(res, buildPharmacyStatistics(db));
-});
-
-router.post('/pharmacy/dispensing', (req: Request, res: Response) => {
-  const body = req.body as Record<string, unknown>;
-  const medicineId = String(body.medicineId || '');
-  const qty = Number(body.quantity ?? 0);
-  if (!medicineId || qty <= 0) return fail(res, 400, 'Invalid dispensing payload');
-  const ts = nowIso();
-  let record: Record<string, unknown> | null = null;
-  let err: 'NO_MED' | 'LOW_STOCK' | null = null;
-  mutateDb((db) => {
-    const mi = db.medicines.findIndex((m) => m._id === medicineId);
-    if (mi === -1) {
-      err = 'NO_MED';
-      return;
-    }
-    const med = { ...db.medicines[mi] };
-    const stock = Number(med.stock ?? 0);
-    if (stock < qty) {
-      err = 'LOW_STOCK';
-      return;
-    }
-    med.stock = stock - qty;
-    med.updatedAt = ts;
-    db.medicines[mi] = med;
-    record = {
-      _id: randomUUID(),
-      patientId: body.patientId,
-      patientName: body.patientName,
-      patientCode:
-        typeof body.patientCode === 'string' && body.patientCode.trim()
-          ? String(body.patientCode).trim()
-          : undefined,
-      medicineId,
-      medicineName: med.name || 'Medicine',
-      quantity: qty,
-      dosage: body.dosage,
-      instructions: body.instructions,
-      dispensedBy: 'pharmacy',
-      dispensedAt: ts,
-      notes: body.notes,
+router.post('/pharmacy/medicines', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const ts = nowIso();
+    const id = randomUUID();
+    const doc = { ...body, _id: id, createdAt: ts, updatedAt: ts };
+    await Medicine.create({
+      _id: id,
+      name: String(body.name || ''),
+      stock: Number(body.stock ?? 0),
+      minStock: Number(body.minStock ?? 0),
+      data: doc,
       createdAt: ts,
-    };
-    db.dispensing.unshift(record);
-  });
-  if (err === 'NO_MED') return fail(res, 404, 'Medicine not found');
-  if (err === 'LOW_STOCK') return fail(res, 400, 'Insufficient stock');
-  if (!record) return fail(res, 500, 'Dispense failed');
-  pushAuditLog('pharmacy', 'create', 'dispensing', String((record as any)._id || ''), req.authUser);
-  return res.status(201).json({ success: true, data: record, message: 'Dispensed' });
+    });
+    await pushAuditLog('pharmacy', 'create', 'medicine', id, req.authUser);
+    return res.status(201).json({ success: true, data: doc, message: 'Created' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.put('/pharmacy/medicines/:medicineId/stock', async (req: Request, res: Response) => {
+  try {
+    const medicineId = req.params.medicineId;
+    const stock = Number((req.body as { stock?: number }).stock);
+    if (Number.isNaN(stock)) return fail(res, 400, 'Invalid stock');
+    const row = await Medicine.findByPk(medicineId);
+    if (!row) return fail(res, 404, 'Medicine not found');
+
+    const ts = nowIso();
+    row.stock = stock;
+    const currentData = row.data as Record<string, unknown>;
+    row.data = { ...currentData, stock, updatedAt: ts };
+    await row.save();
+
+    await pushAuditLog('pharmacy', 'update', 'medicine-stock', medicineId, req.authUser);
+    return ok(res, row.data);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.delete('/pharmacy/medicines/:medicineId', async (req: Request, res: Response) => {
+  try {
+    const medicineId = req.params.medicineId;
+    const row = await Medicine.findByPk(medicineId);
+    if (!row) return fail(res, 404, 'Medicine not found');
+    await row.destroy();
+    await pushAuditLog('pharmacy', 'delete', 'medicine', medicineId, req.authUser);
+    return ok(res, { deleted: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.get('/pharmacy/dispensing/history', async (_req: Request, res: Response) => {
+  try {
+    const rows = await Dispensing.findAll();
+    const docs = rows.map((r) => r.data as Record<string, unknown>);
+    const withNames = await attachResolvedPatientName(docs, (r) => String(r.patientId));
+    const sorted = withNames.sort((a, b) => {
+      const da = new Date(String(b.dispensedAt || b.createdAt)).getTime();
+      const db2 = new Date(String(a.dispensedAt || a.createdAt)).getTime();
+      return da - db2;
+    });
+    return ok(res, sorted);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.get('/pharmacy/statistics', async (_req: Request, res: Response) => {
+  try {
+    return ok(res, await buildPharmacyStatistics());
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const medicineId = String(body.medicineId || '');
+    const qty = Number(body.quantity ?? 0);
+    if (!medicineId || qty <= 0) return fail(res, 400, 'Invalid dispensing payload');
+
+    const t = await sequelize.transaction();
+    try {
+      const med = await Medicine.findByPk(medicineId, { transaction: t, lock: true });
+      if (!med) {
+        await t.rollback();
+        return fail(res, 404, 'Medicine not found');
+      }
+      const stock = Number(med.stock ?? 0);
+      if (stock < qty) {
+        await t.rollback();
+        return fail(res, 400, 'Insufficient stock');
+      }
+
+      const ts = nowIso();
+      med.stock = stock - qty;
+      const medData = med.data as Record<string, unknown>;
+      med.data = { ...medData, stock: med.stock, updatedAt: ts };
+      await med.save({ transaction: t });
+
+      const id = randomUUID();
+      const record = {
+        _id: id,
+        patientId: body.patientId,
+        patientName: body.patientName,
+        patientCode:
+          typeof body.patientCode === 'string' && body.patientCode.trim()
+            ? String(body.patientCode).trim()
+            : undefined,
+        medicineId,
+        medicineName: medData.name || 'Medicine',
+        quantity: qty,
+        dosage: body.dosage,
+        instructions: body.instructions,
+        dispensedBy: 'pharmacy',
+        dispensedAt: ts,
+        notes: body.notes,
+        createdAt: ts,
+      };
+      await Dispensing.create(
+        {
+          _id: id,
+          patientId: String(body.patientId || ''),
+          medicineId,
+          data: record,
+          createdAt: ts,
+        },
+        { transaction: t },
+      );
+      await t.commit();
+
+      await pushAuditLog('pharmacy', 'create', 'dispensing', id, req.authUser);
+      return res.status(201).json({ success: true, data: record, message: 'Dispensed' });
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
 // --- Clinics ---
 
-function buildClinicStatistics(db: ReturnType<typeof loadDb>) {
-  const visits = db.clinicVisits;
+async function buildClinicStatistics() {
+  const visits = await ClinicVisit.findAll();
   const visitsByClinic: Record<string, number> = {};
   const dxMap = new Map<string, number>();
   const monthMap = new Map<string, number>();
   for (const v of visits) {
-    const ct = String(v.clinicType || 'unknown');
+    const doc = v.data as Record<string, unknown>;
+    const ct = String(doc.clinicType || 'unknown');
     visitsByClinic[ct] = (visitsByClinic[ct] || 0) + 1;
-    const at = String(v.visitDate || v.createdAt || '');
+    const at = String(doc.visitDate || doc.createdAt || '');
     const month = at.slice(0, 7);
     if (month) monthMap.set(month, (monthMap.get(month) || 0) + 1);
-    const diagnoses = Array.isArray(v.diagnosis) ? v.diagnosis : [];
+    const diagnoses = Array.isArray(doc.diagnosis) ? doc.diagnosis : [];
     for (const d of diagnoses) {
       const key = String(d);
       dxMap.set(key, (dxMap.get(key) || 0) + 1);
@@ -675,71 +771,90 @@ function buildClinicStatistics(db: ReturnType<typeof loadDb>) {
   };
 }
 
-router.get('/clinics/patient/:patientId', (req: Request, res: Response) => {
-  const pid = req.params.patientId;
-  const db = loadDb();
-  const matches = db.clinicVisits.filter((v) => String(v.patientId) === pid);
-  return ok(res, attachResolvedPatientName(db, matches, (v) => String(v.patientId)));
+router.get('/clinics/patient/:patientId', async (req: Request, res: Response) => {
+  try {
+    const pid = req.params.patientId;
+    const rows = await ClinicVisit.findAll({ where: { patientId: pid } });
+    const docs = rows.map((r) => r.data as Record<string, unknown>);
+    return ok(res, await attachResolvedPatientName(docs, (v) => String(v.patientId)));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/clinics/type/:clinicType', (req: Request, res: Response) => {
-  const clinicType = req.params.clinicType;
-  const db = loadDb();
-  const matches = db.clinicVisits.filter((v) => String(v.clinicType) === clinicType);
-  const result = attachResolvedPatientName(db, matches, (v) => String(v.patientId));
-  return ok(res, result);
+router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
+  try {
+    const clinicType = req.params.clinicType;
+    const rows = await ClinicVisit.findAll({ where: { clinicType } });
+    const docs = rows.map((r) => r.data as Record<string, unknown>);
+    return ok(res, await attachResolvedPatientName(docs, (v) => String(v.patientId)));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/clinics/statistics', (_req: Request, res: Response) => {
-  const db = loadDb();
-  return ok(res, buildClinicStatistics(db));
+router.get('/clinics/statistics', async (_req: Request, res: Response) => {
+  try {
+    return ok(res, await buildClinicStatistics());
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/clinics/date-range', (req: Request, res: Response) => {
-  const start = String(req.query.start || '');
-  const end = String(req.query.end || '');
-  const db = loadDb();
-  const matches = db.clinicVisits.filter((v) => {
-    const d = String(v.visitDate || v.createdAt || '').slice(0, 10);
-    return d >= start.slice(0, 10) && d <= end.slice(0, 10);
-  });
-  return ok(res, attachResolvedPatientName(db, matches, (v) => String(v.patientId)));
+router.get('/clinics/date-range', async (req: Request, res: Response) => {
+  try {
+    const start = String(req.query.start || '').slice(0, 10);
+    const end = String(req.query.end || '').slice(0, 10);
+    const rows = await ClinicVisit.findAll();
+    const docs = rows
+      .map((r) => r.data as Record<string, unknown>)
+      .filter((d) => {
+        const date = String(d.visitDate || d.createdAt || '').slice(0, 10);
+        return date >= start && date <= end;
+      });
+    return ok(res, await attachResolvedPatientName(docs, (v) => String(v.patientId)));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.get('/clinics/visit/:visitId', (req: Request, res: Response) => {
-  const db = loadDb();
-  const v = db.clinicVisits.find((x) => x._id === req.params.visitId);
-  if (!v) return fail(res, 404, 'Visit not found');
-  return ok(res, {
-    ...v,
-    patientName: resolvePatientName(db, String(v.patientId)),
-  });
+router.get('/clinics/visit/:visitId', async (req: Request, res: Response) => {
+  try {
+    const row = await ClinicVisit.findByPk(req.params.visitId);
+    if (!row) return fail(res, 404, 'Visit not found');
+    const doc = row.data as Record<string, unknown>;
+    return ok(res, {
+      ...doc,
+      patientName: await resolvePatientName(String(doc.patientId)),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-// Helper function to map clinic types to referral field names
 function getClinicReferralField(clinicType: string, isAdult: boolean): string | null {
   if (isAdult) {
     const adultMapping: Record<string, string> = {
       'internal-medicine': 'referralIM',
-      'cardiology': 'referralCardio',
-      'surgery': 'referralSurgery',
-      'ophthalmology': 'referralOphth',
+      cardiology: 'referralCardio',
+      surgery: 'referralSurgery',
+      ophthalmology: 'referralOphth',
       'obstetrics-gynecology': 'referralObsGyn',
-      'ent': 'referralENT',
-      'dermatology': 'referralDerma',
-      'orthopedics': 'referralOrtho',
-      'dental': 'referralDental',
+      ent: 'referralENT',
+      dermatology: 'referralDerma',
+      orthopedics: 'referralOrtho',
+      dental: 'referralDental',
     };
     return adultMapping[clinicType] || null;
   } else {
     const pediatricMapping: Record<string, string> = {
-      'cardiology': 'referralCardio',
-      'surgery': 'referralSurgery',
-      'ophthalmology': 'referralOphthalmology',
-      'ent': 'referralENT',
-      'dermatology': 'referralDerma',
-      'orthopedics': 'referralOrtho',
-      'dental': 'referralDental',
+      cardiology: 'referralCardio',
+      surgery: 'referralSurgery',
+      ophthalmology: 'referralOphthalmology',
+      ent: 'referralENT',
+      dermatology: 'referralDerma',
+      orthopedics: 'referralOrtho',
+      dental: 'referralDental',
       'obstetrics-gynecology': 'referralGyn',
       'internal-medicine': 'referralIM',
     };
@@ -747,137 +862,87 @@ function getClinicReferralField(clinicType: string, isAdult: boolean): string | 
   }
 }
 
-function referralKeyToClinicType(key: string): string | null {
-  const map: Record<string, string> = {
-    internalMedicine: 'internal-medicine',
-    cardiology: 'cardiology',
-    surgery: 'surgery',
-    ophthalmology: 'ophthalmology',
-    obstetricGynecology: 'obstetrics-gynecology',
-    ENT: 'ent',
-    dermatology: 'dermatology',
-    orthopedics: 'orthopedics',
-    dental: 'dental',
-    pediatrics: 'pediatrics-clinic',
-  };
-  return map[key] || null;
-}
+router.post('/clinics/visit', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const ts = nowIso();
+    const visitId = randomUUID();
+    const doc = { ...body, _id: visitId, visitDate: body.visitDate || ts, createdAt: ts, updatedAt: ts };
+    const patientId = String(body.patientId || '');
+    const clinicType = String(body.clinicType || '');
 
-function autoCreateClinicVisitsForPatient(db: any, patient: any) {
-  const referralData = patient.referrals || {};
-  const patientId = String(patient._id || '');
-  const patientCode = String(patient.patientCode || '');
-  const patientName = String(patient.patientName || '');
-  const ts = nowIso();
-
-  Object.entries(referralData).forEach(([key, value]) => {
-    if (value !== true) return;
-    const clinicType = referralKeyToClinicType(key);
-    if (!clinicType) return;
-
-    const existingVisit = db.clinicVisits.find(
-      (v: any) =>
-        String(v.patientId) === patientId &&
-        v.clinicType === clinicType &&
-        v.status === 'referred'
-    );
-    if (existingVisit) return;
-
-    const visit = {
-      _id: randomUUID(),
+    await ClinicVisit.create({
+      _id: visitId,
       patientId,
-      patientCode,
-      patientName,
+      patientCode: String(body.patientCode || ''),
       clinicType,
-      diagnosis: [],
-      treatment: [],
-      medications: [],
-      doctorName: 'Referral',
-      status: 'referred',
-      visitDate: ts,
+      status: String(body.status || ''),
+      data: doc,
       createdAt: ts,
-      updatedAt: ts,
-    };
-    db.clinicVisits.unshift(visit);
-  });
-}
+    });
 
-
-router.post('/clinics/visit', (req: Request, res: Response) => {
-  const body = req.body as Record<string, unknown>;
-  const ts = nowIso();
-  const doc = {
-    ...body,
-    _id: randomUUID(),
-    visitDate: body.visitDate || ts,
-    createdAt: ts,
-    updatedAt: ts,
-  };
-  
-  const patientId = String(body.patientId || '');
-  const clinicType = String(body.clinicType || '');
-  
-  mutateDb((db) => {
-    db.clinicVisits.unshift(doc);
-    
-    // Auto-register patient in the clinic
     if (patientId && clinicType) {
-      // Try to find in adult patients first
-      let adultIndex = db.adultPatients.findIndex((p) => p._id === patientId || p.patientCode === patientId);
-      if (adultIndex !== -1) {
+      const adult = await AdultPatient.findOne({ where: byIdOrCode(patientId) });
+      if (adult) {
         const referralField = getClinicReferralField(clinicType, true);
         if (referralField) {
-          (db.adultPatients[adultIndex] as Record<string, unknown>)[referralField] = true;
-          db.adultPatients[adultIndex].updatedAt = ts;
+          const adata = adult.data as Record<string, unknown>;
+          adult.data = { ...adata, [referralField]: true, updatedAt: ts };
+          await adult.save();
         }
-        return;
-      }
-      
-      // Try to find in pediatric patients
-      let pediatricIndex = db.pediatricPatients.findIndex((p) => p._id === patientId || p.patientCode === patientId);
-      if (pediatricIndex !== -1) {
-        const referralField = getClinicReferralField(clinicType, false);
-        if (referralField) {
-          (db.pediatricPatients[pediatricIndex] as Record<string, unknown>)[referralField] = true;
-          db.pediatricPatients[pediatricIndex].updatedAt = ts;
+      } else {
+        const pediatric = await PediatricPatient.findOne({ where: byIdOrCode(patientId) });
+        if (pediatric) {
+          const referralField = getClinicReferralField(clinicType, false);
+          if (referralField) {
+            const pdata = pediatric.data as Record<string, unknown>;
+            pediatric.data = { ...pdata, [referralField]: true, updatedAt: ts };
+            await pediatric.save();
+          }
         }
       }
     }
-  });
-  pushAuditLog('clinics', 'create', 'clinic-visit', String((doc as any)._id || ''), req.authUser);
-  return res.status(201).json({ success: true, data: doc, message: 'Created' });
+
+    await pushAuditLog('clinics', 'create', 'clinic-visit', visitId, req.authUser);
+    return res.status(201).json({ success: true, data: doc, message: 'Created' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.put('/clinics/visit/:visitId', (req: Request, res: Response) => {
-  const visitId = req.params.visitId;
-  const body = req.body as Record<string, unknown>;
-  let updated: Record<string, unknown> | null = null;
-  mutateDb((db) => {
-    const i = db.clinicVisits.findIndex((v) => v._id === visitId);
-    if (i === -1) return;
-    const cur = { ...db.clinicVisits[i] };
-    Object.assign(cur, body, { updatedAt: nowIso() });
-    db.clinicVisits[i] = cur;
-    updated = cur;
-  });
-  if (!updated) return fail(res, 404, 'Visit not found');
-  pushAuditLog('clinics', 'update', 'clinic-visit', visitId, req.authUser);
-  return ok(res, updated);
+router.put('/clinics/visit/:visitId', async (req: Request, res: Response) => {
+  try {
+    const visitId = req.params.visitId;
+    const body = req.body as Record<string, unknown>;
+    const row = await ClinicVisit.findByPk(visitId);
+    if (!row) return fail(res, 404, 'Visit not found');
+
+    const currentData = row.data as Record<string, unknown>;
+    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+
+    row.status = String(merged.status || row.status);
+    row.clinicType = String(merged.clinicType || row.clinicType);
+    row.data = merged;
+    await row.save();
+
+    await pushAuditLog('clinics', 'update', 'clinic-visit', visitId, req.authUser);
+    return ok(res, merged);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
-router.delete('/clinics/visit/:visitId', (req: Request, res: Response) => {
-  const visitId = req.params.visitId;
-  let found = false;
-  mutateDb((db) => {
-    const i = db.clinicVisits.findIndex((v) => v._id === visitId);
-    if (i !== -1) {
-      db.clinicVisits.splice(i, 1);
-      found = true;
-    }
-  });
-  if (!found) return fail(res, 404, 'Visit not found');
-  pushAuditLog('clinics', 'delete', 'clinic-visit', visitId, req.authUser);
-  return ok(res, { deleted: true });
+router.delete('/clinics/visit/:visitId', async (req: Request, res: Response) => {
+  try {
+    const visitId = req.params.visitId;
+    const row = await ClinicVisit.findByPk(visitId);
+    if (!row) return fail(res, 404, 'Visit not found');
+    await row.destroy();
+    await pushAuditLog('clinics', 'delete', 'clinic-visit', visitId, req.authUser);
+    return ok(res, { deleted: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
 });
 
 export function createV1Router() {
