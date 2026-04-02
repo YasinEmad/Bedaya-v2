@@ -32,6 +32,7 @@ import {
   fetchMedicines,
   dispenseMedicine,
   type Medicine,
+  type Kind,
 } from "../store/slices/pharmacySlice";
 import {
   fetchAdultPatients,
@@ -40,22 +41,25 @@ import {
 import { resolvePatientCode } from "../utils/patientDisplay";
 
 type MedLine = {
-  medicationId: string;
+  medicineId: string;
+  kindId: string;
   quantity: string;
-  medicationNameInput: string;
-  showSuggestions: boolean;
+  medicineNameInput: string;
+  kindNameInput: string;
+  showMedicineSuggestions: boolean;
+  showKindSuggestions: boolean;
 };
 
 function DispensingMedicineField({
   index,
   medItem,
   medicines,
-  onMedicationChange,
+  onMedicineChange,
 }: {
   index: number;
   medItem: MedLine;
   medicines: Medicine[];
-  onMedicationChange: (
+  onMedicineChange: (
     index: number,
     field: keyof MedLine,
     value: string | boolean
@@ -63,9 +67,9 @@ function DispensingMedicineField({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const listOpen =
-    medItem.showSuggestions && Boolean(medItem.medicationNameInput);
+    medItem.showMedicineSuggestions && Boolean(medItem.medicineNameInput);
   useDismissOnPointerOutside(listOpen, rootRef, () =>
-    onMedicationChange(index, "showSuggestions", false)
+    onMedicineChange(index, "showMedicineSuggestions", false)
   );
 
   return (
@@ -78,12 +82,12 @@ function DispensingMedicineField({
         <Input
           type="text"
           placeholder="Search name…"
-          value={medItem.medicationNameInput}
+          value={medItem.medicineNameInput}
           onChange={(e) => {
-            onMedicationChange(index, "medicationNameInput", e.target.value);
-            onMedicationChange(index, "showSuggestions", true);
+            onMedicineChange(index, "medicineNameInput", e.target.value);
+            onMedicineChange(index, "showMedicineSuggestions", true);
           }}
-          onFocus={() => onMedicationChange(index, "showSuggestions", true)}
+          onFocus={() => onMedicineChange(index, "showMedicineSuggestions", true)}
           className="pl-9 bg-white border-slate-200 rounded-lg"
           autoComplete="off"
         />
@@ -95,23 +99,109 @@ function DispensingMedicineField({
               (med) =>
                 med.name
                   .toLowerCase()
-                  .includes(medItem.medicationNameInput.toLowerCase()) ||
-                med.batchNumber
+                  .includes(medItem.medicineNameInput.toLowerCase()) ||
+                med.barcode
                   .toLowerCase()
-                  .includes(medItem.medicationNameInput.toLowerCase())
+                  .includes(medItem.medicineNameInput.toLowerCase())
             )
             .map((med) => (
               <div
                 key={med._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0 flex justify-between items-center"
+                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
                 onMouseDown={() => {
-                  onMedicationChange(index, "medicationId", med._id);
-                  onMedicationChange(index, "medicationNameInput", med.name);
-                  onMedicationChange(index, "showSuggestions", false);
+                  onMedicineChange(index, "medicineId", med._id);
+                  onMedicineChange(index, "medicineNameInput", med.name);
+                  onMedicineChange(index, "showMedicineSuggestions", false);
+                  onMedicineChange(index, "kindId", "");
+                  onMedicineChange(index, "kindNameInput", "");
                 }}
               >
-                <span className="font-medium text-slate-900">{med.name}</span>
-                <Badge variant="secondary">Stock: {med.stock}</Badge>
+                <div className="flex justify-between items-center">
+                  <div>
+                    <span className="font-medium text-slate-900">{med.name}</span>
+                    <p className="text-xs text-slate-500">{med.barcode}</p>
+                  </div>
+                  <Badge variant="secondary">{med.kinds?.length || 0} kinds</Badge>
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DispensingKindField({
+  index,
+  medItem,
+  medicines,
+  onMedicineChange,
+}: {
+  index: number;
+  medItem: MedLine;
+  medicines: Medicine[];
+  onMedicineChange: (
+    index: number,
+    field: keyof MedLine,
+    value: string | boolean
+  ) => void;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listOpen =
+    medItem.showKindSuggestions && Boolean(medItem.kindNameInput);
+  useDismissOnPointerOutside(listOpen, rootRef, () =>
+    onMedicineChange(index, "showKindSuggestions", false)
+  );
+
+  const selectedMedicine = medicines.find((m) => m._id === medItem.medicineId);
+  const kinds = selectedMedicine?.kinds || [];
+
+  return (
+    <div className="col-span-1 relative" ref={rootRef}>
+      <Label className="text-xs font-semibold text-slate-500 mb-1.5 block">
+        Kind
+      </Label>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+        <Input
+          type="text"
+          placeholder="Search kind…"
+          value={medItem.kindNameInput}
+          onChange={(e) => {
+            onMedicineChange(index, "kindNameInput", e.target.value);
+            onMedicineChange(index, "showKindSuggestions", true);
+          }}
+          onFocus={() => onMedicineChange(index, "showKindSuggestions", true)}
+          className="pl-9 bg-white border-slate-200 rounded-lg"
+          autoComplete="off"
+          disabled={!medItem.medicineId}
+        />
+      </div>
+      {listOpen && kinds.length > 0 && (
+        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+          {kinds
+            .filter((kind) =>
+              kind.kindName
+                .toLowerCase()
+                .includes(medItem.kindNameInput.toLowerCase())
+            )
+            .map((kind) => (
+              <div
+                key={kind._id}
+                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
+                onMouseDown={() => {
+                  onMedicineChange(index, "kindId", kind._id);
+                  onMedicineChange(index, "kindNameInput", kind.kindName);
+                  onMedicineChange(index, "showKindSuggestions", false);
+                }}
+              >
+                <div className="flex justify-between items-center">
+                  <div>
+                    <span className="font-medium text-slate-900">{kind.kindName}</span>
+                    <p className="text-xs text-slate-500">{kind.medicineType}</p>
+                  </div>
+                  <Badge variant="secondary">Stock: {kind.quantity}</Badge>
+                </div>
               </div>
             ))}
         </div>
@@ -135,10 +225,13 @@ export function DispensingControl() {
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [medsToDispense, setMedsToDispense] = useState<MedLine[]>([
     {
-      medicationId: "",
+      medicineId: "",
+      kindId: "",
       quantity: "",
-      medicationNameInput: "",
-      showSuggestions: false,
+      medicineNameInput: "",
+      kindNameInput: "",
+      showMedicineSuggestions: false,
+      showKindSuggestions: false,
     },
   ]);
 
@@ -152,7 +245,7 @@ export function DispensingControl() {
   useEffect(() => {
     if (!isDispenseDialogOpen) {
       setMedsToDispense((rows) =>
-        rows.map((r) => ({ ...r, showSuggestions: false }))
+        rows.map((r) => ({ ...r, showMedicineSuggestions: false, showKindSuggestions: false }))
       );
     }
   }, [isDispenseDialogOpen]);
@@ -190,10 +283,13 @@ export function DispensingControl() {
     setMedsToDispense([
       ...medsToDispense,
       {
-        medicationId: "",
+        medicineId: "",
+        kindId: "",
         quantity: "",
-        medicationNameInput: "",
-        showSuggestions: false,
+        medicineNameInput: "",
+        kindNameInput: "",
+        showMedicineSuggestions: false,
+        showKindSuggestions: false,
       },
     ]);
   };
@@ -218,8 +314,8 @@ export function DispensingControl() {
 
     for (const line of medsToDispense) {
       const qty = parseInt(line.quantity, 10);
-      if (!line.medicationId || Number.isNaN(qty) || qty <= 0) {
-        toast.error("Each line needs a medicine and valid quantity");
+      if (!line.kindId || Number.isNaN(qty) || qty <= 0) {
+        toast.error("Each line needs a kind and valid quantity");
         return;
       }
     }
@@ -228,19 +324,19 @@ export function DispensingControl() {
       setIsMutating(true);
       await runWithToast(async () => {
         for (const line of medsToDispense) {
-        const qty = parseInt(line.quantity, 10);
-        const med = medicines.find((m) => m._id === line.medicationId);
-        await dispatch(
-          dispenseMedicine({
-            patientId: selectedPatientId,
-            patientName,
-            patientCode: selectedPatient?.patientCode,
-            medicineId: line.medicationId,
-            quantity: qty,
-            dosage: med?.dosage ?? "",
-            instructions: "As directed",
-          })
-        ).unwrap();
+          const qty = parseInt(line.quantity, 10);
+          const medicine = medicines.find((m) => m._id === line.medicineId);
+          const kind = medicine?.kinds?.find((k) => k._id === line.kindId);
+          await dispatch(
+            dispenseMedicine({
+              patientId: selectedPatientId,
+              patientName,
+              patientCode: selectedPatient?.patientCode,
+              kindId: line.kindId,
+              quantity: qty,
+              notes: `Dispensed from ${medicine?.name} - ${kind?.kindName}`,
+            })
+          ).unwrap();
         }
       }, {
         loading: "Dispensing medicines...",
@@ -251,10 +347,13 @@ export function DispensingControl() {
       setSelectedPatientId("");
       setMedsToDispense([
         {
-          medicationId: "",
+          medicineId: "",
+          kindId: "",
           quantity: "",
-          medicationNameInput: "",
-          showSuggestions: false,
+          medicineNameInput: "",
+          kindNameInput: "",
+          showMedicineSuggestions: false,
+          showKindSuggestions: false,
         },
       ]);
       dispatch(fetchDispensingHistory());
@@ -276,7 +375,7 @@ export function DispensingControl() {
           r.patientCode
         ),
         patientName: r.patientName,
-        medicineName: r.medicineName,
+        kindName: r.kindName || "Unknown",
         quantity: r.quantity,
         dispensedAt: r.dispensedAt,
       })),
@@ -300,8 +399,8 @@ export function DispensingControl() {
       ),
     },
     {
-      key: "medicineName",
-      header: "Medication",
+      key: "kindName",
+      header: "Medication Kind",
       render: (v: string, row: { quantity: number }) => (
         <Badge variant="secondary" className="text-xs">
           {v} × {row.quantity}
@@ -352,7 +451,7 @@ export function DispensingControl() {
                       Dispense medicine
                     </DialogTitle>
                     <DialogDescription className="text-center text-slate-500">
-                      Select patient and medicines from inventory.
+                      Select patient, medicine, and kind from inventory.
                     </DialogDescription>
                   </DialogHeader>
 
@@ -426,12 +525,21 @@ export function DispensingControl() {
                             )}
                           </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <DispensingMedicineField
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="md:col-span-2">
+                              <DispensingMedicineField
+                                index={index}
+                                medItem={medItem}
+                                medicines={medicines}
+                                onMedicineChange={handleMedicationChange}
+                              />
+                            </div>
+
+                            <DispensingKindField
                               index={index}
                               medItem={medItem}
                               medicines={medicines}
-                              onMedicationChange={handleMedicationChange}
+                              onMedicineChange={handleMedicationChange}
                             />
 
                             <div className="flex flex-col gap-1.5">

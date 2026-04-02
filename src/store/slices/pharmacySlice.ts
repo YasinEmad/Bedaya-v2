@@ -2,22 +2,29 @@ import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { apiFetch } from '../../lib/api';
 
 // Types
+export type MedicineType = 'Pills' | 'Effervescent' | 'Syrup';
+
+export interface Kind {
+  _id: string;
+  medicineId: string;
+  kindName: string;
+  medicineType: MedicineType;
+  freeSample: boolean;
+  warningThreshold?: number;
+  quantity: number;
+  price: number;
+  pillsPerStrip?: number;
+  stripsPerBox?: number;
+  sachetsPerBox?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Medicine {
   _id: string;
+  barcode: string;
   name: string;
-  genericName?: string;
-  category: string;
-  dosage: string;
-  unit: string;
-  stock: number;
-  minStock: number;
-  maxStock: number;
-  expiryDate: string;
-  batchNumber: string;
-  manufacturer?: string;
-  price: number;
-  requiresPrescription: boolean;
-  description?: string;
+  kinds?: Kind[];
   createdAt: string;
   updatedAt: string;
 }
@@ -29,6 +36,8 @@ export interface DispensingRecord {
   patientName: string;
   medicineId: string;
   medicineName: string;
+  kindId: string;
+  kindName: string;
   quantity: number;
   dosage: string;
   instructions: string;
@@ -39,7 +48,8 @@ export interface DispensingRecord {
 
 export interface PharmacyStatistics {
   totalMedicines: number;
-  lowStockMedicines: number;
+  totalKinds: number;
+  lowStockKinds: number;
   totalDispensing: number;
   monthlyDispensing: Array<{
     month: string;
@@ -52,30 +62,41 @@ export interface PharmacyStatistics {
 }
 
 export interface CreateMedicineData {
+  barcode: string;
   name: string;
-  genericName?: string;
-  category: string;
-  dosage: string;
-  unit: string;
-  stock: number;
-  minStock: number;
-  maxStock: number;
-  expiryDate: string;
-  batchNumber: string;
-  manufacturer?: string;
-  price: number;
-  requiresPrescription: boolean;
-  description?: string;
+  kinds: Array<{
+    kindName: string;
+    medicineType: MedicineType;
+    freeSample?: boolean;
+    warningThreshold?: number;
+    quantity?: number;
+    price?: number;
+    pillsPerStrip?: number;
+    stripsPerBox?: number;
+    sachetsPerBox?: number;
+  }>;
+}
+
+export interface CreateKindData {
+  kindName: string;
+  medicineType: MedicineType;
+  freeSample?: boolean;
+  warningThreshold?: number;
+  quantity?: number;
+  price?: number;
+  pillsPerStrip?: number;
+  stripsPerBox?: number;
+  sachetsPerBox?: number;
 }
 
 export interface DispenseMedicineData {
   patientId: string;
   patientName: string;
   patientCode?: string;
-  medicineId: string;
+  kindId: string;
   quantity: number;
-  dosage: string;
-  instructions: string;
+  dosage?: string;
+  instructions?: string;
   notes?: string;
 }
 
@@ -143,16 +164,53 @@ export const addMedicine = createAsyncThunk(
   }
 );
 
-export const updateMedicineStock = createAsyncThunk(
-  'pharmacy/updateMedicineStock',
-  async ({ id, stock }: { id: string; stock: number }) => {
-    const response = await apiFetch(`/api/v1/pharmacy/medicines/${id}/stock`, {
+export const addKind = createAsyncThunk(
+  'pharmacy/addKind',
+  async ({ medicineId, kindData }: { medicineId: string; kindData: CreateKindData }) => {
+    const response = await apiFetch(`/api/v1/pharmacy/medicines/${medicineId}/kinds`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(kindData),
+    });
+    if (!response.ok) throw new Error('Failed to add kind');
+    return response.json();
+  }
+);
+
+export const updateKindStock = createAsyncThunk(
+  'pharmacy/updateKindStock',
+  async ({ kindId, quantity }: { kindId: string; quantity: number }) => {
+    const response = await apiFetch(`/api/v1/pharmacy/kinds/${kindId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stock }),
+      body: JSON.stringify({ quantity }),
     });
-    if (!response.ok) throw new Error('Failed to update medicine stock');
+    if (!response.ok) throw new Error('Failed to update kind stock');
     return response.json();
+  }
+);
+
+export const updateKind = createAsyncThunk(
+  'pharmacy/updateKind',
+  async ({ kindId, kindData }: { kindId: string; kindData: Partial<CreateKindData> }) => {
+    const response = await apiFetch(`/api/v1/pharmacy/kinds/${kindId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(kindData),
+    });
+    if (!response.ok) throw new Error('Failed to update kind');
+    return response.json();
+  }
+);
+
+export const deleteKind = createAsyncThunk(
+  'pharmacy/deleteKind',
+  async (kindId: string) => {
+    const response = await apiFetch(`/api/v1/pharmacy/kinds/${kindId}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) throw new Error('Failed to delete kind');
+    return kindId;
   }
 );
 
@@ -212,13 +270,6 @@ const pharmacySlice = createSlice({
       state.statistics = null;
       state.filters = { search: '' };
     },
-    updateMedicineStockLocally: (state, action: PayloadAction<{ medicineId: string; newStock: number }>) => {
-      const { medicineId, newStock } = action.payload;
-      const medicine = state.medicines.find(m => m._id === medicineId);
-      if (medicine) {
-        medicine.stock = newStock;
-      }
-    },
   },
   extraReducers: (builder) => {
     // Fetch Medicines
@@ -243,11 +294,8 @@ const pharmacySlice = createSlice({
       })
       .addCase(fetchLowStockMedicines.fulfilled, (state, action) => {
         state.loading = false;
-        // Update low stock status in existing medicines
-        const lowStockIds = action.payload.data.map((m: Medicine) => m._id);
-        state.medicines.forEach(medicine => {
-          medicine.minStock = medicine.minStock; // This would be used for filtering
-        });
+        // Filter medicines to show only those with low stock kinds
+        state.medicines = action.payload.data;
       })
       .addCase(fetchLowStockMedicines.rejected, (state, action) => {
         state.loading = false;
@@ -296,24 +344,105 @@ const pharmacySlice = createSlice({
         state.error = action.error.message || 'Failed to add medicine';
       })
 
-      // Update Medicine Stock
-      .addCase(updateMedicineStock.pending, (state) => {
+      // Add Kind
+      .addCase(addKind.pending, (state) => {
         state.loading = true;
         state.error = null;
       })
-      .addCase(updateMedicineStock.fulfilled, (state, action) => {
+      .addCase(addKind.fulfilled, (state, action) => {
         state.loading = false;
-        const index = state.medicines.findIndex(m => m._id === action.payload.data._id);
-        if (index !== -1) {
-          state.medicines[index] = action.payload.data;
+        const newKind = action.payload.data;
+        const medicine = state.medicines.find(m => m._id === newKind.medicineId);
+        if (medicine) {
+          if (!medicine.kinds) medicine.kinds = [];
+          medicine.kinds.push(newKind);
         }
-        if (state.selectedMedicine && state.selectedMedicine._id === action.payload.data._id) {
-          state.selectedMedicine = action.payload.data;
+        if (state.selectedMedicine && state.selectedMedicine._id === newKind.medicineId) {
+          if (!state.selectedMedicine.kinds) state.selectedMedicine.kinds = [];
+          state.selectedMedicine.kinds.push(newKind);
         }
       })
-      .addCase(updateMedicineStock.rejected, (state, action) => {
+      .addCase(addKind.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.error.message || 'Failed to update medicine stock';
+        state.error = action.error.message || 'Failed to add kind';
+      })
+
+      // Update Kind Stock
+      .addCase(updateKindStock.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateKindStock.fulfilled, (state, action) => {
+        state.loading = false;
+        const updatedKind = action.payload.data;
+        state.medicines.forEach(medicine => {
+          if (medicine.kinds) {
+            const kindIndex = medicine.kinds.findIndex(k => k._id === updatedKind._id);
+            if (kindIndex !== -1) {
+              medicine.kinds[kindIndex] = updatedKind;
+            }
+          }
+        });
+        if (state.selectedMedicine && state.selectedMedicine.kinds) {
+          const kindIndex = state.selectedMedicine.kinds.findIndex(k => k._id === updatedKind._id);
+          if (kindIndex !== -1) {
+            state.selectedMedicine.kinds[kindIndex] = updatedKind;
+          }
+        }
+      })
+      .addCase(updateKindStock.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to update kind stock';
+      })
+
+      // Update Kind
+      .addCase(updateKind.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateKind.fulfilled, (state, action) => {
+        state.loading = false;
+        const updatedKind = action.payload.data;
+        state.medicines.forEach(medicine => {
+          if (medicine.kinds) {
+            const kindIndex = medicine.kinds.findIndex(k => k._id === updatedKind._id);
+            if (kindIndex !== -1) {
+              medicine.kinds[kindIndex] = updatedKind;
+            }
+          }
+        });
+        if (state.selectedMedicine && state.selectedMedicine.kinds) {
+          const kindIndex = state.selectedMedicine.kinds.findIndex(k => k._id === updatedKind._id);
+          if (kindIndex !== -1) {
+            state.selectedMedicine.kinds[kindIndex] = updatedKind;
+          }
+        }
+      })
+      .addCase(updateKind.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to update kind';
+      })
+
+      // Delete Kind
+      .addCase(deleteKind.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(deleteKind.fulfilled, (state, action) => {
+        state.loading = false;
+        const deletedKindId = action.payload;
+        state.medicines.forEach(medicine => {
+          if (medicine.kinds) {
+            medicine.kinds = medicine.kinds.filter(k => k._id !== deletedKindId);
+          }
+        });
+        if (state.selectedMedicine && state.selectedMedicine.kinds) {
+          state.selectedMedicine.kinds = state.selectedMedicine.kinds.filter(k => k._id !== deletedKindId);
+        }
+      })
+      .addCase(deleteKind.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to delete kind';
       })
 
       // Dispense Medicine
@@ -324,12 +453,16 @@ const pharmacySlice = createSlice({
       .addCase(dispenseMedicine.fulfilled, (state, action) => {
         state.loading = false;
         state.dispensingHistory.unshift(action.payload.data);
-        // Update medicine stock locally
+        // Backend handles stock deduction, but update locally if needed
         const dispensedRecord = action.payload.data;
-        const medicine = state.medicines.find(m => m._id === dispensedRecord.medicineId);
-        if (medicine) {
-          medicine.stock -= dispensedRecord.quantity;
-        }
+        state.medicines.forEach(medicine => {
+          if (medicine.kinds) {
+            const kind = medicine.kinds.find(k => k._id === dispensedRecord.kindId);
+            if (kind) {
+              kind.quantity -= dispensedRecord.quantity;
+            }
+          }
+        });
       })
       .addCase(dispenseMedicine.rejected, (state, action) => {
         state.loading = false;
@@ -360,6 +493,5 @@ export const {
   setPharmacyFilters,
   clearPharmacyError,
   resetPharmacy,
-  updateMedicineStockLocally
 } = pharmacySlice.actions;
 export default pharmacySlice.reducer;

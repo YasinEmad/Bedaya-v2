@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
-import { DataTable } from "@ui/data-table";
 import { Badge } from "@ui/badge";
 import {
   Dialog,
@@ -12,10 +11,16 @@ import {
   DialogFooter,
   DialogContent,
 } from "@ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@ui/select";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
-import { Checkbox } from "@ui/checkbox";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -23,36 +28,41 @@ import { runWithToast } from "../lib/mutationFeedback";
 import {
   fetchMedicines,
   addMedicine,
-  updateMedicineStock,
+  addKind,
+  updateKindStock,
+  deleteKind,
   deleteMedicine,
   type CreateMedicineData,
+  type CreateKindData,
+  type Medicine,
+  type Kind,
+  type MedicineType,
 } from "../store/slices/pharmacySlice";
-import type { Medicine } from "../store/slices/pharmacySlice";
 
 export function InventoryControl() {
   const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
   const { medicines, loading } = useAppSelector((s) => s.pharmacy);
 
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [stockDialog, setStockDialog] = useState<{ id: string; name: string; current: number } | null>(null);
+  const [isAddMedicineOpen, setIsAddMedicineOpen] = useState(false);
+  const [isAddKindOpen, setIsAddKindOpen] = useState(false);
+  const [selectedMedicineForKind, setSelectedMedicineForKind] = useState<string | null>(null);
+  const [stockDialog, setStockDialog] = useState<{ kindId: string; kindName: string; current: number } | null>(null);
   const [newStock, setNewStock] = useState("");
   const [isMutating, setIsMutating] = useState(false);
-  const [form, setForm] = useState<CreateMedicineData>({
+
+  const [medicineForm, setMedicineForm] = useState<CreateMedicineData>({
+    barcode: "",
     name: "",
-    genericName: "",
-    category: "General",
-    dosage: "",
-    unit: "tablet",
-    stock: 0,
-    minStock: 5,
-    maxStock: 1000,
-    expiryDate: new Date().toISOString().slice(0, 10),
-    batchNumber: "",
-    manufacturer: "",
+    kinds: [],
+  });
+
+  const [kindForm, setKindForm] = useState<CreateKindData>({
+    kindName: "",
+    medicineType: "Pills",
+    quantity: 0,
     price: 0,
-    requiresPrescription: false,
-    description: "",
+    freeSample: false,
   });
 
   useEffect(() => {
@@ -61,33 +71,123 @@ export function InventoryControl() {
 
   const handleAddMedicine = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.batchNumber.trim()) {
-      toast.error("Name and batch number are required");
+    if (!medicineForm.barcode.trim() || !medicineForm.name.trim()) {
+      toast.error("Barcode and medicine name are required");
+      return;
+    }
+    if (medicineForm.kinds.length === 0) {
+      toast.error("At least one kind must be added");
       return;
     }
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(addMedicine(form)).unwrap(), {
+      await runWithToast(() => dispatch(addMedicine(medicineForm)).unwrap(), {
         loading: "Adding medicine...",
-        success: "Medicine added",
+        success: "Medicine added with kinds",
         error: "Failed to add medicine",
       });
-      setIsAddOpen(false);
-      setForm({
+      setIsAddMedicineOpen(false);
+      setMedicineForm({
+        barcode: "",
         name: "",
-        genericName: "",
-        category: "General",
-        dosage: "",
-        unit: "tablet",
-        stock: 0,
-        minStock: 5,
-        maxStock: 1000,
-        expiryDate: new Date().toISOString().slice(0, 10),
-        batchNumber: "",
-        manufacturer: "",
+        kinds: [],
+      });
+      dispatch(fetchMedicines());
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const addKindToForm = () => {
+    if (!kindForm.kindName.trim()) {
+      toast.error("Kind name is required");
+      return;
+    }
+    if ((kindForm.quantity ?? 0) <= 0) {
+      toast.error("Quantity must be greater than 0");
+      return;
+    }
+    if ((kindForm.price ?? 0) <= 0) {
+      toast.error("Price must be greater than 0");
+      return;
+    }
+
+    // Validate type-specific fields
+    if (kindForm.medicineType === "Pills") {
+      if (!kindForm.pillsPerStrip || !kindForm.stripsPerBox) {
+        toast.error("Pills require pillsPerStrip and stripsPerBox");
+        return;
+      }
+    } else if (kindForm.medicineType === "Effervescent") {
+      if (!kindForm.sachetsPerBox) {
+        toast.error("Effervescent requires sachetsPerBox");
+        return;
+      }
+    }
+
+    setMedicineForm({
+      ...medicineForm,
+      kinds: [...medicineForm.kinds, { ...kindForm }],
+    });
+    setKindForm({
+      kindName: "",
+      medicineType: "Pills",
+      quantity: 0,
+      price: 0,
+      freeSample: false,
+    });
+    toast.success("Kind added to form");
+  };
+
+  const removeKindFromForm = (index: number) => {
+    setMedicineForm({
+      ...medicineForm,
+      kinds: medicineForm.kinds.filter((_, i) => i !== index),
+    });
+  };
+
+  const handleAddKindToExisting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedMedicineForKind) {
+      toast.error("Select a medicine");
+      return;
+    }
+    if (!kindForm.kindName.trim()) {
+      toast.error("Kind name is required");
+      return;
+    }
+    if (kindForm.medicineType === "Pills") {
+      if (!kindForm.pillsPerStrip || !kindForm.stripsPerBox) {
+        toast.error("Pills require pillsPerStrip and stripsPerBox");
+        return;
+      }
+    } else if (kindForm.medicineType === "Effervescent") {
+      if (!kindForm.sachetsPerBox) {
+        toast.error("Effervescent requires sachetsPerBox");
+        return;
+      }
+    }
+
+    setIsMutating(true);
+    try {
+      await runWithToast(
+        () => dispatch(addKind({ medicineId: selectedMedicineForKind, kindData: kindForm })).unwrap(),
+        {
+          loading: "Adding kind...",
+          success: "Kind added to medicine",
+          error: "Failed to add kind",
+        }
+      );
+      setIsAddKindOpen(false);
+      setSelectedMedicineForKind(null);
+      setKindForm({
+        kindName: "",
+        medicineType: "Pills",
+        quantity: 0,
         price: 0,
-        requiresPrescription: false,
-        description: "",
+        freeSample: false,
       });
       dispatch(fetchMedicines());
     } catch {
@@ -107,12 +207,12 @@ export function InventoryControl() {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(updateMedicineStock({ id: stockDialog.id, stock: n })).unwrap(),
+        () => dispatch(updateKindStock({ kindId: stockDialog.kindId, quantity: n })).unwrap(),
         {
           loading: "Updating stock...",
           success: "Stock updated",
           error: "Failed to update stock",
-        },
+        }
       );
       setStockDialog(null);
       setNewStock("");
@@ -124,14 +224,14 @@ export function InventoryControl() {
     }
   };
 
-  const handleDelete = async (m: Medicine) => {
-    if (!confirm(`Delete ${m.name} from inventory?`)) return;
+  const handleDeleteKind = async (kind: Kind, medicineName: string) => {
+    if (!confirm(`Delete "${kind.kindName}" from ${medicineName}?`)) return;
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(deleteMedicine(m._id)).unwrap(), {
-        loading: "Deleting medicine...",
-        success: "Removed",
-        error: "Failed to delete",
+      await runWithToast(() => dispatch(deleteKind(kind._id)).unwrap(), {
+        loading: "Deleting kind...",
+        success: "Kind removed",
+        error: "Failed to delete kind",
       });
       dispatch(fetchMedicines());
     } catch {
@@ -141,76 +241,48 @@ export function InventoryControl() {
     }
   };
 
-  const rows = medicines.map((m) => ({
-    _id: m._id,
-    name: m.name,
-    batchNumber: m.batchNumber,
-    category: m.category,
-    dosage: m.dosage,
-    unit: m.unit,
-    stock: m.stock,
-    minStock: m.minStock,
-    expiryDate: m.expiryDate,
-    low: m.stock <= m.minStock,
-    actions: "",
-  }));
+  const handleDeleteMedicine = async (m: Medicine) => {
+    if (!confirm(`Delete "${m.name}" and all its kinds?`)) return;
+    setIsMutating(true);
+    try {
+      await runWithToast(() => dispatch(deleteMedicine(m._id)).unwrap(), {
+        loading: "Deleting medicine...",
+        success: "Medicine removed",
+        error: "Failed to delete medicine",
+      });
+      dispatch(fetchMedicines());
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-  const columns = [
-    {
-      key: "batchNumber",
-      header: "Batch",
-      render: (v: string) => <span className="font-mono text-xs">{v}</span>,
-    },
-    { key: "name", header: "Medicine" },
-    { key: "category", header: "Category", render: (v: string) => <Badge variant="outline">{v}</Badge> },
-    { key: "dosage", header: "Dosage" },
-    {
-      key: "stock",
-      header: "Stock",
-      render: (v: number, row: { low: boolean }) => (
-        <span className={row.low ? "text-amber-700 font-semibold" : ""}>{v}</span>
-      ),
-    },
-    { key: "minStock", header: "Min" },
-    { key: "expiryDate", header: "Expiry" },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (_: string, row: (typeof rows)[0]) =>
-        canEdit ? (
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setStockDialog({
-                  id: row._id,
-                  name: row.name,
-                  current: row.stock,
-                });
-                setNewStock(String(row.stock));
-              }}
-              disabled={isMutating}
-            >
-              Adjust
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-red-600"
-              onClick={() => handleDelete(medicines.find((x) => x._id === row._id)!)}
-              disabled={isMutating}
-            >
-              <Trash2 className="w-4 h-4" />
-            </Button>
-          </div>
-        ) : (
-          <span className="text-xs text-slate-400">—</span>
-        ),
-    },
-  ];
+  const getMedicineTypeColor = (type: MedicineType) => {
+    switch (type) {
+      case "Pills":
+        return "bg-blue-100 text-blue-800";
+      case "Effervescent":
+        return "bg-purple-100 text-purple-800";
+      case "Syrup":
+        return "bg-amber-100 text-amber-800";
+      default:
+        return "bg-slate-100 text-slate-800";
+    }
+  };
+
+  const getKindTypeSpecificInfo = (kind: Kind) => {
+    switch (kind.medicineType) {
+      case "Pills":
+        return `${kind.pillsPerStrip} pills/strip, ${kind.stripsPerBox} strips/box`;
+      case "Effervescent":
+        return `${kind.sachetsPerBox} sachets/box`;
+      case "Syrup":
+        return "Liquid formulation";
+      default:
+        return "";
+    }
+  };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -221,183 +293,463 @@ export function InventoryControl() {
               Inventory Control
             </CardTitle>
             <p className="text-sm text-slate-500 mt-1">
-              Stock levels from the pharmacy API
+              Manage medicines and their variants (kinds)
             </p>
           </div>
           {canEdit && (
-          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-            <DialogTrigger asChild>
-              <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
-                Add medicine
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Add medicine</DialogTitle>
-                <DialogDescription>
-                  Required fields are saved to the server.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleAddMedicine} className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label>Name</Label>
-                    <Input
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <Label>Batch #</Label>
-                    <Input
-                      value={form.batchNumber}
-                      onChange={(e) =>
-                        setForm({ ...form, batchNumber: e.target.value })
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label>Category</Label>
-                    <Input
-                      value={form.category}
-                      onChange={(e) =>
-                        setForm({ ...form, category: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Dosage</Label>
-                    <Input
-                      value={form.dosage}
-                      onChange={(e) =>
-                        setForm({ ...form, dosage: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label>Unit</Label>
-                    <Input
-                      value={form.unit}
-                      onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label>Expiry</Label>
-                    <Input
-                      type="date"
-                      value={form.expiryDate}
-                      onChange={(e) =>
-                        setForm({ ...form, expiryDate: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <Label>Stock</Label>
-                    <Input
-                      type="number"
-                      value={form.stock}
-                      onChange={(e) =>
-                        setForm({ ...form, stock: Number(e.target.value) })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Min</Label>
-                    <Input
-                      type="number"
-                      value={form.minStock}
-                      onChange={(e) =>
-                        setForm({ ...form, minStock: Number(e.target.value) })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Max</Label>
-                    <Input
-                      type="number"
-                      value={form.maxStock}
-                      onChange={(e) =>
-                        setForm({ ...form, maxStock: Number(e.target.value) })
-                      }
-                    />
-                  </div>
-                </div>
-                <div>
-                  <Label>Price</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={form.price}
-                    onChange={(e) =>
-                      setForm({ ...form, price: Number(e.target.value) })
-                    }
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="rx"
-                    checked={form.requiresPrescription}
-                    onCheckedChange={(c) =>
-                      setForm({ ...form, requiresPrescription: Boolean(c) })
-                    }
-                  />
-                  <Label htmlFor="rx">Prescription required</Label>
-                </div>
-                <DialogFooter className="gap-2 sm:justify-end">
-                  <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)} disabled={isMutating}>
-                    Cancel
+            <div className="flex gap-2">
+              <Dialog open={isAddMedicineOpen} onOpenChange={setIsAddMedicineOpen}>
+                <DialogTrigger asChild>
+                  <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Medicine
                   </Button>
-                  <Button type="submit" disabled={isMutating}>Save</Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+                </DialogTrigger>
+                <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>Add Medicine with Kinds</DialogTitle>
+                    <DialogDescription>
+                      Create a new medicine and add at least one variant.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={handleAddMedicine} className="space-y-4">
+                    <div>
+                      <Label>Barcode (Unique)</Label>
+                      <Input
+                        value={medicineForm.barcode}
+                        onChange={(e) =>
+                          setMedicineForm({ ...medicineForm, barcode: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label>Medicine Name</Label>
+                      <Input
+                        value={medicineForm.name}
+                        onChange={(e) =>
+                          setMedicineForm({ ...medicineForm, name: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+
+                    <div className="border-t pt-4">
+                      <h4 className="font-semibold text-sm mb-3">Add Kinds</h4>
+                      <div className="space-y-3">
+                        <div>
+                          <Label>Kind Name</Label>
+                          <Input
+                            value={kindForm.kindName}
+                            onChange={(e) =>
+                              setKindForm({ ...kindForm, kindName: e.target.value })
+                            }
+                            placeholder="e.g., 500mg"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label>Type</Label>
+                            <Select
+                              value={kindForm.medicineType}
+                              onValueChange={(v) =>
+                                setKindForm({ ...kindForm, medicineType: v as MedicineType })
+                              }
+                            >
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Pills">Pills</SelectItem>
+                                <SelectItem value="Effervescent">Effervescent</SelectItem>
+                                <SelectItem value="Syrup">Syrup</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label>Price</Label>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              value={kindForm.price}
+                              onChange={(e) =>
+                                setKindForm({ ...kindForm, price: Number(e.target.value) })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label>Quantity</Label>
+                            <Input
+                              type="number"
+                              value={kindForm.quantity}
+                              onChange={(e) =>
+                                setKindForm({ ...kindForm, quantity: Number(e.target.value) })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        {kindForm.medicineType === "Pills" && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label>Pills per Strip</Label>
+                              <Input
+                                type="number"
+                                value={kindForm.pillsPerStrip || ""}
+                                onChange={(e) =>
+                                  setKindForm({ ...kindForm, pillsPerStrip: Number(e.target.value) || undefined })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <Label>Strips per Box</Label>
+                              <Input
+                                type="number"
+                                value={kindForm.stripsPerBox || ""}
+                                onChange={(e) =>
+                                  setKindForm({ ...kindForm, stripsPerBox: Number(e.target.value) || undefined })
+                                }
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {kindForm.medicineType === "Effervescent" && (
+                          <div>
+                            <Label>Sachets per Box</Label>
+                            <Input
+                              type="number"
+                              value={kindForm.sachetsPerBox || ""}
+                              onChange={(e) =>
+                                setKindForm({ ...kindForm, sachetsPerBox: Number(e.target.value) || undefined })
+                              }
+                            />
+                          </div>
+                        )}
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full"
+                          onClick={addKindToForm}
+                        >
+                          Add Kind to Form
+                        </Button>
+                      </div>
+                    </div>
+
+                    {medicineForm.kinds.length > 0 && (
+                      <div className="border-t pt-4">
+                        <h4 className="font-semibold text-sm mb-2">Kinds to Add</h4>
+                        <div className="space-y-2 max-h-64 overflow-y-auto">
+                          {medicineForm.kinds.map((k, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between bg-slate-50 p-2 rounded"
+                            >
+                              <div className="flex-1">
+                                <p className="font-medium text-sm">{k.kindName}</p>
+                                <p className="text-xs text-slate-500">
+                                  <Badge className={`${getMedicineTypeColor(k.medicineType)} mr-1`}>
+                                    {k.medicineType}
+                                  </Badge>
+                                  Qty: {k.quantity} | Price: {k.price}
+                                </p>
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => removeKindFromForm(idx)}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <DialogFooter className="gap-2 sm:justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsAddMedicineOpen(false)}
+                        disabled={isMutating}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={isMutating || medicineForm.kinds.length === 0}>
+                        Save
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
+
+              <Dialog open={isAddKindOpen} onOpenChange={setIsAddKindOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">Add Kind to Existing</Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>Add Kind to Existing Medicine</DialogTitle>
+                  </DialogHeader>
+                  <form onSubmit={handleAddKindToExisting} className="space-y-4">
+                    <div>
+                      <Label>Select Medicine</Label>
+                      <Select value={selectedMedicineForKind || ""} onValueChange={setSelectedMedicineForKind}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Choose a medicine" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {medicines.map((m) => (
+                            <SelectItem key={m._id} value={m._id}>
+                              {m.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Kind Name</Label>
+                      <Input
+                        value={kindForm.kindName}
+                        onChange={(e) =>
+                          setKindForm({ ...kindForm, kindName: e.target.value })
+                        }
+                        placeholder="e.g., 500mg"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label>Type</Label>
+                        <Select
+                          value={kindForm.medicineType}
+                          onValueChange={(v) =>
+                            setKindForm({ ...kindForm, medicineType: v as MedicineType })
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Pills">Pills</SelectItem>
+                            <SelectItem value="Effervescent">Effervescent</SelectItem>
+                            <SelectItem value="Syrup">Syrup</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label>Price</Label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={kindForm.price}
+                          onChange={(e) =>
+                            setKindForm({ ...kindForm, price: Number(e.target.value) })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label>Quantity</Label>
+                      <Input
+                        type="number"
+                        value={kindForm.quantity}
+                        onChange={(e) =>
+                          setKindForm({ ...kindForm, quantity: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+
+                    {kindForm.medicineType === "Pills" && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label>Pills per Strip</Label>
+                          <Input
+                            type="number"
+                            value={kindForm.pillsPerStrip || ""}
+                            onChange={(e) =>
+                              setKindForm({ ...kindForm, pillsPerStrip: Number(e.target.value) || undefined })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label>Strips per Box</Label>
+                          <Input
+                            type="number"
+                            value={kindForm.stripsPerBox || ""}
+                            onChange={(e) =>
+                              setKindForm({ ...kindForm, stripsPerBox: Number(e.target.value) || undefined })
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {kindForm.medicineType === "Effervescent" && (
+                      <div>
+                        <Label>Sachets per Box</Label>
+                        <Input
+                          type="number"
+                          value={kindForm.sachetsPerBox || ""}
+                          onChange={(e) =>
+                            setKindForm({ ...kindForm, sachetsPerBox: Number(e.target.value) || undefined })
+                          }
+                        />
+                      </div>
+                    )}
+
+                    <DialogFooter className="gap-2 sm:justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsAddKindOpen(false)}
+                        disabled={isMutating}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={isMutating}>
+                        Add Kind
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            </div>
           )}
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent className="p-6">
           {loading && medicines.length === 0 ? (
             <div className="flex justify-center py-12 text-slate-500">
               <Loader2 className="w-8 h-8 animate-spin" />
             </div>
+          ) : medicines.length === 0 ? (
+            <p className="text-center text-slate-400 py-8">No medicines in inventory</p>
           ) : (
-            <DataTable columns={columns} data={rows} pageSize={15} />
+            <div className="space-y-4">
+              {medicines.map((medicine) => (
+                <div
+                  key={medicine._id}
+                  className="border border-slate-200 rounded-lg p-4 hover:bg-slate-50"
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div>
+                      <h3 className="font-semibold text-slate-900">{medicine.name}</h3>
+                      <p className="text-xs text-slate-500">Barcode: {medicine.barcode}</p>
+                    </div>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-red-600"
+                        onClick={() => handleDeleteMedicine(medicine)}
+                        disabled={isMutating}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
+                  </div>
+
+                  {medicine.kinds && medicine.kinds.length > 0 ? (
+                    <div className="space-y-2">
+                      {medicine.kinds.map((kind) => (
+                        <div
+                          key={kind._id}
+                          className="bg-slate-50 rounded p-3 flex items-center justify-between"
+                        >
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="font-medium text-sm">{kind.kindName}</span>
+                              <Badge className={getMedicineTypeColor(kind.medicineType)}>
+                                {kind.medicineType}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-slate-500">
+                              {getKindTypeSpecificInfo(kind)}
+                            </p>
+                            <p className="text-xs text-slate-600 mt-1">
+                              Stock: <span className="font-semibold">{kind.quantity}</span> | Price:{" "}
+                              <span className="font-semibold">${kind.price.toFixed(2)}</span>
+                            </p>
+                          </div>
+                          {canEdit && (
+                            <div className="flex gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setStockDialog({
+                                    kindId: kind._id,
+                                    kindName: kind.kindName,
+                                    current: kind.quantity,
+                                  });
+                                  setNewStock(String(kind.quantity));
+                                }}
+                                disabled={isMutating}
+                              >
+                                Adjust
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="text-red-600"
+                                onClick={() => handleDeleteKind(kind, medicine.name)}
+                                disabled={isMutating}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-400 italic">No kinds added yet</p>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>
 
       {canEdit && (
-      <Dialog open={!!stockDialog} onOpenChange={() => setStockDialog(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Adjust stock — {stockDialog?.name}</DialogTitle>
-            <DialogDescription>
-              Current: {stockDialog?.current}
-            </DialogDescription>
-          </DialogHeader>
-          <div>
-            <Label>New stock quantity</Label>
-            <Input
-              type="number"
-              value={newStock}
-              onChange={(e) => setNewStock(e.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setStockDialog(null)} disabled={isMutating}>
-              Cancel
-            </Button>
-            <Button onClick={applyStockUpdate} disabled={isMutating}>Save</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <Dialog open={!!stockDialog} onOpenChange={() => setStockDialog(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Adjust Stock — {stockDialog?.kindName}</DialogTitle>
+              <DialogDescription>Current: {stockDialog?.current}</DialogDescription>
+            </DialogHeader>
+            <div>
+              <Label>New quantity</Label>
+              <Input
+                type="number"
+                value={newStock}
+                onChange={(e) => setNewStock(e.target.value)}
+                min="0"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setStockDialog(null)}
+                disabled={isMutating}
+              >
+                Cancel
+              </Button>
+              <Button onClick={applyStockUpdate} disabled={isMutating}>
+                Save
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

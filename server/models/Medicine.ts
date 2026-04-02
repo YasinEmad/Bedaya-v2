@@ -1,23 +1,29 @@
 import { DataTypes, Model, type Sequelize } from 'sequelize';
 
+export interface MedicineDoc {
+  _id: string;
+  barcode: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export class Medicine extends Model {
   declare _id: string;
+  declare barcode: string;
   declare name: string;
-  declare stock: number;
-  declare minStock: number;
-  declare data: Record<string, unknown>;
   declare createdAt: string;
+  declare updatedAt: string;
 }
 
 export function initMedicine(sequelize: Sequelize) {
   Medicine.init(
     {
       _id: { type: DataTypes.UUID, primaryKey: true },
-      name: { type: DataTypes.STRING },
-      stock: { type: DataTypes.FLOAT, defaultValue: 0 },
-      minStock: { type: DataTypes.FLOAT, defaultValue: 0 },
-      data: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
-      createdAt: { type: DataTypes.STRING },
+      barcode: { type: DataTypes.STRING, allowNull: false, unique: true, index: true },
+      name: { type: DataTypes.STRING, allowNull: false },
+      createdAt: { type: DataTypes.STRING, allowNull: false },
+      updatedAt: { type: DataTypes.STRING, allowNull: false },
     },
     { sequelize, tableName: 'medicines', timestamps: false },
   );

@@ -7,6 +7,7 @@ import { AdultPatient } from '../models/AdultPatient.js';
 import { PediatricPatient } from '../models/PediatricPatient.js';
 import { LabTest } from '../models/LabTest.js';
 import { Medicine } from '../models/Medicine.js';
+import { Kind } from '../models/Kind.js';
 import { Dispensing } from '../models/Dispensing.js';
 import { ClinicVisit } from '../models/ClinicVisit.js';
 import { AuditLog as AuditLogModel } from '../models/AuditLog.js';
@@ -27,6 +28,7 @@ import {
 import { registerAuthRoutes } from './authRoutes.js';
 import { createUsersRouter } from './usersRoutes.js';
 import { adultPatientApiSchema } from '../../shared/schemas/adultPatient.js';
+import { createMedicineSchema, updateMedicineSchema, createKindSchema, updateKindSchema } from '../../shared/schemas/medicine.js';
 import { buildOpenApiDocument } from '../../shared/openapi.js';
 
 const router = Router();
@@ -238,7 +240,7 @@ router.put('/patients/adults/:patientId', async (req: Request, res: Response) =>
     if (!row) return fail(res, 404, 'Patient not found');
 
     const currentData = row.data as Record<string, unknown>;
-    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+    const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
     const validationErr = adultRequiredFieldsError(merged);
     if (validationErr) return fail(res, 400, validationErr);
 
@@ -357,7 +359,7 @@ router.put('/patients/pediatrics/:patientId', async (req: Request, res: Response
     if (!row) return fail(res, 404, 'Patient not found');
 
     const currentData = row.data as Record<string, unknown>;
-    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+    const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
 
     row.patientName = String(merged.patientName || row.patientName);
     row.data = merged;
@@ -494,7 +496,7 @@ router.put('/labs/test/:testId', async (req: Request, res: Response) => {
     if (!row) return fail(res, 404, 'Lab test not found');
 
     const currentData = row.data as Record<string, unknown>;
-    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+    const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
 
     row.status = String(merged.status || row.status);
     row.testType = String(merged.testType || row.testType);
@@ -523,55 +525,18 @@ router.delete('/labs/test/:testId', async (req: Request, res: Response) => {
 
 // --- Pharmacy ---
 
-async function buildPharmacyStatistics() {
-  const meds = await Medicine.findAll();
-  let low = 0;
-  for (const m of meds) {
-    if (Number(m.stock ?? 0) <= Number(m.minStock ?? 0)) low++;
-  }
-  const dispRows = await Dispensing.findAll();
-  const monthMap = new Map<string, number>();
-  const medCount = new Map<string, { name: string; count: number }>();
-  for (const d of dispRows) {
-    const dd = d.data as Record<string, unknown>;
-    const at = String(dd.dispensedAt || dd.createdAt || '');
-    const month = at.slice(0, 7);
-    if (month) monthMap.set(month, (monthMap.get(month) || 0) + 1);
-    const mid = String(dd.medicineName || 'Unknown');
-    const prev = medCount.get(mid) || { name: mid, count: 0 };
-    prev.count += Number(dd.quantity || 1);
-    medCount.set(mid, prev);
-  }
-  const monthlyDispensing = [...monthMap.entries()]
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([month, count]) => ({ month, count }));
-  const topMedicines = [...medCount.values()]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 10)
-    .map((x) => ({ medicineName: x.name, dispensedCount: x.count }));
-  return {
-    totalMedicines: meds.length,
-    lowStockMedicines: low,
-    totalDispensing: dispRows.length,
-    monthlyDispensing,
-    topMedicines,
-  };
-}
+// Medicine Management Endpoints
 
 router.get('/pharmacy/medicines', async (_req: Request, res: Response) => {
   try {
-    const rows = await Medicine.findAll({ order: [['createdAt', 'DESC']] });
-    return ok(res, rows.map((r) => r.data));
-  } catch (err) {
-    return res.status(500).json({ success: false, message: String(err) });
-  }
-});
-
-router.get('/pharmacy/medicines/low-stock', async (_req: Request, res: Response) => {
-  try {
-    const rows = await Medicine.findAll();
-    const low = rows.filter((m) => Number(m.stock ?? 0) <= Number(m.minStock ?? 0));
-    return ok(res, low.map((r) => r.data));
+    const medicines = await Medicine.findAll({ order: [['createdAt', 'DESC']] });
+    const result = await Promise.all(
+      medicines.map(async (med) => ({
+        ...med.toJSON(),
+        kinds: await Kind.findAll({ where: { medicineId: med._id } }),
+      })),
+    );
+    return ok(res, result);
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -579,9 +544,10 @@ router.get('/pharmacy/medicines/low-stock', async (_req: Request, res: Response)
 
 router.get('/pharmacy/medicines/:medicineId', async (req: Request, res: Response) => {
   try {
-    const row = await Medicine.findByPk(req.params.medicineId);
-    if (!row) return fail(res, 404, 'Medicine not found');
-    return ok(res, row.data);
+    const medicine = await Medicine.findByPk(req.params.medicineId);
+    if (!medicine) return fail(res, 404, 'Medicine not found');
+    const kinds = await Kind.findAll({ where: { medicineId: medicine._id } });
+    return ok(res, { ...medicine.toJSON(), kinds });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -589,41 +555,114 @@ router.get('/pharmacy/medicines/:medicineId', async (req: Request, res: Response
 
 router.post('/pharmacy/medicines', async (req: Request, res: Response) => {
   try {
-    const body = req.body as Record<string, unknown>;
-    const ts = nowIso();
-    const id = randomUUID();
-    const doc = { ...body, _id: id, createdAt: ts, updatedAt: ts };
-    await Medicine.create({
-      _id: id,
-      name: String(body.name || ''),
-      stock: Number(body.stock ?? 0),
-      minStock: Number(body.minStock ?? 0),
-      data: doc,
-      createdAt: ts,
-    });
-    await pushAuditLog('pharmacy', 'create', 'medicine', id, req.authUser);
-    return res.status(201).json({ success: true, data: doc, message: 'Created' });
+    const validation = createMedicineSchema.safeParse(req.body);
+    if (!validation.success) {
+      return fail(res, 400, 'Validation failed', validation.error.issues);
+    }
+
+    const { barcode, name, kinds } = validation.data;
+
+    // Check if barcode already exists
+    const existing = await Medicine.findOne({ where: { barcode } });
+    if (existing) return fail(res, 409, 'Barcode already exists');
+
+    const t = await sequelize.transaction();
+    try {
+      const ts = nowIso();
+      const medicineId = randomUUID();
+
+      // Create medicine
+      await Medicine.create(
+        {
+          _id: medicineId,
+          barcode,
+          name,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+        { transaction: t },
+      );
+
+      // Create kinds
+      const kindRecords = await Promise.all(
+        kinds.map((kind) =>
+          Kind.create(
+            {
+              _id: randomUUID(),
+              medicineId,
+              kindName: kind.kindName,
+              medicineType: kind.medicineType,
+              freeSample: kind.freeSample ?? false,
+              warningThreshold: kind.warningThreshold ?? null,
+              quantity: kind.quantity ?? 0,
+              price: kind.price ?? 0,
+              pillsPerStrip: (kind as any).pillsPerStrip ?? null,
+              stripsPerBox: (kind as any).stripsPerBox ?? null,
+              sachetsPerBox: (kind as any).sachetsPerBox ?? null,
+              createdAt: ts,
+              updatedAt: ts,
+            },
+            { transaction: t },
+          ),
+        ),
+      );
+
+      await t.commit();
+      await pushAuditLog('pharmacy', 'create', 'medicine', medicineId, req.authUser, {
+        subjectLabel: name,
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          _id: medicineId,
+          barcode,
+          name,
+          createdAt: ts,
+          updatedAt: ts,
+          kinds: kindRecords.map((k) => k.toJSON()),
+        },
+        message: 'Medicine created successfully',
+      });
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
 });
 
-router.put('/pharmacy/medicines/:medicineId/stock', async (req: Request, res: Response) => {
+router.put('/pharmacy/medicines/:medicineId', async (req: Request, res: Response) => {
   try {
-    const medicineId = req.params.medicineId;
-    const stock = Number((req.body as { stock?: number }).stock);
-    if (Number.isNaN(stock)) return fail(res, 400, 'Invalid stock');
-    const row = await Medicine.findByPk(medicineId);
-    if (!row) return fail(res, 404, 'Medicine not found');
+    const validation = updateMedicineSchema.safeParse(req.body);
+    if (!validation.success) {
+      return fail(res, 400, 'Validation failed', validation.error.issues);
+    }
 
+    const medicine = await Medicine.findByPk(req.params.medicineId);
+    if (!medicine) return fail(res, 404, 'Medicine not found');
+
+    const { barcode, name } = validation.data;
     const ts = nowIso();
-    row.stock = stock;
-    const currentData = row.data as Record<string, unknown>;
-    row.data = { ...currentData, stock, updatedAt: ts };
-    await row.save();
 
-    await pushAuditLog('pharmacy', 'update', 'medicine-stock', medicineId, req.authUser);
-    return ok(res, row.data);
+    // Check if barcode is being changed and if new barcode exists
+    if (barcode && barcode !== medicine.barcode) {
+      const existing = await Medicine.findOne({ where: { barcode } });
+      if (existing) return fail(res, 409, 'Barcode already exists');
+      medicine.barcode = barcode;
+    }
+
+    if (name) medicine.name = name;
+    medicine.updatedAt = ts;
+    await medicine.save();
+
+    await pushAuditLog('pharmacy', 'update', 'medicine', req.params.medicineId, req.authUser, {
+      subjectLabel: medicine.name,
+    });
+
+    const kinds = await Kind.findAll({ where: { medicineId: medicine._id } });
+    return ok(res, { ...medicine.toJSON(), kinds });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -631,16 +670,181 @@ router.put('/pharmacy/medicines/:medicineId/stock', async (req: Request, res: Re
 
 router.delete('/pharmacy/medicines/:medicineId', async (req: Request, res: Response) => {
   try {
-    const medicineId = req.params.medicineId;
-    const row = await Medicine.findByPk(medicineId);
-    if (!row) return fail(res, 404, 'Medicine not found');
-    await row.destroy();
-    await pushAuditLog('pharmacy', 'delete', 'medicine', medicineId, req.authUser);
+    const medicine = await Medicine.findByPk(req.params.medicineId);
+    if (!medicine) return fail(res, 404, 'Medicine not found');
+
+    const t = await sequelize.transaction();
+    try {
+      // Delete kinds first
+      await Kind.destroy({ where: { medicineId: medicine._id }, transaction: t });
+      // Delete medicine
+      await medicine.destroy({ transaction: t });
+      await t.commit();
+
+      await pushAuditLog('pharmacy', 'delete', 'medicine', req.params.medicineId, req.authUser, {
+        subjectLabel: medicine.name,
+      });
+
+      return ok(res, { deleted: true });
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+// Kind Management Endpoints
+
+router.post('/pharmacy/medicines/:medicineId/kinds', async (req: Request, res: Response) => {
+  try {
+    const validation = createKindSchema.safeParse(req.body);
+    if (!validation.success) {
+      return fail(res, 400, 'Validation failed', validation.error.issues);
+    }
+
+    const medicine = await Medicine.findByPk(req.params.medicineId);
+    if (!medicine) return fail(res, 404, 'Medicine not found');
+
+    const ts = nowIso();
+    const kindId = randomUUID();
+
+    const kind = await Kind.create({
+      _id: kindId,
+      medicineId: medicine._id,
+      kindName: validation.data.kindName,
+      medicineType: validation.data.medicineType,
+      freeSample: validation.data.freeSample ?? false,
+      warningThreshold: validation.data.warningThreshold ?? null,
+      quantity: validation.data.quantity ?? 0,
+      price: validation.data.price ?? 0,
+      pillsPerStrip: (validation.data as any).pillsPerStrip ?? null,
+      stripsPerBox: (validation.data as any).stripsPerBox ?? null,
+      sachetsPerBox: (validation.data as any).sachetsPerBox ?? null,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+
+    await pushAuditLog('pharmacy', 'create', 'medicine-kind', kindId, req.authUser, {
+      subjectLabel: `${medicine.name} - ${validation.data.kindName}`,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: kind.toJSON(),
+      message: 'Kind created successfully',
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.put('/pharmacy/kinds/:kindId', async (req: Request, res: Response) => {
+  try {
+    const validation = updateKindSchema.safeParse(req.body);
+    if (!validation.success) {
+      return fail(res, 400, 'Validation failed', validation.error.issues);
+    }
+
+    const kind = await Kind.findByPk(req.params.kindId);
+    if (!kind) return fail(res, 404, 'Kind not found');
+
+    const ts = nowIso();
+
+    // Update all provided fields
+    if (validation.data.kindName !== undefined) kind.kindName = validation.data.kindName;
+    if (validation.data.freeSample !== undefined) kind.freeSample = validation.data.freeSample;
+    if (validation.data.warningThreshold !== undefined)
+      kind.warningThreshold = validation.data.warningThreshold ?? null;
+    if (validation.data.quantity !== undefined) kind.quantity = validation.data.quantity;
+    if (validation.data.price !== undefined) kind.price = validation.data.price;
+    if ((validation.data as any).pillsPerStrip !== undefined)
+      kind.pillsPerStrip = (validation.data as any).pillsPerStrip ?? null;
+    if ((validation.data as any).stripsPerBox !== undefined)
+      kind.stripsPerBox = (validation.data as any).stripsPerBox ?? null;
+    if ((validation.data as any).sachetsPerBox !== undefined)
+      kind.sachetsPerBox = (validation.data as any).sachetsPerBox ?? null;
+
+    kind.updatedAt = ts;
+    await kind.save();
+
+    await pushAuditLog('pharmacy', 'update', 'medicine-kind', req.params.kindId, req.authUser, {
+      subjectLabel: kind.kindName,
+    });
+
+    return ok(res, kind.toJSON());
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.delete('/pharmacy/kinds/:kindId', async (req: Request, res: Response) => {
+  try {
+    const kind = await Kind.findByPk(req.params.kindId);
+    if (!kind) return fail(res, 404, 'Kind not found');
+
+    // Check if this is the last kind for the medicine
+    const medicine = await Medicine.findByPk(kind.medicineId);
+    const kindCount = await Kind.count({ where: { medicineId: kind.medicineId } });
+    if (kindCount <= 1) {
+      return fail(res, 400, 'Medicine must have at least one kind');
+    }
+
+    await kind.destroy();
+    await pushAuditLog('pharmacy', 'delete', 'medicine-kind', req.params.kindId, req.authUser, {
+      subjectLabel: kind.kindName,
+    });
+
     return ok(res, { deleted: true });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
 });
+
+// Stock Management
+
+router.get('/pharmacy/kinds/:kindId/low-stock', async (req: Request, res: Response) => {
+  try {
+    const kind = await Kind.findByPk(req.params.kindId);
+    if (!kind) return fail(res, 404, 'Kind not found');
+
+    const isLowStock =
+      kind.warningThreshold && kind.quantity <= kind.warningThreshold ? true : false;
+    return ok(res, {
+      kindId: kind._id,
+      quantity: kind.quantity,
+      warningThreshold: kind.warningThreshold,
+      isLowStock,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.put('/pharmacy/kinds/:kindId/quantity', async (req: Request, res: Response) => {
+  try {
+    const kind = await Kind.findByPk(req.params.kindId);
+    if (!kind) return fail(res, 404, 'Kind not found');
+
+    const quantity = Number((req.body as { quantity?: number }).quantity);
+    if (Number.isNaN(quantity) || quantity < 0) {
+      return fail(res, 400, 'Invalid quantity value');
+    }
+
+    kind.quantity = quantity;
+    kind.updatedAt = nowIso();
+    await kind.save();
+
+    await pushAuditLog('pharmacy', 'update', 'kind-quantity', req.params.kindId, req.authUser);
+
+    return ok(res, kind.toJSON());
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+// Dispensing Endpoints
 
 router.get('/pharmacy/dispensing/history', async (_req: Request, res: Response) => {
   try {
@@ -658,39 +862,36 @@ router.get('/pharmacy/dispensing/history', async (_req: Request, res: Response) 
   }
 });
 
-router.get('/pharmacy/statistics', async (_req: Request, res: Response) => {
-  try {
-    return ok(res, await buildPharmacyStatistics());
-  } catch (err) {
-    return res.status(500).json({ success: false, message: String(err) });
-  }
-});
-
 router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
   try {
     const body = req.body as Record<string, unknown>;
-    const medicineId = String(body.medicineId || '');
+    const kindId = String(body.kindId || '');
     const qty = Number(body.quantity ?? 0);
-    if (!medicineId || qty <= 0) return fail(res, 400, 'Invalid dispensing payload');
+    if (!kindId || qty <= 0) return fail(res, 400, 'Invalid dispensing payload');
 
     const t = await sequelize.transaction();
     try {
-      const med = await Medicine.findByPk(medicineId, { transaction: t, lock: true });
-      if (!med) {
+      const kind = await Kind.findByPk(kindId, { transaction: t, lock: true });
+      if (!kind) {
         await t.rollback();
-        return fail(res, 404, 'Medicine not found');
+        return fail(res, 404, 'Kind not found');
       }
-      const stock = Number(med.stock ?? 0);
-      if (stock < qty) {
+
+      if (kind.quantity < qty) {
         await t.rollback();
         return fail(res, 400, 'Insufficient stock');
       }
 
+      const medicine = await Medicine.findByPk(kind.medicineId);
+      if (!medicine) {
+        await t.rollback();
+        return fail(res, 404, 'Medicine not found');
+      }
+
       const ts = nowIso();
-      med.stock = stock - qty;
-      const medData = med.data as Record<string, unknown>;
-      med.data = { ...medData, stock: med.stock, updatedAt: ts };
-      await med.save({ transaction: t });
+      kind.quantity -= qty;
+      kind.updatedAt = ts;
+      await kind.save({ transaction: t });
 
       const id = randomUUID();
       const record = {
@@ -701,8 +902,10 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
           typeof body.patientCode === 'string' && body.patientCode.trim()
             ? String(body.patientCode).trim()
             : undefined,
-        medicineId,
-        medicineName: medData.name || 'Medicine',
+        medicineId: medicine._id,
+        medicineName: medicine.name,
+        kindId,
+        kindName: kind.kindName,
         quantity: qty,
         dosage: body.dosage,
         instructions: body.instructions,
@@ -715,7 +918,7 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
         {
           _id: id,
           patientId: String(body.patientId || ''),
-          medicineId,
+          medicineId: medicine._id,
           data: record,
           createdAt: ts,
         },
@@ -729,6 +932,57 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
       await t.rollback();
       throw err;
     }
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+// Statistics
+
+router.get('/pharmacy/statistics', async (_req: Request, res: Response) => {
+  try {
+    const medicines = await Medicine.findAll();
+    const kinds = await Kind.findAll();
+
+    let lowStockKinds = 0;
+    for (const kind of kinds) {
+      if (kind.warningThreshold && kind.quantity <= kind.warningThreshold) {
+        lowStockKinds++;
+      }
+    }
+
+    const dispRows = await Dispensing.findAll();
+    const monthMap = new Map<string, number>();
+    const medCount = new Map<string, { name: string; count: number }>();
+
+    for (const d of dispRows) {
+      const dd = d.data as Record<string, unknown>;
+      const at = String(dd.dispensedAt || dd.createdAt || '');
+      const month = at.slice(0, 7);
+      if (month) monthMap.set(month, (monthMap.get(month) || 0) + 1);
+      const mname = String(dd.medicineName || 'Unknown');
+      const prev = medCount.get(mname) || { name: mname, count: 0 };
+      prev.count += Number(dd.quantity || 1);
+      medCount.set(mname, prev);
+    }
+
+    const monthlyDispensing = [...monthMap.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([month, count]) => ({ month, count }));
+
+    const topMedicines = [...medCount.values()]
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10)
+      .map((x) => ({ medicineName: x.name, dispensedCount: x.count }));
+
+    return ok(res, {
+      totalMedicines: medicines.length,
+      totalKinds: kinds.length,
+      lowStockKinds,
+      totalDispensing: dispRows.length,
+      monthlyDispensing,
+      topMedicines,
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -918,7 +1172,7 @@ router.put('/clinics/visit/:visitId', async (req: Request, res: Response) => {
     if (!row) return fail(res, 404, 'Visit not found');
 
     const currentData = row.data as Record<string, unknown>;
-    const merged = { ...currentData, ...body, updatedAt: nowIso() };
+    const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
 
     row.status = String(merged.status || row.status);
     row.clinicType = String(merged.clinicType || row.clinicType);

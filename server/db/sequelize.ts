@@ -24,6 +24,28 @@ export async function initDb() {
   const { initModels } = await import('../models/index.js');
   initModels(sequelize);
 
-  await sequelize.sync();
-  logger.info('Database tables synced');
+  // Keep model/table schema in sync; this will add or adjust missing columns.
+  await sequelize.sync({ alter: true });
+
+  // In case auto-sync is not enough (e.g. existing schema drift), enforce the column existence.
+  await sequelize.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'medicines' AND column_name = 'barcode'
+      ) THEN
+        ALTER TABLE medicines ADD COLUMN barcode VARCHAR;
+      END IF;
+    END
+    $$;
+  `);
+
+  // Ensure unique index exists on barcode.
+  await sequelize.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS medicines_barcode_unique_idx ON medicines (barcode);
+  `);
+
+  logger.info('Database tables synced (alter=true) and barcode index verified');
 }

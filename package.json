@@ -114,6 +114,7 @@
             "test:bun": "bun test ./tests/server ./tests/client",
             "test:vitest": "vitest run",
             "test:node": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs run",
-            "test:node:watch": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs"
+            "test:node:watch": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs",
+            "seed:admin": "bun ./seed-admin.ts"
       }
 }
