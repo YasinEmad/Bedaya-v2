@@ -3,14 +3,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
 import {
-  Dialog,
-  DialogTrigger,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogContent,
-} from "@ui/dialog";
+  Drawer,
+  DrawerTrigger,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerContent,
+} from "@ui/drawer";
 import {
   Select,
   SelectContent,
@@ -20,7 +20,7 @@ import {
 } from "@ui/select";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
-import { Loader2, Trash2, Plus } from "lucide-react";
+import { Loader2, Trash2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -298,23 +298,30 @@ export function InventoryControl() {
           </div>
           {canEdit && (
             <div className="flex gap-2">
-              <Dialog open={isAddMedicineOpen} onOpenChange={setIsAddMedicineOpen}>
-                <DialogTrigger asChild>
+              <Drawer direction="bottom" open={isAddMedicineOpen} onOpenChange={setIsAddMedicineOpen}>
+                <DrawerTrigger asChild>
                   <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                     <Plus className="w-4 h-4 mr-2" />
                     Add Medicine
                   </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-                  <DialogHeader>
-                    <DialogTitle>Add Medicine with Kinds</DialogTitle>
-                    <DialogDescription>
-                      Create a new medicine and add at least one variant.
-                    </DialogDescription>
-                  </DialogHeader>
+                </DrawerTrigger>
+                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+                  <DrawerHeader>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <DrawerTitle>Add Medicine with Kinds</DrawerTitle>
+                        <DrawerDescription>
+                          Create a new medicine and add at least one variant.
+                        </DrawerDescription>
+                      </div>
+                      <Button variant="ghost" size="icon" onClick={() => setIsAddMedicineOpen(false)}>
+                        <X className="w-5 h-5" />
+                      </Button>
+                    </div>
+                  </DrawerHeader>
                   <form onSubmit={handleAddMedicine} className="space-y-4">
                     <div>
-                      <Label>Barcode (Unique)</Label>
+                      <Label className="mb-2 block">Barcode (Unique)</Label>
                       <Input
                         value={medicineForm.barcode}
                         onChange={(e) =>
@@ -324,7 +331,7 @@ export function InventoryControl() {
                       />
                     </div>
                     <div>
-                      <Label>Medicine Name</Label>
+                      <Label className="mb-2 block">Medicine Name</Label>
                       <Input
                         value={medicineForm.name}
                         onChange={(e) =>
@@ -338,7 +345,7 @@ export function InventoryControl() {
                       <h4 className="font-semibold text-sm mb-3">Add Kinds</h4>
                       <div className="space-y-3">
                         <div>
-                          <Label>Kind Name</Label>
+                          <Label className="mb-2 block">Kind Name</Label>
                           <Input
                             value={kindForm.kindName}
                             onChange={(e) =>
@@ -349,7 +356,7 @@ export function InventoryControl() {
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <Label>Type</Label>
+                            <Label className="mb-2 block">Type</Label>
                             <Select
                               value={kindForm.medicineType}
                               onValueChange={(v) =>
@@ -367,7 +374,7 @@ export function InventoryControl() {
                             </Select>
                           </div>
                           <div>
-                            <Label>Price</Label>
+                            <Label className="mb-2 block">Price</Label>
                             <Input
                               type="number"
                               step="0.01"
@@ -380,7 +387,7 @@ export function InventoryControl() {
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <Label>Quantity</Label>
+                            <Label className="mb-2 block">Quantity</Label>
                             <Input
                               type="number"
                               value={kindForm.quantity}
@@ -394,7 +401,7 @@ export function InventoryControl() {
                         {kindForm.medicineType === "Pills" && (
                           <div className="grid grid-cols-2 gap-2">
                             <div>
-                              <Label>Pills per Strip</Label>
+                              <Label className="mb-2 block">Pills per Strip</Label>
                               <Input
                                 type="number"
                                 value={kindForm.pillsPerStrip || ""}
@@ -404,7 +411,7 @@ export function InventoryControl() {
                               />
                             </div>
                             <div>
-                              <Label>Strips per Box</Label>
+                              <Label className="mb-2 block">Strips per Box</Label>
                               <Input
                                 type="number"
                                 value={kindForm.stripsPerBox || ""}
@@ -418,7 +425,7 @@ export function InventoryControl() {
 
                         {kindForm.medicineType === "Effervescent" && (
                           <div>
-                            <Label>Sachets per Box</Label>
+                            <Label className="mb-2 block">Sachets per Box</Label>
                             <Input
                               type="number"
                               value={kindForm.sachetsPerBox || ""}
@@ -472,7 +479,7 @@ export function InventoryControl() {
                       </div>
                     )}
 
-                    <DialogFooter className="gap-2 sm:justify-end">
+                    <DrawerFooter className="gap-2 sm:justify-end">
                       <Button
                         type="button"
                         variant="outline"
@@ -484,22 +491,27 @@ export function InventoryControl() {
                       <Button type="submit" disabled={isMutating || medicineForm.kinds.length === 0}>
                         Save
                       </Button>
-                    </DialogFooter>
+                    </DrawerFooter>
                   </form>
-                </DialogContent>
-              </Dialog>
+                </DrawerContent>
+              </Drawer>
 
-              <Dialog open={isAddKindOpen} onOpenChange={setIsAddKindOpen}>
-                <DialogTrigger asChild>
+              <Drawer direction="bottom" open={isAddKindOpen} onOpenChange={setIsAddKindOpen}>
+                <DrawerTrigger asChild>
                   <Button variant="outline">Add Kind to Existing</Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Add Kind to Existing Medicine</DialogTitle>
-                  </DialogHeader>
+                </DrawerTrigger>
+                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+                  <DrawerHeader>
+                    <div className="flex items-center justify-between">
+                      <DrawerTitle>Add Kind to Existing Medicine</DrawerTitle>
+                      <Button variant="ghost" size="icon" onClick={() => setIsAddKindOpen(false)}>
+                        <X className="w-5 h-5" />
+                      </Button>
+                    </div>
+                  </DrawerHeader>
                   <form onSubmit={handleAddKindToExisting} className="space-y-4">
                     <div>
-                      <Label>Select Medicine</Label>
+                      <Label className="mb-2 block">Select Medicine</Label>
                       <Select value={selectedMedicineForKind || ""} onValueChange={setSelectedMedicineForKind}>
                         <SelectTrigger>
                           <SelectValue placeholder="Choose a medicine" />
@@ -514,7 +526,7 @@ export function InventoryControl() {
                       </Select>
                     </div>
                     <div>
-                      <Label>Kind Name</Label>
+                      <Label className="mb-2 block">Kind Name</Label>
                       <Input
                         value={kindForm.kindName}
                         onChange={(e) =>
@@ -525,7 +537,7 @@ export function InventoryControl() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <Label>Type</Label>
+                        <Label className="mb-2 block">Type</Label>
                         <Select
                           value={kindForm.medicineType}
                           onValueChange={(v) =>
@@ -543,7 +555,7 @@ export function InventoryControl() {
                         </Select>
                       </div>
                       <div>
-                        <Label>Price</Label>
+                        <Label className="mb-2 block">Price</Label>
                         <Input
                           type="number"
                           step="0.01"
@@ -555,7 +567,7 @@ export function InventoryControl() {
                       </div>
                     </div>
                     <div>
-                      <Label>Quantity</Label>
+                      <Label className="mb-2 block">Quantity</Label>
                       <Input
                         type="number"
                         value={kindForm.quantity}
@@ -568,7 +580,7 @@ export function InventoryControl() {
                     {kindForm.medicineType === "Pills" && (
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <Label>Pills per Strip</Label>
+                          <Label className="mb-2 block">Pills per Strip</Label>
                           <Input
                             type="number"
                             value={kindForm.pillsPerStrip || ""}
@@ -578,7 +590,7 @@ export function InventoryControl() {
                           />
                         </div>
                         <div>
-                          <Label>Strips per Box</Label>
+                          <Label className="mb-2 block">Strips per Box</Label>
                           <Input
                             type="number"
                             value={kindForm.stripsPerBox || ""}
@@ -592,7 +604,7 @@ export function InventoryControl() {
 
                     {kindForm.medicineType === "Effervescent" && (
                       <div>
-                        <Label>Sachets per Box</Label>
+                        <Label className="mb-2 block">Sachets per Box</Label>
                         <Input
                           type="number"
                           value={kindForm.sachetsPerBox || ""}
@@ -603,7 +615,7 @@ export function InventoryControl() {
                       </div>
                     )}
 
-                    <DialogFooter className="gap-2 sm:justify-end">
+                    <DrawerFooter className="gap-2 sm:justify-end">
                       <Button
                         type="button"
                         variant="outline"
@@ -615,10 +627,10 @@ export function InventoryControl() {
                       <Button type="submit" disabled={isMutating}>
                         Add Kind
                       </Button>
-                    </DialogFooter>
+                    </DrawerFooter>
                   </form>
-                </DialogContent>
-              </Dialog>
+                </DrawerContent>
+              </Drawer>
             </div>
           )}
         </CardHeader>
@@ -721,14 +733,21 @@ export function InventoryControl() {
       </Card>
 
       {canEdit && (
-        <Dialog open={!!stockDialog} onOpenChange={() => setStockDialog(null)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Adjust Stock — {stockDialog?.kindName}</DialogTitle>
-              <DialogDescription>Current: {stockDialog?.current}</DialogDescription>
-            </DialogHeader>
+        <Drawer direction="bottom" open={!!stockDialog} onOpenChange={() => setStockDialog(null)}>
+          <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+            <DrawerHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <DrawerTitle>Adjust Stock — {stockDialog?.kindName}</DrawerTitle>
+                  <DrawerDescription>Current: {stockDialog?.current}</DrawerDescription>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setStockDialog(null)}>
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+            </DrawerHeader>
             <div>
-              <Label>New quantity</Label>
+              <Label className="mb-2 block">New quantity</Label>
               <Input
                 type="number"
                 value={newStock}
@@ -736,7 +755,7 @@ export function InventoryControl() {
                 min="0"
               />
             </div>
-            <DialogFooter>
+            <DrawerFooter>
               <Button
                 variant="outline"
                 onClick={() => setStockDialog(null)}
@@ -747,9 +766,9 @@ export function InventoryControl() {
               <Button onClick={applyStockUpdate} disabled={isMutating}>
                 Save
               </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </DrawerFooter>
+          </DrawerContent>
+        </Drawer>
       )}
     </div>
   );

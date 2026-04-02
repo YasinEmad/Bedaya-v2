@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@ui/dialog";
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+  DrawerFooter,
+} from "@ui/drawer";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
@@ -18,6 +18,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@ui/select";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { createLabTest, fetchRecentLabTests } from "../store/slices/labsSlice";
@@ -123,19 +124,26 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   };
 
   return (
-    <Dialog
+    <Drawer
+      direction="bottom"
       open={isOpen}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none p-0 translate-x-0 translate-y-0 overflow-y-auto bg-white">
-        <DialogHeader className="px-4 flex justify-center">
-          <DialogTitle>Add Patient to Cr/Urea Lab</DialogTitle>
-          <DialogDescription>
+      <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+        <div className="w-full h-full bg-white dark:bg-slate-900 overflow-y-auto">
+        <DrawerHeader className="px-4">
+          <div className="w-full flex justify-end">
+            <Button variant="ghost" size="icon" onClick={onClose}>
+              <X className="w-5 h-5" />
+            </Button>
+          </div>
+          <DrawerTitle>Add Patient to Cr/Urea Lab</DrawerTitle>
+          <DrawerDescription>
             Enter Creatinine and Urea values to calculate the ratio.
-          </DialogDescription>
-        </DialogHeader>
+          </DrawerDescription>
+        </DrawerHeader>
         <form
           onSubmit={handleSubmit}
           className="flex flex-col flex-1 gap-6 overflow-y-auto p-4 items-center"
@@ -190,19 +198,20 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
 
           <div className="flex flex-col gap-2 w-full">
             <Label className="text-left w-40">Cr/Urea Ratio</Label>
-            <div className="flex-1 px-3 py-2 border rounded-md bg-gray-100 text-gray-800">
+            <div className="flex-1 px-3 py-2 border border-border rounded-md bg-muted text-foreground">
               {crUreaRatio}
             </div>
           </div>
 
-          <DialogFooter className="mt-6 w-full gap-2 sm:justify-end">
+          <DrawerFooter className="mt-6 w-full gap-2 sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
               {readOnly ? 'Close' : 'Cancel'}
             </Button>
             {!readOnly && <Button type="submit" disabled={isSubmitting}>Submit Values</Button>}
-          </DialogFooter>
+          </DrawerFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 };

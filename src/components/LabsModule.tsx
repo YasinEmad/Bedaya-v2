@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -10,14 +10,14 @@ import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import { Button } from "@ui/button";
 import {
-    Dialog,
-    DialogTrigger,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter,
-} from "@ui/dialog";
+    Drawer,
+    DrawerTrigger,
+    DrawerContent,
+    DrawerHeader,
+    DrawerTitle,
+    DrawerDescription,
+    DrawerFooter,
+} from "@ui/drawer";
 import { Label } from "@ui/label";
 import {
     Select,
@@ -27,7 +27,6 @@ import {
     SelectValue,
 } from "@ui/select";
 import { InOutSelector } from "@ui/in-out-selector";
-import { Plus } from "lucide-react";
 
 import { UrineLabsModule } from "./UrineLabsModule";
 import { StoolLabsModule } from "./StoolLabsModule";
@@ -244,29 +243,34 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                             </div>
                         )}
                         {canEdit && (!activeLabSection || activeLabSection === "labs-overall-status") && (
-                            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                                <DialogTrigger asChild>
+                            <Drawer direction="bottom" open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                                <DrawerTrigger asChild>
                                     <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                                         <Plus className="mr-2 h-4 w-4" /> Add Patient to Lab
                                     </Button>
-                                </DialogTrigger>
-                                <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none bg-slate-50/95 backdrop-blur-sm p-0 flex items-center justify-center z-50">
-                                    <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
-                                        <DialogHeader className="px-8 py-6 border-b border-slate-100 bg-white">
-                                            <DialogTitle className="text-2xl font-bold text-center text-slate-900">Add Patient to Lab Status</DialogTitle>
-                                            <DialogDescription className="text-center text-slate-500">
+                                </DrawerTrigger>
+                                <DrawerContent fullscreen className="p-0 gap-0">
+                                    <div className="bg-white dark:bg-slate-900 w-full h-full overflow-hidden flex flex-col">
+                                        <DrawerHeader className="px-8 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                                            <div className="w-full flex justify-end">
+                                                <Button variant="ghost" size="icon" onClick={() => setIsDialogOpen(false)}>
+                                                    <X className="w-5 h-5" />
+                                                </Button>
+                                            </div>
+                                            <DrawerTitle className="text-2xl font-bold text-center text-slate-900 dark:text-slate-100">Add Patient to Lab Status</DrawerTitle>
+                                            <DrawerDescription className="text-center text-slate-500 dark:text-slate-400">
                                                 Select a patient and update their lab in/out statuses.
-                                            </DialogDescription>
-                                        </DialogHeader>
+                                            </DrawerDescription>
+                                        </DrawerHeader>
                                         
                                         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
                                             <div className="flex flex-col gap-8 p-8 overflow-y-auto flex-1">
                                                 <div className="flex items-center gap-4">
-                                                    <Label className="text-left w-40 shrink-0 font-semibold text-slate-900">
+                                                    <Label className="text-left w-40 shrink-0 font-semibold text-slate-900 dark:text-slate-100">
                                                         Patient
                                                     </Label>
                                                     <Select value={patientId} onValueChange={setPatientId}>
-                                                        <SelectTrigger className="flex-1 h-12 bg-slate-50 border-slate-200 rounded-xl">
+                                                        <SelectTrigger className="flex-1 h-12 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-xl">
                                                             <SelectValue placeholder="Select patient" />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -280,11 +284,11 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                 </div>
 
                                                 <div className="space-y-4">
-                                                    <Label className="text-base font-semibold text-slate-900">Lab Status Updates</Label>
+                                                    <Label className="text-base font-semibold text-slate-900 dark:text-slate-100">Lab Status Updates</Label>
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                         {labTypes.map((lab) => (
-                                                            <div key={lab.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors flex items-center justify-between">
-                                                                <span className="font-medium text-slate-700">{lab.name}</span>
+                                                            <div key={lab.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between">
+                                                                <span className="font-medium text-slate-700 dark:text-slate-200">{lab.name}</span>
                                                                 <InOutSelector
                                                                     initialState={lab.status}
                                                                     onChange={(newState) => lab.setStatus(newState)}
@@ -295,12 +299,12 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                 </div>
                                             </div>
 
-                                            <DialogFooter className="px-8 py-6 border-t border-slate-100 bg-slate-50 flex-shrink-0">
+                                            <DrawerFooter className="px-8 py-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex-shrink-0">
                                                 <div className="flex gap-3 w-full">
                                                     <Button
                                                         type="button"
                                                         variant="outline"
-                                                        className="flex-1 h-12 bg-white border-slate-200"
+                                                        className="flex-1 h-12 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
                                                         onClick={() => setIsDialogOpen(false)}
                                                     >
                                                         Cancel
@@ -312,11 +316,11 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                         Submit Lab Status
                                                     </Button>
                                                 </div>
-                                            </DialogFooter>
+                                            </DrawerFooter>
                                         </form>
                                     </div>
-                                </DialogContent>
-                            </Dialog>
+                                </DrawerContent>
+                            </Drawer>
                         )}
                     </CardAction>
                 </CardHeader>

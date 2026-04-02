@@ -7,15 +7,15 @@ import { Label } from "@ui/label";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import {
-  Dialog,
-  DialogTrigger,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@ui/dialog";
-import { Pill, Search, Plus, Loader2 } from "lucide-react";
+  Drawer,
+  DrawerTrigger,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+  DrawerFooter,
+} from "@ui/drawer";
+import { Pill, Search, Plus, Loader2, X } from "lucide-react";
 import {
   Select,
   SelectTrigger,
@@ -88,12 +88,12 @@ function DispensingMedicineField({
             onMedicineChange(index, "showMedicineSuggestions", true);
           }}
           onFocus={() => onMedicineChange(index, "showMedicineSuggestions", true)}
-          className="pl-9 bg-white border-slate-200 rounded-lg"
+          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
           autoComplete="off"
         />
       </div>
       {listOpen && (
-        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
           {medicines
             .filter(
               (med) =>
@@ -107,7 +107,7 @@ function DispensingMedicineField({
             .map((med) => (
               <div
                 key={med._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
+                className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
                 onMouseDown={() => {
                   onMedicineChange(index, "medicineId", med._id);
                   onMedicineChange(index, "medicineNameInput", med.name);
@@ -118,8 +118,8 @@ function DispensingMedicineField({
               >
                 <div className="flex justify-between items-center">
                   <div>
-                    <span className="font-medium text-slate-900">{med.name}</span>
-                    <p className="text-xs text-slate-500">{med.barcode}</p>
+                    <span className="font-medium text-slate-900 dark:text-slate-100">{med.name}</span>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{med.barcode}</p>
                   </div>
                   <Badge variant="secondary">{med.kinds?.length || 0} kinds</Badge>
                 </div>
@@ -172,13 +172,13 @@ function DispensingKindField({
             onMedicineChange(index, "showKindSuggestions", true);
           }}
           onFocus={() => onMedicineChange(index, "showKindSuggestions", true)}
-          className="pl-9 bg-white border-slate-200 rounded-lg"
+          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
           autoComplete="off"
           disabled={!medItem.medicineId}
         />
       </div>
       {listOpen && kinds.length > 0 && (
-        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
           {kinds
             .filter((kind) =>
               kind.kindName
@@ -188,7 +188,7 @@ function DispensingKindField({
             .map((kind) => (
               <div
                 key={kind._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
+                className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
                 onMouseDown={() => {
                   onMedicineChange(index, "kindId", kind._id);
                   onMedicineChange(index, "kindNameInput", kind.kindName);
@@ -197,8 +197,8 @@ function DispensingKindField({
               >
                 <div className="flex justify-between items-center">
                   <div>
-                    <span className="font-medium text-slate-900">{kind.kindName}</span>
-                    <p className="text-xs text-slate-500">{kind.medicineType}</p>
+                    <span className="font-medium text-slate-900 dark:text-slate-100">{kind.kindName}</span>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{kind.medicineType}</p>
                   </div>
                   <Badge variant="secondary">Stock: {kind.quantity}</Badge>
                 </div>
@@ -420,40 +420,46 @@ export function DispensingControl() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <Card className="border-slate-100 shadow-sm overflow-hidden bg-white">
-        <CardHeader className="bg-white border-b border-slate-100 px-6 py-5">
+      <Card className="border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden bg-white dark:bg-slate-900">
+        <CardHeader className="bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-6 py-5">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-xl font-bold text-slate-900">
+              <CardTitle className="text-xl font-bold text-slate-900 dark:text-slate-100">
                 Dispensing
               </CardTitle>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                 History from the pharmacy API
               </p>
             </div>
             {canEdit && (
-            <Dialog
+            <Drawer
+              direction="bottom"
               open={isDispenseDialogOpen}
               onOpenChange={setIsDispenseDialogOpen}
             >
-              <DialogTrigger asChild>
+              <DrawerTrigger asChild>
                 <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                   <Plus className="w-4 h-4 mr-2" /> Dispense medicine
                 </Button>
-              </DialogTrigger>
-              <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none bg-slate-50/95 backdrop-blur-sm p-0 flex items-center justify-center z-50">
-                <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
-                  <DialogHeader className="px-8 py-6 border-b border-slate-100 bg-white items-center">
-                    <div className="p-3 bg-green-50 rounded-full mb-2">
+              </DrawerTrigger>
+              <DrawerContent fullscreen className="p-0 gap-0">
+                <div className="bg-white dark:bg-slate-900 w-full h-full overflow-hidden flex flex-col">
+                  <DrawerHeader className="px-8 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <div className="w-full flex justify-end">
+                      <Button variant="ghost" size="icon" onClick={() => setIsDispenseDialogOpen(false)}>
+                        <X className="w-5 h-5" />
+                      </Button>
+                    </div>
+                    <div className="p-3 bg-green-50 dark:bg-emerald-500/15 rounded-full mb-2">
                       <Pill className="w-6 h-6 text-primary" />
                     </div>
-                    <DialogTitle className="text-2xl font-bold text-slate-900">
+                    <DrawerTitle className="text-2xl font-bold text-slate-900 dark:text-slate-100">
                       Dispense medicine
-                    </DialogTitle>
-                    <DialogDescription className="text-center text-slate-500">
+                    </DrawerTitle>
+                    <DrawerDescription className="text-center text-slate-500 dark:text-slate-400">
                       Select patient, medicine, and kind from inventory.
-                    </DialogDescription>
-                  </DialogHeader>
+                    </DrawerDescription>
+                  </DrawerHeader>
 
                   <form
                     id="dispense-form"
@@ -490,7 +496,7 @@ export function DispensingControl() {
 
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <h3 className="text-base font-semibold text-slate-900">
+                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                           Lines
                         </h3>
                         <Button
@@ -507,7 +513,7 @@ export function DispensingControl() {
                       {medsToDispense.map((medItem, index) => (
                         <div
                           key={index}
-                          className="flex flex-col gap-4 border border-slate-200 bg-slate-50/50 p-5 rounded-xl"
+                          className="flex flex-col gap-4 border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 p-5 rounded-xl"
                         >
                           <div className="flex justify-between items-center">
                             <Badge variant="outline">#{index + 1}</Badge>
@@ -556,7 +562,7 @@ export function DispensingControl() {
                                     e.target.value
                                   )
                                 }
-                                className="bg-white border-slate-200 rounded-lg"
+                                className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
                                 placeholder="0"
                                 disabled={isMutating}
                               />
@@ -567,12 +573,12 @@ export function DispensingControl() {
                     </div>
                   </form>
 
-                  <DialogFooter className="p-6 bg-slate-50 border-t border-slate-100">
+                  <DrawerFooter className="p-6 bg-slate-50 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                     <div className="flex gap-4 w-full">
                       <Button
                         type="button"
                         variant="outline"
-                        className="flex-1 h-12 bg-white border-slate-200"
+                        className="flex-1 h-12 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
                         onClick={() => setIsDispenseDialogOpen(false)}
                         disabled={isMutating}
                       >
@@ -587,10 +593,10 @@ export function DispensingControl() {
                         Confirm dispense
                       </Button>
                     </div>
-                  </DialogFooter>
+                  </DrawerFooter>
                 </div>
-              </DialogContent>
-            </Dialog>
+              </DrawerContent>
+            </Drawer>
             )}
           </div>
         </CardHeader>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../store/slices/labsSlice";
@@ -21,14 +21,14 @@ import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import { Button } from "@ui/button";
 import {
-    Dialog,
-    DialogTrigger,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter,
-} from "@ui/dialog";
+    Drawer,
+    DrawerTrigger,
+    DrawerContent,
+    DrawerHeader,
+    DrawerTitle,
+    DrawerDescription,
+    DrawerFooter,
+} from "@ui/drawer";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
 import { RadioGroup, RadioGroupItem } from "@ui/radio-group";
@@ -280,21 +280,27 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                 </div>
                 <CardAction className="self-center">
                     {canEdit ? (
-                    <Dialog open={isStoolDialogOpen} onOpenChange={setIsStoolDialogOpen}>
-                    <DialogTrigger asChild>
+                    <Drawer direction="bottom" open={isStoolDialogOpen} onOpenChange={setIsStoolDialogOpen}>
+                    <DrawerTrigger asChild>
                         <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                           Add Patient to Stool Lab
                         </Button>
-                    </DialogTrigger>
-                    <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none p-0 translate-x-0 translate-y-0 overflow-y-auto bg-white">
-                        <DialogHeader>
-                            <DialogTitle>Add Patient to Stool Lab</DialogTitle>
-                            <DialogDescription>
+                    </DrawerTrigger>
+                    <DrawerContent fullscreen className="p-0 gap-0">
+                        <div className="w-full h-full bg-white dark:bg-slate-900 overflow-y-auto">
+                        <DrawerHeader className="px-4 md:px-6">
+                            <div className="w-full flex justify-end">
+                                <Button variant="ghost" size="icon" onClick={() => setIsStoolDialogOpen(false)}>
+                                    <X className="w-5 h-5" />
+                                </Button>
+                            </div>
+                            <DrawerTitle>Add Patient to Stool Lab</DrawerTitle>
+                            <DrawerDescription>
                                 Enter patient details and assign their stool lab status.
-                            </DialogDescription>
-                        </DialogHeader>
-                        <form onSubmit={handleSubmitStool}>
-                            <div className="grid gap-4 py-4">
+                            </DrawerDescription>
+                        </DrawerHeader>
+                        <form onSubmit={handleSubmitStool} className="w-full px-4 md:px-6 pb-6">
+                            <div className="grid gap-4 py-4 w-full">
                                 <div className="flex items-center gap-4">
                                     <Label className="text-left w-40">Patient</Label>
                                     <Select
@@ -538,15 +544,16 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                                 </div>
 
                             </div>
-                            <DialogFooter className="gap-2 sm:justify-end">
+                            <DrawerFooter className="gap-2 sm:justify-end">
                                 <Button type="button" variant="outline" onClick={() => setIsStoolDialogOpen(false)} disabled={isSubmitting}>
                                     Cancel
                                 </Button>
                                 <Button type="submit" disabled={isSubmitting}>Save changes</Button>
-                            </DialogFooter>
+                            </DrawerFooter>
                         </form>
-                    </DialogContent>
-                    </Dialog>
+                        </div>
+                    </DrawerContent>
+                    </Drawer>
                     ) : null}
                 </CardAction>
             </CardHeader>

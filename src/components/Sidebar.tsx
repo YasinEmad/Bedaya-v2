@@ -193,28 +193,28 @@ export function Sidebar({
 
     return (
         <div
-            className={`bg-white border-r border-border p-4 flex flex-col h-screen transition-[width] duration-300 ease-in-out ${isCollapsed ? "w-20" : "w-64"
+            className={`bg-background border-r border-border p-4 flex flex-col h-screen transition-[width] duration-300 ease-in-out ${isCollapsed ? "w-20" : "w-64"
                 }`}
         >
             {/* Header */}
             <div className="mb-6 px-1">
                 <div className={`flex items-center ${isCollapsed ? "justify-center" : "justify-between"} gap-2`}>
                     <div className={`flex items-center gap-3 overflow-hidden ${isCollapsed ? "justify-center w-full" : ""}`}>
-                        <div className="p-2 bg-green-50 rounded-lg shrink-0">
+                        <div className="p-2 bg-green-50 dark:bg-emerald-500/15 rounded-lg shrink-0">
                             <img src={BedayaLogo} alt="Bedaya Caravan Logo" className="w-6 h-6 object-contain" />
                         </div>
                         <div
                             className={`transition-all duration-200 ${isCollapsed ? "max-w-0 opacity-0 pointer-events-none" : "max-w-[220px] opacity-100"
                                 }`}
                         >
-                            <h1 className="text-base font-bold text-slate-900 leading-tight whitespace-nowrap">Bedaya Caravan</h1>
-                            <p className="text-xs text-slate-500 font-medium whitespace-nowrap">Medical System</p>
+                            <h1 className="text-base font-bold text-foreground leading-tight whitespace-nowrap">Bedaya Caravan</h1>
+                            <p className="text-xs text-muted-foreground font-medium whitespace-nowrap">Medical System</p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={onToggleCollapse}
-                        className={`h-8 w-8 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors shrink-0 ${isCollapsed ? "bg-white shadow-sm" : ""
+                        className={`h-8 w-8 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors shrink-0 ${isCollapsed ? "bg-white dark:bg-slate-900 shadow-sm" : ""
                             }`}
                         aria-label={isCollapsed ? "Open sidebar" : "Close sidebar"}
                         title={isCollapsed ? "Open sidebar" : "Close sidebar"}
@@ -262,12 +262,12 @@ export function Sidebar({
                                     }}
                                     className={`w-full flex items-center ${isCollapsed ? "justify-center" : "justify-between"} px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium ${isActive || isSubItemActive
                                         ? "bg-primary text-primary-foreground shadow-sm shadow-green-200"
-                                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
                                         }`}
                                     title={isCollapsed ? item.label : undefined}
                                 >
                                     <div className="flex items-center gap-3">
-                                        <Icon className={`w-4 h-4 ${isActive || isSubItemActive ? "text-white" : "text-slate-500 group-hover:text-slate-900"}`} />
+                                        <Icon className={`w-4 h-4 ${isActive || isSubItemActive ? "text-white" : "text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100"}`} />
                                         {!isCollapsed && <span>{item.label}</span>}
                                     </div>
                                     <div className={`flex items-center gap-2 ${isCollapsed ? "hidden" : ""}`}>
@@ -283,7 +283,7 @@ export function Sidebar({
                                 <div
                                     className={`overflow-hidden transition-all duration-300 ease-in-out ${showSubMenu ? 'max-h-[500px] opacity-100 mt-1' : 'max-h-0 opacity-0'}`}
                                 >
-                                    <div className="pl-1 space-y-0.5 border-l-2 border-slate-100 ml-4 my-1">
+                                    <div className="pl-1 space-y-0.5 border-l-2 border-slate-100 dark:border-slate-700 ml-4 my-1">
                                         {item.subItems.map((subItem) => (
                                             <button
                                                 key={subItem.id}
@@ -292,8 +292,8 @@ export function Sidebar({
                                                     setActiveModule(subItem.id);
                                                 }}
                                                 className={`w-full text-left pl-3 pr-2 py-2 text-xs font-medium rounded-r-md transition-colors block border-l-2 -ml-[2px] ${activeModule === subItem.id
-                                                    ? "border-green-500 text-green-700 bg-green-50/50"
-                                                    : "border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                                                    ? "border-green-500 text-green-700 dark:text-green-300 bg-green-50/60 dark:bg-emerald-500/15"
+                                                    : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
                                                     }`}
                                             >
                                                 {subItem.name}
@@ -311,18 +311,18 @@ export function Sidebar({
                             onClick={() => setActiveModule(item.id)}
                             className={`w-full flex items-center ${isCollapsed ? "justify-center" : "justify-between"} px-3 py-2.5 rounded-lg transition-all duration-200 text-sm font-medium mb-1 ${isActive
                                 ? "bg-primary text-primary-foreground shadow-sm shadow-green-200"
-                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
                                 }`}
                             title={isCollapsed ? item.label : undefined}
                         >
                             <div className="flex items-center gap-3">
-                                <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500"}`} />
+                                <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500 dark:text-slate-400"}`} />
                                 {!isCollapsed && <span>{item.label}</span>}
                             </div>
                             {item.badge && !isCollapsed && (
                                 <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${isActive 
                                     ? "bg-white/20 text-white" 
-                                    : "bg-slate-100 text-slate-600"}`}>
+                                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}>
                                     {item.badge}
                                 </span>
                             )}
@@ -332,20 +332,20 @@ export function Sidebar({
             </nav>
 
             {/* Footer Profile/User */}
-            <div className="pt-4 mt-4 border-t border-slate-100 space-y-2">
+            <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-700 space-y-2">
                 <div className={isCollapsed ? "flex justify-center" : ""}>
                     <ThemeToggle compact={isCollapsed} className={!isCollapsed ? "w-full justify-start" : ""} />
                 </div>
                 {!isCollapsed && (
                     <div className="flex items-center gap-3 px-2 py-2 rounded-lg">
-                        <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-200 shrink-0">
                             {initials}
                         </div>
                         <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-slate-900 truncate">
+                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                                 {user?.displayName ?? "User"}
                             </p>
-                            <p className="text-xs text-slate-500 truncate">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                                 {user?.isGuest
                                     ? "Guest (view only)"
                                     : user?.isAdmin
@@ -358,7 +358,7 @@ export function Sidebar({
                 <button
                     type="button"
                     onClick={handleLogout}
-                    className={`w-full flex items-center ${isCollapsed ? "justify-center" : "gap-2"} px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 rounded-lg transition-colors`}
+                    className={`w-full flex items-center ${isCollapsed ? "justify-center" : "gap-2"} px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors`}
                     title={isCollapsed ? "Log out" : undefined}
                 >
                     <LogOut className="w-4 h-4" />
