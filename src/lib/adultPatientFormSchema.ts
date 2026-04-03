@@ -9,7 +9,7 @@ export const adultPatientFormSchema = z.object({
   code: reqTrim(),
   pov: z.boolean(),
   patientName: reqTrim(),
-  sex: z.string().refine((v) => v === 'M' || v === 'F', { message: 'Required' }),
+  sex: z.union([z.literal('M'), z.literal('F'), z.literal('')]),
   mobileNumber: reqTrim(),
   age: z.string(),
   occupation: z.string(),

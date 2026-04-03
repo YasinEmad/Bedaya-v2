@@ -8,7 +8,8 @@ type ToastMessages<T> = {
 
 function resolveError(error: unknown): string {
   if (error && typeof error === 'object' && 'name' in error && (error as { name: string }).name === 'ApiError') {
-    return (error as { message: string }).message || 'Operation failed';
+    const apiErr = error as { message?: string };
+    return apiErr.message || 'Operation failed';
   }
   if (error instanceof Error && error.message) return error.message;
   return "Operation failed";

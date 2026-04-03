@@ -865,69 +865,108 @@ router.get('/pharmacy/dispensing/history', async (_req: Request, res: Response) 
 router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
   try {
     const body = req.body as Record<string, unknown>;
-    const kindId = String(body.kindId || '');
-    const qty = Number(body.quantity ?? 0);
-    if (!kindId || qty <= 0) return fail(res, 400, 'Invalid dispensing payload');
+    const patientId = String(body.patientId || '');
+    const patientName = String(body.patientName || '');
+    const patientCode = typeof body.patientCode === 'string' && body.patientCode.trim()
+      ? String(body.patientCode).trim()
+      : undefined;
+    const lines = body.lines as Array<Record<string, unknown>> | undefined;
+    if (!patientId || !patientName || !Array.isArray(lines) || lines.length === 0) {
+      return fail(res, 400, 'Invalid dispensing payload');
+    }
 
     const t = await sequelize.transaction();
     try {
-      const kind = await Kind.findByPk(kindId, { transaction: t, lock: true });
-      if (!kind) {
+      const records = [];
+      const kindIds = lines.map(l => String(l.kindId || '')).filter(id => id);
+      if (kindIds.length !== lines.length) {
         await t.rollback();
-        return fail(res, 404, 'Kind not found');
+        return fail(res, 400, 'Invalid kind IDs');
       }
 
-      if (kind.quantity < qty) {
+      // Check all stock first
+      const kinds = await Kind.findAll({
+        where: { _id: kindIds },
+        transaction: t,
+        lock: true
+      });
+      if (kinds.length !== kindIds.length) {
         await t.rollback();
-        return fail(res, 400, 'Insufficient stock');
+        return fail(res, 404, 'Some kinds not found');
       }
 
-      const medicine = await Medicine.findByPk(kind.medicineId);
-      if (!medicine) {
-        await t.rollback();
-        return fail(res, 404, 'Medicine not found');
+      const kindMap = new Map(kinds.map(k => [k._id, k]));
+      for (const line of lines) {
+        const kindId = String(line.kindId || '');
+        const qty = Number(line.quantity ?? 0);
+        if (qty <= 0) {
+          await t.rollback();
+          return fail(res, 400, 'Invalid quantity');
+        }
+        const kind = kindMap.get(kindId);
+        if (!kind || kind.quantity < qty) {
+          await t.rollback();
+          return fail(res, 400, 'Insufficient stock');
+        }
       }
+
+      // Get medicines
+      const medicineIds = [...new Set(kinds.map(k => k.medicineId))];
+      const medicines = await Medicine.findAll({
+        where: { _id: medicineIds },
+        transaction: t
+      });
+      if (medicines.length !== medicineIds.length) {
+        await t.rollback();
+        return fail(res, 404, 'Some medicines not found');
+      }
+      const medicineMap = new Map(medicines.map(m => [m._id, m]));
 
       const ts = nowIso();
-      kind.quantity -= qty;
-      kind.updatedAt = ts;
-      await kind.save({ transaction: t });
 
-      const id = randomUUID();
-      const record = {
-        _id: id,
-        patientId: body.patientId,
-        patientName: body.patientName,
-        patientCode:
-          typeof body.patientCode === 'string' && body.patientCode.trim()
-            ? String(body.patientCode).trim()
-            : undefined,
-        medicineId: medicine._id,
-        medicineName: medicine.name,
-        kindId,
-        kindName: kind.kindName,
-        quantity: qty,
-        dosage: body.dosage,
-        instructions: body.instructions,
-        dispensedBy: 'pharmacy',
-        dispensedAt: ts,
-        notes: body.notes,
-        createdAt: ts,
-      };
-      await Dispensing.create(
-        {
+      // Update stock and create records
+      for (const line of lines) {
+        const kindId = String(line.kindId || '');
+        const qty = Number(line.quantity ?? 0);
+        const kind = kindMap.get(kindId)!;
+        const medicine = medicineMap.get(kind.medicineId)!;
+
+        kind.quantity -= qty;
+        kind.updatedAt = ts;
+        await kind.save({ transaction: t });
+
+        const id = randomUUID();
+        const record = {
           _id: id,
-          patientId: String(body.patientId || ''),
+          patientId,
+          patientName,
+          patientCode,
           medicineId: medicine._id,
-          data: record,
+          medicineName: medicine.name,
+          kindId,
+          kindName: kind.kindName,
+          quantity: qty,
+          dispensedBy: 'pharmacy',
+          dispensedAt: ts,
+          notes: line.notes,
           createdAt: ts,
-        },
-        { transaction: t },
-      );
-      await t.commit();
+        };
+        await Dispensing.create(
+          {
+            _id: id,
+            patientId,
+            medicineId: medicine._id,
+            data: record,
+            createdAt: ts,
+          },
+          { transaction: t },
+        );
+        records.push(record);
+        await pushAuditLog('pharmacy', 'create', 'dispensing', id, req.authUser);
+      }
 
-      await pushAuditLog('pharmacy', 'create', 'dispensing', id, req.authUser);
-      return res.status(201).json({ success: true, data: record, message: 'Dispensed' });
+      await t.commit();
+      return res.status(201).json({ success: true, data: records, message: 'Dispensed' });
     } catch (err) {
       await t.rollback();
       throw err;

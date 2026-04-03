@@ -59,18 +59,24 @@ function DispensingMedicineField({
   index: number;
   medItem: MedLine;
   medicines: Medicine[];
-  onMedicineChange: (
-    index: number,
-    field: keyof MedLine,
-    value: string | boolean
-  ) => void;
+  onMedicineChange: (index: number, updates: Partial<MedLine>) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const listOpen =
-    medItem.showMedicineSuggestions && Boolean(medItem.medicineNameInput);
+  const listOpen = medItem.showMedicineSuggestions;
   useDismissOnPointerOutside(listOpen, rootRef, () =>
-    onMedicineChange(index, "showMedicineSuggestions", false)
+    onMedicineChange(index, { showMedicineSuggestions: false })
   );
+
+  const filteredMedicines = useMemo(() => {
+    const query = medItem.medicineNameInput.trim().toLowerCase();
+    return medicines.filter((med) => {
+      if (!query) return true;
+      return (
+        (med.name?.toLowerCase() || "").includes(query) ||
+        (med.barcode?.toLowerCase() || "").includes(query)
+      );
+    });
+  }, [medicines, medItem.medicineNameInput]);
 
   return (
     <div className="col-span-1 md:col-span-2 relative" ref={rootRef}>
@@ -84,15 +90,39 @@ function DispensingMedicineField({
           placeholder="Search name…"
           value={medItem.medicineNameInput}
           onChange={(e) => {
-            onMedicineChange(index, "medicineNameInput", e.target.value);
-            onMedicineChange(index, "showMedicineSuggestions", true);
+            const nextValue = e.target.value;
+            onMedicineChange(index, { medicineNameInput: nextValue, showMedicineSuggestions: true });
+
+            const exactMatch = medicines.find(
+              (m) => (m.name?.toLowerCase() || "") === nextValue.trim().toLowerCase()
+            );
+
+            if (exactMatch) {
+              onMedicineChange(index, {
+                medicineId: exactMatch._id,
+                kindId: "",
+                kindNameInput: "",
+              });
+            } else {
+              onMedicineChange(index, {
+                medicineId: "",
+                kindId: "",
+                kindNameInput: "",
+              });
+            }
           }}
+<<<<<<< HEAD
           onFocus={() => onMedicineChange(index, "showMedicineSuggestions", true)}
           className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
+=======
+          onFocus={() => onMedicineChange(index, { showMedicineSuggestions: true })}
+          className="pl-9 bg-white border-slate-200 rounded-lg"
+>>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
           autoComplete="off"
         />
       </div>
       {listOpen && (
+<<<<<<< HEAD
         <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
           {medicines
             .filter(
@@ -114,6 +144,27 @@ function DispensingMedicineField({
                   onMedicineChange(index, "showMedicineSuggestions", false);
                   onMedicineChange(index, "kindId", "");
                   onMedicineChange(index, "kindNameInput", "");
+=======
+        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+          {filteredMedicines.length === 0 ? (
+            <div className="p-3 text-sm text-slate-500">No matching medicine found.</div>
+          ) : (
+            filteredMedicines.map((med) => (
+              <div
+                key={med._id}
+                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
+                onMouseDown={(e) => {
+                  console.log('Selecting medicine:', med._id, med.name);
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onMedicineChange(index, {
+                    medicineId: med._id,
+                    medicineNameInput: med.name,
+                    showMedicineSuggestions: false,
+                    kindId: "",
+                    kindNameInput: "",
+                  });
+>>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
                 }}
               >
                 <div className="flex justify-between items-center">
@@ -124,7 +175,8 @@ function DispensingMedicineField({
                   <Badge variant="secondary">{med.kinds?.length || 0} kinds</Badge>
                 </div>
               </div>
-            ))}
+            ))
+          )}
         </div>
       )}
     </div>
@@ -140,21 +192,23 @@ function DispensingKindField({
   index: number;
   medItem: MedLine;
   medicines: Medicine[];
-  onMedicineChange: (
-    index: number,
-    field: keyof MedLine,
-    value: string | boolean
-  ) => void;
+  onMedicineChange: (index: number, updates: Partial<MedLine>) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const listOpen =
-    medItem.showKindSuggestions && Boolean(medItem.kindNameInput);
-  useDismissOnPointerOutside(listOpen, rootRef, () =>
-    onMedicineChange(index, "showKindSuggestions", false)
-  );
-
   const selectedMedicine = medicines.find((m) => m._id === medItem.medicineId);
   const kinds = selectedMedicine?.kinds || [];
+  const listOpen = medItem.showKindSuggestions && Boolean(selectedMedicine);
+  useDismissOnPointerOutside(listOpen, rootRef, () =>
+    onMedicineChange(index, { showKindSuggestions: false })
+  );
+
+  const filteredKinds = useMemo(() => {
+    const query = medItem.kindNameInput.trim().toLowerCase();
+    if (!query) return kinds;
+    return kinds.filter((kind) =>
+      (kind.kindName?.toLowerCase() || "").includes(query)
+    );
+  }, [kinds, medItem.kindNameInput]);
 
   return (
     <div className="col-span-1 relative" ref={rootRef}>
@@ -168,15 +222,31 @@ function DispensingKindField({
           placeholder="Search kind…"
           value={medItem.kindNameInput}
           onChange={(e) => {
-            onMedicineChange(index, "kindNameInput", e.target.value);
-            onMedicineChange(index, "showKindSuggestions", true);
+            const nextValue = e.target.value;
+            onMedicineChange(index, { kindNameInput: nextValue, showKindSuggestions: true });
+
+            const exactKind = kinds.find(
+              (k) => (k.kindName?.toLowerCase() || "") === nextValue.trim().toLowerCase()
+            );
+
+            if (exactKind) {
+              onMedicineChange(index, { kindId: exactKind._id });
+            } else {
+              onMedicineChange(index, { kindId: "" });
+            }
           }}
+<<<<<<< HEAD
           onFocus={() => onMedicineChange(index, "showKindSuggestions", true)}
           className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
+=======
+          onFocus={() => onMedicineChange(index, { showKindSuggestions: true })}
+          className="pl-9 bg-white border-slate-200 rounded-lg"
+>>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
           autoComplete="off"
           disabled={!medItem.medicineId}
         />
       </div>
+<<<<<<< HEAD
       {listOpen && kinds.length > 0 && (
         <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
           {kinds
@@ -193,6 +263,26 @@ function DispensingKindField({
                   onMedicineChange(index, "kindId", kind._id);
                   onMedicineChange(index, "kindNameInput", kind.kindName);
                   onMedicineChange(index, "showKindSuggestions", false);
+=======
+      {listOpen && (
+        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+          {filteredKinds.length === 0 ? (
+            <div className="p-3 text-sm text-slate-500">No matching kind found.</div>
+          ) : (
+            filteredKinds.map((kind) => (
+              <div
+                key={kind._id}
+                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
+                onMouseDown={(e) => {
+                  console.log('Selecting kind:', kind._id, kind.kindName);
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onMedicineChange(index, {
+                    kindId: kind._id,
+                    kindNameInput: kind.kindName,
+                    showKindSuggestions: false,
+                  });
+>>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
                 }}
               >
                 <div className="flex justify-between items-center">
@@ -203,7 +293,7 @@ function DispensingKindField({
                   <Badge variant="secondary">Stock: {kind.quantity}</Badge>
                 </div>
               </div>
-            ))}
+            ))) }
         </div>
       )}
     </div>
@@ -271,12 +361,11 @@ export function DispensingControl() {
 
   const handleMedicationChange = (
     index: number,
-    field: keyof MedLine,
-    value: string | boolean
+    updates: Partial<MedLine>
   ) => {
-    const list = [...medsToDispense];
-    list[index] = { ...list[index], [field]: value };
-    setMedsToDispense(list);
+    setMedsToDispense((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, ...updates } : item))
+    );
   };
 
   const handleAddMedicationField = () => {
@@ -322,22 +411,25 @@ export function DispensingControl() {
 
     try {
       setIsMutating(true);
+      const lines = medsToDispense.map((line) => {
+        const qty = parseInt(line.quantity, 10);
+        const medicine = medicines.find((m) => m._id === line.medicineId);
+        const kind = medicine?.kinds?.find((k) => k._id === line.kindId);
+        return {
+          kindId: line.kindId,
+          quantity: qty,
+          notes: `Dispensed from ${medicine?.name} - ${kind?.kindName}`,
+        };
+      });
       await runWithToast(async () => {
-        for (const line of medsToDispense) {
-          const qty = parseInt(line.quantity, 10);
-          const medicine = medicines.find((m) => m._id === line.medicineId);
-          const kind = medicine?.kinds?.find((k) => k._id === line.kindId);
-          await dispatch(
-            dispenseMedicine({
-              patientId: selectedPatientId,
-              patientName,
-              patientCode: selectedPatient?.patientCode,
-              kindId: line.kindId,
-              quantity: qty,
-              notes: `Dispensed from ${medicine?.name} - ${kind?.kindName}`,
-            })
-          ).unwrap();
-        }
+        await dispatch(
+          dispenseMedicine({
+            patientId: selectedPatientId,
+            patientName,
+            patientCode: selectedPatient?.patientCode,
+            lines,
+          })
+        ).unwrap();
       }, {
         loading: "Dispensing medicines...",
         success: "Dispensed",
@@ -441,6 +533,7 @@ export function DispensingControl() {
                 <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                   <Plus className="w-4 h-4 mr-2" /> Dispense medicine
                 </Button>
+<<<<<<< HEAD
               </DrawerTrigger>
               <DrawerContent fullscreen className="p-0 gap-0">
                 <div className="bg-white dark:bg-slate-900 w-full h-full overflow-hidden flex flex-col">
@@ -451,6 +544,13 @@ export function DispensingControl() {
                       </Button>
                     </div>
                     <div className="p-3 bg-green-50 dark:bg-emerald-500/15 rounded-full mb-2">
+=======
+              </DialogTrigger>
+              <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none bg-slate-950/95 backdrop-blur-sm p-0 flex items-center justify-center z-50">
+                <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
+                  <DialogHeader className="px-8 py-6 border-b border-slate-100 bg-white items-center">
+                    <div className="p-3 bg-green-50 rounded-full mb-2">
+>>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
                       <Pill className="w-6 h-6 text-primary" />
                     </div>
                     <DrawerTitle className="text-2xl font-bold text-slate-900 dark:text-slate-100">
@@ -556,11 +656,7 @@ export function DispensingControl() {
                                 type="number"
                                 value={medItem.quantity}
                                 onChange={(e) =>
-                                  handleMedicationChange(
-                                    index,
-                                    "quantity",
-                                    e.target.value
-                                  )
+                                  handleMedicationChange(index, { quantity: e.target.value })
                                 }
                                 className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
                                 placeholder="0"

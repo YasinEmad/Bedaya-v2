@@ -7,7 +7,7 @@ type DashboardDomain = 'patients' | 'labs' | 'pharmacy' | 'clinics';
 
 const DEBOUNCE_MS = 400;
 
-const domainToQueryKey: Record<DashboardDomain, unknown> = {
+const domainToQueryKey: Record<DashboardDomain, readonly unknown[]> = {
   patients: queryKeys.patients.all,
   labs: queryKeys.labs.all,
   pharmacy: queryKeys.pharmacy.all,

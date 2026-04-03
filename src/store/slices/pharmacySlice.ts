@@ -93,11 +93,11 @@ export interface DispenseMedicineData {
   patientId: string;
   patientName: string;
   patientCode?: string;
-  kindId: string;
-  quantity: number;
-  dosage?: string;
-  instructions?: string;
-  notes?: string;
+  lines: Array<{
+    kindId: string;
+    quantity: number;
+    notes?: string;
+  }>;
 }
 
 interface PharmacyState {
@@ -452,17 +452,20 @@ const pharmacySlice = createSlice({
       })
       .addCase(dispenseMedicine.fulfilled, (state, action) => {
         state.loading = false;
-        state.dispensingHistory.unshift(action.payload.data);
-        // Backend handles stock deduction, but update locally if needed
-        const dispensedRecord = action.payload.data;
-        state.medicines.forEach(medicine => {
-          if (medicine.kinds) {
-            const kind = medicine.kinds.find(k => k._id === dispensedRecord.kindId);
-            if (kind) {
-              kind.quantity -= dispensedRecord.quantity;
-            }
-          }
-        });
+        const dispensedRecords = action.payload.data;
+        if (Array.isArray(dispensedRecords)) {
+          state.dispensingHistory.unshift(...dispensedRecords);
+          dispensedRecords.forEach(dispensedRecord => {
+            state.medicines.forEach(medicine => {
+              if (medicine.kinds) {
+                const kind = medicine.kinds.find(k => k._id === dispensedRecord.kindId);
+                if (kind) {
+                  kind.quantity -= dispensedRecord.quantity;
+                }
+              }
+            });
+          });
+        }
       })
       .addCase(dispenseMedicine.rejected, (state, action) => {
         state.loading = false;

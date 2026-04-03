@@ -61,6 +61,7 @@ export interface CreateClinicVisitData {
   doctorName: string;
   status: ClinicVisit['status'];
   vitals?: ClinicVisit['vitals'];
+  visitDate?: string;
 }
 
 interface ClinicsState {
