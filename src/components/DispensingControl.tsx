@@ -111,18 +111,12 @@ function DispensingMedicineField({
               });
             }
           }}
-<<<<<<< HEAD
-          onFocus={() => onMedicineChange(index, "showMedicineSuggestions", true)}
-          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
-=======
           onFocus={() => onMedicineChange(index, { showMedicineSuggestions: true })}
-          className="pl-9 bg-white border-slate-200 rounded-lg"
->>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
+          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
           autoComplete="off"
         />
       </div>
       {listOpen && (
-<<<<<<< HEAD
         <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
           {medicines
             .filter(
@@ -138,23 +132,7 @@ function DispensingMedicineField({
               <div
                 key={med._id}
                 className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
-                onMouseDown={() => {
-                  onMedicineChange(index, "medicineId", med._id);
-                  onMedicineChange(index, "medicineNameInput", med.name);
-                  onMedicineChange(index, "showMedicineSuggestions", false);
-                  onMedicineChange(index, "kindId", "");
-                  onMedicineChange(index, "kindNameInput", "");
-=======
-        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-          {filteredMedicines.length === 0 ? (
-            <div className="p-3 text-sm text-slate-500">No matching medicine found.</div>
-          ) : (
-            filteredMedicines.map((med) => (
-              <div
-                key={med._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
                 onMouseDown={(e) => {
-                  console.log('Selecting medicine:', med._id, med.name);
                   e.preventDefault();
                   e.stopPropagation();
                   onMedicineChange(index, {
@@ -164,7 +142,6 @@ function DispensingMedicineField({
                     kindId: "",
                     kindNameInput: "",
                   });
->>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
                 }}
               >
                 <div className="flex justify-between items-center">
@@ -175,8 +152,7 @@ function DispensingMedicineField({
                   <Badge variant="secondary">{med.kinds?.length || 0} kinds</Badge>
                 </div>
               </div>
-            ))
-          )}
+            ))}
         </div>
       )}
     </div>
@@ -235,18 +211,12 @@ function DispensingKindField({
               onMedicineChange(index, { kindId: "" });
             }
           }}
-<<<<<<< HEAD
-          onFocus={() => onMedicineChange(index, "showKindSuggestions", true)}
-          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
-=======
           onFocus={() => onMedicineChange(index, { showKindSuggestions: true })}
-          className="pl-9 bg-white border-slate-200 rounded-lg"
->>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
+          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
           autoComplete="off"
           disabled={!medItem.medicineId}
         />
       </div>
-<<<<<<< HEAD
       {listOpen && kinds.length > 0 && (
         <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
           {kinds
@@ -259,22 +229,7 @@ function DispensingKindField({
               <div
                 key={kind._id}
                 className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
-                onMouseDown={() => {
-                  onMedicineChange(index, "kindId", kind._id);
-                  onMedicineChange(index, "kindNameInput", kind.kindName);
-                  onMedicineChange(index, "showKindSuggestions", false);
-=======
-      {listOpen && (
-        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-          {filteredKinds.length === 0 ? (
-            <div className="p-3 text-sm text-slate-500">No matching kind found.</div>
-          ) : (
-            filteredKinds.map((kind) => (
-              <div
-                key={kind._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-0"
                 onMouseDown={(e) => {
-                  console.log('Selecting kind:', kind._id, kind.kindName);
                   e.preventDefault();
                   e.stopPropagation();
                   onMedicineChange(index, {
@@ -282,7 +237,6 @@ function DispensingKindField({
                     kindNameInput: kind.kindName,
                     showKindSuggestions: false,
                   });
->>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
                 }}
               >
                 <div className="flex justify-between items-center">
@@ -293,7 +247,7 @@ function DispensingKindField({
                   <Badge variant="secondary">Stock: {kind.quantity}</Badge>
                 </div>
               </div>
-            ))) }
+            ))}
         </div>
       )}
     </div>
@@ -533,7 +487,6 @@ export function DispensingControl() {
                 <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                   <Plus className="w-4 h-4 mr-2" /> Dispense medicine
                 </Button>
-<<<<<<< HEAD
               </DrawerTrigger>
               <DrawerContent fullscreen className="p-0 gap-0">
                 <div className="bg-white dark:bg-slate-900 w-full h-full overflow-hidden flex flex-col">
@@ -544,13 +497,6 @@ export function DispensingControl() {
                       </Button>
                     </div>
                     <div className="p-3 bg-green-50 dark:bg-emerald-500/15 rounded-full mb-2">
-=======
-              </DialogTrigger>
-              <DialogContent className="fixed inset-0 w-screen h-screen max-w-none rounded-none bg-slate-950/95 backdrop-blur-sm p-0 flex items-center justify-center z-50">
-                <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
-                  <DialogHeader className="px-8 py-6 border-b border-slate-100 bg-white items-center">
-                    <div className="p-3 bg-green-50 rounded-full mb-2">
->>>>>>> 56cba23 (Improve dispensing dropdown reliability and update related modules)
                       <Pill className="w-6 h-6 text-primary" />
                     </div>
                     <DrawerTitle className="text-2xl font-bold text-slate-900 dark:text-slate-100">
