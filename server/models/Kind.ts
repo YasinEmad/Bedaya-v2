@@ -68,5 +68,6 @@ export function initKind(sequelize: Sequelize) {
   );
 
   // Set up foreign key relationship
+  Medicine.hasMany(Kind, { foreignKey: 'medicineId', as: 'kinds' });
   Kind.belongsTo(Medicine, { foreignKey: 'medicineId', as: 'medicine' });
 }

@@ -12,7 +12,7 @@ export const sequelize = new Sequelize(
     logging: false,
     pool: {
       min: 25,
-      max: 100,
+      max: 300,
     },
     dialectOptions:
       process.env.DB_SSL === 'true'

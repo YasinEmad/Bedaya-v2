@@ -582,24 +582,17 @@ async function createStockMovement(params: {
 
 router.get('/pharmacy/medicines', async (_req: Request, res: Response) => {
   try {
-    const medicines = await Medicine.findAll({ order: [['createdAt', 'DESC']] });
-    const medicineIds = medicines.map((med) => String(med._id));
-    const kinds = medicineIds.length
-      ? await Kind.findAll({ where: { medicineId: { [Op.in]: medicineIds } } })
-      : [];
-
-    const kindsByMedicineId = new Map<string, ReturnType<Kind['toJSON']>[]>();
-    for (const kind of kinds) {
-      const medicineId = String(kind.medicineId);
-      const list = kindsByMedicineId.get(medicineId) ?? [];
-      list.push(kind.toJSON());
-      kindsByMedicineId.set(medicineId, list);
-    }
-
-    const result = medicines.map((med) => ({
-      ...med.toJSON(),
-      kinds: kindsByMedicineId.get(String(med._id)) ?? [],
-    }));
+    const medicines = await Medicine.findAll({
+      order: [['createdAt', 'DESC']],
+      include: [{ model: Kind, as: 'kinds', required: false }],
+    });
+    const result = medicines.map((med) => {
+      const row = med.toJSON() as Record<string, unknown>;
+      return {
+        ...row,
+        kinds: Array.isArray(row.kinds) ? row.kinds : [],
+      };
+    });
     return ok(res, result);
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
