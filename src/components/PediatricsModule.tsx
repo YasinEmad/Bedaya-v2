@@ -10,6 +10,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import { createPediatricPatient, deletePediatricPatient } from "../store/slices/patientsSlice";
 import { queryKeys, usePediatricPatientsQuery } from "../lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "../lib/api";
 import {
   UserPlus,
   Baby,
@@ -32,6 +33,26 @@ export function PediatricsModule() {
   const error = pediatricPatientsQuery.error ? (pediatricPatientsQuery.error as Error).message : null;
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
+
+  useEffect(() => {
+    const totalPages = pediatricPagination?.pages ?? 0;
+    if (totalPages <= 0) return;
+
+    [1, 2].forEach((offset) => {
+      const nextPage = currentPage + offset;
+      if (nextPage > totalPages) return;
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.patients.pediatrics({ page: nextPage, limit: pageSize, search: "" }),
+        queryFn: async () => {
+          const res = await apiFetch(
+            `/api/v1/patients/pediatrics?page=${nextPage}&limit=${pageSize}&search=`
+          );
+          if (!res.ok) throw new Error("Failed to fetch pediatric patients");
+          return res.json();
+        },
+      });
+    });
+  }, [currentPage, pageSize, pediatricPagination?.pages, queryClient]);
 
   const handleSubmit = async (formData: any) => {
     setIsMutating(true);

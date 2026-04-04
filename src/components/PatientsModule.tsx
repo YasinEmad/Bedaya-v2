@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
@@ -56,6 +56,26 @@ export function AdultsModule() {
       return true;
     });
   }, [adultPatients]);
+
+  useEffect(() => {
+    const totalPages = adultPagination?.pages ?? 0;
+    if (totalPages <= 0) return;
+
+    [1, 2].forEach((offset) => {
+      const nextPage = currentPage + offset;
+      if (nextPage > totalPages) return;
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.patients.adults({ page: nextPage, limit: pageSize, search: "" }),
+        queryFn: async () => {
+          const res = await apiFetch(
+            `/api/v1/patients/adults?page=${nextPage}&limit=${pageSize}&search=`
+          );
+          if (!res.ok) throw new Error("Failed to fetch adult patients");
+          return res.json();
+        },
+      });
+    });
+  }, [currentPage, pageSize, adultPagination?.pages, queryClient]);
 
   // Build "Clinics Referred To" from real clinic visits.
   // Your embedded DB stores referrals inside clinic visits; `patient.referrals`
