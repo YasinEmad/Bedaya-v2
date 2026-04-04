@@ -521,7 +521,12 @@ export function InventoryControl() {
                 <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto bg-white dark:bg-slate-900">
                   <DrawerHeader>
                     <div className="flex items-center justify-between">
-                      <DrawerTitle>Add Kind to Existing Medicine</DrawerTitle>
+                      <div>
+                        <DrawerTitle>Add Kind to Existing Medicine</DrawerTitle>
+                        <DrawerDescription>
+                          Select a medicine, then add a new kind with stock and pricing details.
+                        </DrawerDescription>
+                      </div>
                       <Button variant="ghost" size="icon" onClick={() => setIsAddKindOpen(false)}>
                         <X className="w-5 h-5" />
                       </Button>
