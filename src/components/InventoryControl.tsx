@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
@@ -50,6 +50,8 @@ export function InventoryControl() {
   const [stockDialog, setStockDialog] = useState<{ kindId: string; kindName: string; current: number } | null>(null);
   const [newStock, setNewStock] = useState("");
   const [isMutating, setIsMutating] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   const [medicineForm, setMedicineForm] = useState<CreateMedicineData>({
     barcode: "",
@@ -68,6 +70,22 @@ export function InventoryControl() {
   useEffect(() => {
     dispatch(fetchMedicines());
   }, [dispatch]);
+
+  const totalPages = useMemo(
+    () => Math.max(1, Math.ceil(medicines.length / pageSize)),
+    [medicines.length]
+  );
+
+  const paginatedMedicines = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return medicines.slice(startIndex, startIndex + pageSize);
+  }, [medicines, currentPage]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const handleAddMedicine = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -643,7 +661,7 @@ export function InventoryControl() {
             <p className="text-center text-slate-400 py-8">No medicines in inventory</p>
           ) : (
             <div className="space-y-4">
-              {medicines.map((medicine) => (
+              {paginatedMedicines.map((medicine) => (
                 <div
                   key={medicine._id}
                   className="border border-slate-200 rounded-lg p-4 hover:bg-slate-50"
@@ -727,6 +745,35 @@ export function InventoryControl() {
                   )}
                 </div>
               ))}
+              <div className="flex items-center justify-between pt-2">
+                <p className="text-xs text-slate-500">
+                  Showing {(currentPage - 1) * pageSize + 1} to{" "}
+                  {Math.min(currentPage * pageSize, medicines.length)} of {medicines.length}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-xs text-slate-600">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </CardContent>

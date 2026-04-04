@@ -45,11 +45,21 @@ export function AdultsModule() {
     : null;
   const adultPagination = adultPatientsQuery.data?.pagination;
 
+  const uniqueAdultsForClinicQueries = useMemo(() => {
+    const seen = new Set<string>();
+    return adultPatients.filter((p) => {
+      const id = String(p._id ?? '');
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }, [adultPatients]);
+
   // Build "Clinics Referred To" from real clinic visits.
   // Your embedded DB stores referrals inside clinic visits; `patient.referrals`
   // may be stale/false, so we derive from `/api/v1/clinics/patient/:patientId`.
   const clinicVisitsQueries = useQueries({
-    queries: adultPatients.map((p) => ({
+    queries: uniqueAdultsForClinicQueries.map((p) => ({
       queryKey: queryKeys.clinics.patient(p._id),
       enabled: !!p._id,
       queryFn: async () => {
@@ -64,14 +74,17 @@ export function AdultsModule() {
 
   const clinicsByPatientId = useMemo(() => {
     const map = new Map<string, string[]>();
-    adultPatients.forEach((p, idx) => {
+    uniqueAdultsForClinicQueries.forEach((p, idx) => {
       const visits = (clinicVisitsQueries[idx]?.data ?? []) as ClinicVisit[];
       const types = new Set(visits.map((v) => v.clinicType));
       const names = Array.from(types).map((t) => CLINIC_TYPE_NAME[t] ?? t);
       map.set(p._id, names);
     });
+    adultPatients.forEach((p) => {
+      if (!map.has(p._id)) map.set(p._id, []);
+    });
     return map;
-  }, [adultPatients, clinicVisitsQueries]);
+  }, [adultPatients, uniqueAdultsForClinicQueries, clinicVisitsQueries]);
 
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
