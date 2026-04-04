@@ -6,9 +6,24 @@ import { Drawer as DrawerPrimitive } from "vaul";
 import { cn } from "./utils";
 
 function Drawer({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  return <DrawerPrimitive.Root data-slot="drawer" {...props} />;
+  return (
+    <DrawerPrimitive.Root
+      data-slot="drawer"
+      onOpenChange={(open) => {
+        if (open && typeof document !== "undefined") {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement) {
+            active.blur();
+          }
+        }
+        onOpenChange?.(open);
+      }}
+      {...props}
+    />
+  );
 }
 
 function DrawerTrigger({
