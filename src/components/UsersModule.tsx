@@ -7,6 +7,7 @@ import { Checkbox } from '@ui/checkbox';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -226,6 +227,11 @@ export function UsersModule() {
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? 'Edit user' : 'New user'}</DialogTitle>
+            <DialogDescription>
+              {editing
+                ? 'Update user profile, password, and permissions.'
+                : 'Create a new user account and assign access permissions.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
