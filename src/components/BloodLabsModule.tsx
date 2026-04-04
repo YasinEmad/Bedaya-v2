@@ -35,6 +35,7 @@ import {
     SelectContent,
     SelectItem,
 } from "@ui/select";
+import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { Separator } from "@ui/separator";
 import { Loader2, X } from "lucide-react";
 import { resolvePatientCode } from "../utils/patientDisplay";
@@ -359,7 +360,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                             <div className="flex flex-col gap-4 py-4 w-full">
                                 <div className="flex items-center gap-4">
                                     <Label className="text-left w-40">Patient</Label>
-                                    <Select
+                                    <PatientSelectCombobox
                                         value={bloodPatientId}
                                         onValueChange={(id) => {
                                             setBloodPatientId(id);
@@ -368,18 +369,10 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                                             );
                                             if (p) setBloodPatientName(p.patientName);
                                         }}
-                                    >
-                                        <SelectTrigger className="flex-1">
-                                            <SelectValue placeholder="Select patient" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {patientOptions.map((o) => (
-                                                <SelectItem key={o.id} value={o.id}>
-                                                    {o.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                        options={patientOptions}
+                                        placeholder="Select patient"
+                                        triggerClassName="flex-1"
+                                    />
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <Label htmlFor="blood-patient-name" className="text-left w-40">

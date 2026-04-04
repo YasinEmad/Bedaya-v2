@@ -46,6 +46,13 @@ export interface DispensingRecord {
   notes?: string;
 }
 
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
 export interface PharmacyStatistics {
   totalMedicines: number;
   totalKinds: number;
@@ -100,9 +107,16 @@ export interface DispenseMedicineData {
   }>;
 }
 
+export interface UpdateDispensingData {
+  dispensingId: string;
+  quantity: number;
+  notes?: string;
+}
+
 interface PharmacyState {
   medicines: Medicine[];
   dispensingHistory: DispensingRecord[];
+  dispensingPagination: PaginationMeta;
   selectedMedicine: Medicine | null;
   statistics: PharmacyStatistics | null;
   loading: boolean;
@@ -135,8 +149,8 @@ export const fetchLowStockMedicines = createAsyncThunk(
 
 export const fetchDispensingHistory = createAsyncThunk(
   'pharmacy/fetchDispensingHistory',
-  async () => {
-    const response = await apiFetch('/api/v1/pharmacy/dispensing/history');
+  async ({ page = 1, limit = 50 }: { page?: number; limit?: number } = {}) => {
+    const response = await apiFetch(`/api/v1/pharmacy/dispensing/history?page=${page}&limit=${limit}`);
     if (!response.ok) throw new Error('Failed to fetch dispensing history');
     return response.json();
   }
@@ -227,6 +241,30 @@ export const dispenseMedicine = createAsyncThunk(
   }
 );
 
+export const updateDispensing = createAsyncThunk(
+  'pharmacy/updateDispensing',
+  async ({ dispensingId, quantity, notes }: UpdateDispensingData) => {
+    const response = await apiFetch(`/api/v1/pharmacy/dispensing/${dispensingId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quantity, notes }),
+    });
+    if (!response.ok) throw new Error('Failed to update dispensing');
+    return response.json();
+  }
+);
+
+export const deleteDispensing = createAsyncThunk(
+  'pharmacy/deleteDispensing',
+  async (dispensingId: string) => {
+    const response = await apiFetch(`/api/v1/pharmacy/dispensing/${dispensingId}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) throw new Error('Failed to delete dispensing');
+    return { dispensingId, response: await response.json() };
+  }
+);
+
 export const deleteMedicine = createAsyncThunk(
   'pharmacy/deleteMedicine',
   async (id: string) => {
@@ -241,6 +279,7 @@ export const deleteMedicine = createAsyncThunk(
 const initialState: PharmacyState = {
   medicines: [],
   dispensingHistory: [],
+  dispensingPagination: { total: 0, page: 1, limit: 50, pages: 1 },
   selectedMedicine: null,
   statistics: null,
   loading: false,
@@ -266,6 +305,7 @@ const pharmacySlice = createSlice({
     resetPharmacy: (state) => {
       state.medicines = [];
       state.dispensingHistory = [];
+      state.dispensingPagination = { total: 0, page: 1, limit: 50, pages: 1 };
       state.selectedMedicine = null;
       state.statistics = null;
       state.filters = { search: '' };
@@ -310,6 +350,8 @@ const pharmacySlice = createSlice({
       .addCase(fetchDispensingHistory.fulfilled, (state, action) => {
         state.loading = false;
         state.dispensingHistory = action.payload.data;
+        state.dispensingPagination =
+          action.payload.pagination || state.dispensingPagination;
       })
       .addCase(fetchDispensingHistory.rejected, (state, action) => {
         state.loading = false;
@@ -470,6 +512,32 @@ const pharmacySlice = createSlice({
       .addCase(dispenseMedicine.rejected, (state, action) => {
         state.loading = false;
         state.error = action.error.message || 'Failed to dispense medicine';
+      })
+
+      // Update Dispensing
+      .addCase(updateDispensing.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateDispensing.fulfilled, (state) => {
+        state.loading = false;
+      })
+      .addCase(updateDispensing.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to update dispensing';
+      })
+
+      // Delete Dispensing
+      .addCase(deleteDispensing.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(deleteDispensing.fulfilled, (state) => {
+        state.loading = false;
+      })
+      .addCase(deleteDispensing.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to delete dispensing';
       })
 
       // Delete Medicine

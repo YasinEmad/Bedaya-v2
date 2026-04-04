@@ -125,12 +125,14 @@ const CLINIC_TYPE_TO_REFERRAL_KEY: Record<ClinicVisit["clinicType"], string> = {
 export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
-  const { statistics, clinicVisits, loading } = useAppSelector((s) => s.clinics);
+  const { statistics, clinicVisits, clinicVisitsPagination, loading } = useAppSelector((s) => s.clinics);
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
   const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
+  const [clinicPage, setClinicPage] = useState(1);
   const [editingVisit, setEditingVisit] = useState<ClinicVisit | null>(null);
   const [formSeed, setFormSeed] = useState<ClinicVisitFormSeed | null>(null);
+  const CLINIC_PAGE_SIZE = 50;
 
   useEffect(() => {
     dispatch(fetchClinicStatistics());
@@ -139,10 +141,14 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   }, [dispatch]);
 
   useEffect(() => {
+    setClinicPage(1);
+  }, [activeClinic]);
+
+  useEffect(() => {
     if (isClinicType(activeClinic)) {
-      dispatch(fetchClinicVisitsByType(activeClinic));
+      dispatch(fetchClinicVisitsByType({ clinicType: activeClinic, page: clinicPage, limit: CLINIC_PAGE_SIZE }));
     }
-  }, [activeClinic, dispatch]);
+  }, [activeClinic, clinicPage, dispatch]);
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
@@ -157,8 +163,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       ),
       name: v.patientName,
       time: formatLocalDateTime(v.visitDate || v.createdAt),
-      diagnosis: v.diagnosis.join(', '),
-      treatment: v.treatment.join(', '),
+      diagnosis: Array.isArray(v.diagnosis) ? v.diagnosis : [],
+      treatment: Array.isArray(v.treatment) ? v.treatment : [],
       patientId: v.patientId,
       clinicType: v.clinicType,
     }));
@@ -208,8 +214,10 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       key: "diagnosis",
       header: "Diagnosis",
       width: "flex-1",
-      render: (value: string) => (
-        <span className="text-sm text-slate-700">{value}</span>
+      render: (value: string[]) => (
+        <span className="text-sm text-slate-700">
+          {Array.isArray(value) && value.length > 0 ? value.join(", ") : "—"}
+        </span>
       ),
     },
     {
@@ -217,17 +225,20 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       header: "Treatment",
       width: "flex-1",
       sortable: false,
-      render: (value: string) => (
+      render: (value: string[]) => (
         <div className="flex flex-wrap gap-1.5">
-          {value.split(",").map((treatment, idx) => (
+          {(Array.isArray(value) ? value : []).map((treatment, idx) => (
             <Badge
               key={idx}
               variant="outline"
               className="text-xs bg-green-50 text-green-700 border-green-200"
             >
-              {treatment.trim()}
+              {treatment}
             </Badge>
           ))}
+          {(!Array.isArray(value) || value.length === 0) && (
+            <span className="text-sm text-slate-500">—</span>
+          )}
         </div>
       ),
     },
@@ -324,7 +335,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       dispatch(fetchClinicStatistics());
       // Re-fetch visits after brief delay to ensure persistence
       setTimeout(() => {
-        dispatch(fetchClinicVisitsByType(selectedClinic.id));
+        dispatch(fetchClinicVisitsByType({ clinicType: selectedClinic.id, page: clinicPage, limit: CLINIC_PAGE_SIZE }));
       }, 800);
     } catch {
       // toast handled by helper
@@ -371,7 +382,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       );
       if (selectedClinic) {
         dispatch(fetchClinicStatistics());
-        dispatch(fetchClinicVisitsByType(selectedClinic.id));
+        dispatch(fetchClinicVisitsByType({ clinicType: selectedClinic.id, page: clinicPage, limit: CLINIC_PAGE_SIZE }));
       }
     } catch {
       // toast handled by helper
@@ -444,6 +455,13 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               <DataTable
                 columns={patientColumns}
                 data={visitRows}
+                searchable={false}
+                manualPagination
+                pageSize={CLINIC_PAGE_SIZE}
+                currentPage={clinicVisitsPagination.page || clinicPage}
+                totalPages={clinicVisitsPagination.pages || 1}
+                totalItems={clinicVisitsPagination.total || visitRows.length}
+                onPageChange={(page) => setClinicPage(page)}
                 onRowClick={canEdit ? handleVisitRowClick : undefined}
               />
             )}

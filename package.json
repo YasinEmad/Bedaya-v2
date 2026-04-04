@@ -4,6 +4,7 @@
       "private": true,
       "type": "module",
       "dependencies": {
+            "@faker-js/faker": "^10.4.0",
             "@hookform/resolvers": "^5.2.2",
             "@radix-ui/react-accordion": "^1.2.3",
             "@radix-ui/react-alert-dialog": "^1.1.6",
@@ -115,6 +116,9 @@
             "test:vitest": "vitest run",
             "test:node": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs run",
             "test:node:watch": "C:\\PROGRA~1\\nodejs\\node.exe ./node_modules/vitest/vitest.mjs",
-            "seed:admin": "bun ./seed-admin.ts"
+            "seed:admin": "bun ./seed-admin.ts",
+            "seed:full": "bun ./seed-full.ts",
+            "seed:massive": "bun ./seed-massive.ts --profile large_200k",
+            "seed:massive:dry": "bun ./seed-massive.ts --profile large_200k --dry"
       }
 }

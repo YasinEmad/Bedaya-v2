@@ -32,6 +32,12 @@ interface DataTableProps {
   searchable?: boolean;
   className?: string;
   onRowClick?: (row: any) => void;
+  tableLayout?: "fixed" | "auto";
+  manualPagination?: boolean;
+  currentPage?: number;
+  totalPages?: number;
+  totalItems?: number;
+  onPageChange?: (page: number) => void;
 }
 
 export function DataTable({ 
@@ -40,9 +46,15 @@ export function DataTable({
   pageSize = 10, 
   searchable = true,
   className = "",
-  onRowClick
+  onRowClick,
+  tableLayout = "auto",
+  manualPagination = false,
+  currentPage: controlledPage = 1,
+  totalPages: controlledTotalPages = 1,
+  totalItems: controlledTotalItems,
+  onPageChange,
 }: DataTableProps) {
-  const [currentPage, setCurrentPage] = useState(1);
+  const [localCurrentPage, setLocalCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -90,11 +102,22 @@ export function DataTable({
 
   // Paginate data
   const paginatedData = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
+    if (manualPagination) return sortedData;
+    const startIndex = (localCurrentPage - 1) * pageSize;
     return sortedData.slice(startIndex, startIndex + pageSize);
-  }, [sortedData, currentPage, pageSize]);
+  }, [sortedData, localCurrentPage, pageSize, manualPagination]);
 
-  const totalPages = Math.ceil(sortedData.length / pageSize);
+  const currentPage = manualPagination ? controlledPage : localCurrentPage;
+  const totalPages = manualPagination ? controlledTotalPages : Math.ceil(sortedData.length / pageSize);
+  const totalItems = manualPagination ? (controlledTotalItems ?? sortedData.length) : sortedData.length;
+
+  const changePage = (nextPage: number) => {
+    if (manualPagination) {
+      onPageChange?.(nextPage);
+      return;
+    }
+    setLocalCurrentPage(nextPage);
+  };
 
   const handleSort = (key: string) => {
     setSortConfig(current => {
@@ -107,7 +130,7 @@ export function DataTable({
 
   const handleFilter = (key: string, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
-    setCurrentPage(1); // Reset to first page when filtering
+    if (!manualPagination) setLocalCurrentPage(1); // Reset to first page when filtering
   };
 
   const clearFilter = (key: string) => {
@@ -156,7 +179,7 @@ export function DataTable({
             </Badge>
           ))}
           <div className="text-xs text-slate-500">
-            {sortedData.length} of {data.length} items
+            {sortedData.length} of {totalItems} items
           </div>
         </div>
       </div>
@@ -164,7 +187,7 @@ export function DataTable({
       {/* Table */}
       <div className="border border-slate-200 rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full table-fixed">
+          <table className={`w-full ${tableLayout === "auto" ? "table-auto" : "table-fixed"}`}>
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
                 {columns.map((column) => (
@@ -232,7 +255,7 @@ export function DataTable({
       {totalPages > 1 && (
         <div className="flex items-center justify-between">
           <div className="text-xs text-slate-600">
-            Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, sortedData.length)} of {sortedData.length} entries
+            Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalItems)} of {totalItems} entries
           </div>
           
           <div className="flex items-center gap-1">
@@ -240,7 +263,7 @@ export function DataTable({
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
-              onClick={() => setCurrentPage(1)}
+              onClick={() => changePage(1)}
               disabled={currentPage === 1}
             >
               <ChevronsLeft className="w-3 h-3" />
@@ -249,7 +272,7 @@ export function DataTable({
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
-              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              onClick={() => changePage(Math.max(1, currentPage - 1))}
               disabled={currentPage === 1}
             >
               <ChevronLeft className="w-3 h-3" />
@@ -274,7 +297,7 @@ export function DataTable({
                     variant={currentPage === pageNum ? "default" : "outline"}
                     size="sm"
                     className="h-7 w-7 p-0 text-xs"
-                    onClick={() => setCurrentPage(pageNum)}
+                    onClick={() => changePage(pageNum)}
                   >
                     {pageNum}
                   </Button>
@@ -286,7 +309,7 @@ export function DataTable({
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
-              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              onClick={() => changePage(Math.min(totalPages, currentPage + 1))}
               disabled={currentPage === totalPages}
             >
               <ChevronRight className="w-3 h-3" />
@@ -295,7 +318,7 @@ export function DataTable({
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
-              onClick={() => setCurrentPage(totalPages)}
+              onClick={() => changePage(totalPages)}
               disabled={currentPage === totalPages}
             >
               <ChevronsRight className="w-3 h-3" />

@@ -95,6 +95,13 @@ export interface LabStatistics {
   }>;
 }
 
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
 export interface CreateLabTestData {
   patientId: string;
   patientName: string;
@@ -115,6 +122,7 @@ export interface CreateLabTestData {
 interface LabsState {
   labTests: LabTest[];
   recentTests: LabTest[];
+  recentTestsPagination: PaginationMeta;
   selectedTest: LabTest | null;
   statistics: LabStatistics | null;
   loading: boolean;
@@ -142,8 +150,8 @@ export const fetchLabTestsByPatient = createAsyncThunk(
 
 export const fetchRecentLabTests = createAsyncThunk(
   'labs/fetchRecentLabTests',
-  async () => {
-    const response = await apiFetch('/api/v1/labs/recent');
+  async ({ page = 1, limit = 50 }: { page?: number; limit?: number } = {}) => {
+    const response = await apiFetch(`/api/v1/labs/recent?page=${page}&limit=${limit}`);
     if (!response.ok) throw new Error('Failed to fetch recent lab tests');
     return response.json();
   }
@@ -198,6 +206,7 @@ export const deleteLabTest = createAsyncThunk(
 const initialState: LabsState = {
   labTests: [],
   recentTests: [],
+  recentTestsPagination: { total: 0, page: 1, limit: 50, pages: 1 },
   selectedTest: null,
   statistics: null,
   loading: false,
@@ -221,6 +230,7 @@ const labsSlice = createSlice({
     resetLabs: (state) => {
       state.labTests = [];
       state.recentTests = [];
+      state.recentTestsPagination = { total: 0, page: 1, limit: 50, pages: 1 };
       state.selectedTest = null;
       state.statistics = null;
       state.filters = {};
@@ -261,6 +271,8 @@ const labsSlice = createSlice({
       .addCase(fetchRecentLabTests.fulfilled, (state, action) => {
         state.loading = false;
         state.recentTests = action.payload.data;
+        state.recentTestsPagination =
+          action.payload.pagination || state.recentTestsPagination;
       })
       .addCase(fetchRecentLabTests.rejected, (state, action) => {
         state.loading = false;

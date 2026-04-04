@@ -48,6 +48,13 @@ export interface ClinicStatistics {
   }>;
 }
 
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
 export interface CreateClinicVisitData {
   patientId: string;
   patientName: string;
@@ -66,6 +73,7 @@ export interface CreateClinicVisitData {
 
 interface ClinicsState {
   clinicVisits: ClinicVisit[];
+  clinicVisitsPagination: PaginationMeta;
   patientClinicVisits: ClinicVisit[];
   selectedVisit: ClinicVisit | null;
   statistics: ClinicStatistics | null;
@@ -94,8 +102,17 @@ export const fetchPatientClinicVisits = createAsyncThunk(
 
 export const fetchClinicVisitsByType = createAsyncThunk(
   'clinics/fetchClinicVisitsByType',
-  async (clinicType: ClinicVisit['clinicType']) => {
-    const response = await apiFetch(`/api/v1/clinics/type/${clinicType}`);
+  async (
+    args:
+      | ClinicVisit['clinicType']
+      | { clinicType: ClinicVisit['clinicType']; page?: number; limit?: number },
+  ) => {
+    const clinicType = typeof args === 'string' ? args : args.clinicType;
+    const page = typeof args === 'string' ? 1 : (args.page ?? 1);
+    const limit = typeof args === 'string' ? 50 : (args.limit ?? 50);
+    const response = await apiFetch(
+      `/api/v1/clinics/type/${clinicType}?page=${page}&limit=${limit}`,
+    );
     if (!response.ok) throw new Error('Failed to fetch clinic visits by type');
     return response.json();
   }
@@ -158,6 +175,7 @@ export const deleteClinicVisit = createAsyncThunk(
 
 const initialState: ClinicsState = {
   clinicVisits: [],
+  clinicVisitsPagination: { total: 0, page: 1, limit: 50, pages: 1 },
   patientClinicVisits: [],
   selectedVisit: null,
   statistics: null,
@@ -181,6 +199,7 @@ const clinicsSlice = createSlice({
     },
     resetClinics: (state) => {
       state.clinicVisits = [];
+      state.clinicVisitsPagination = { total: 0, page: 1, limit: 50, pages: 1 };
       state.patientClinicVisits = [];
       state.selectedVisit = null;
       state.statistics = null;
@@ -225,6 +244,9 @@ const clinicsSlice = createSlice({
         // Handle both direct array and wrapped data object
         const visitData = Array.isArray(action.payload) ? action.payload : (action.payload?.data || []);
         state.clinicVisits = visitData;
+        if (!Array.isArray(action.payload) && action.payload?.pagination) {
+          state.clinicVisitsPagination = action.payload.pagination;
+        }
       })
       .addCase(fetchClinicVisitsByType.rejected, (state, action) => {
         state.loading = false;

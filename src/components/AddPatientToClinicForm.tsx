@@ -6,13 +6,7 @@ import {
   fetchAdultPatients,
   fetchPediatricPatients,
 } from "../store/slices/patientsSlice";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@ui/select";
+import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
@@ -215,18 +209,14 @@ export function AddPatientToClinicForm({
                             <Label className="text-sm font-medium text-slate-700 mb-2 block">
                                 Patient
                             </Label>
-                            <Select value={selectedPatientId} onValueChange={setSelectedPatientId} disabled={mode === "edit"}>
-                                <SelectTrigger className="h-11">
-                                    <SelectValue placeholder="Select patient" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {patientOptions.map((o) => (
-                                        <SelectItem key={o.id} value={o.id}>
-                                            {o.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <PatientSelectCombobox
+                                value={selectedPatientId}
+                                onValueChange={setSelectedPatientId}
+                                options={patientOptions}
+                                disabled={mode === "edit"}
+                                placeholder="Select patient"
+                                triggerClassName="h-11"
+                            />
                         </div>
 
                         {/* Diagnosis - Tag System */}
@@ -234,7 +224,7 @@ export function AddPatientToClinicForm({
                             <Label className="text-sm font-medium text-slate-700 mb-2 block">
                                 Diagnosis
                             </Label>
-                            <div className="relative">
+                            <div className="relative" ref={diagnosisComboRef}>
                                 <Input
                                     value={diagnosisSearch}
                                     onChange={(e) => {

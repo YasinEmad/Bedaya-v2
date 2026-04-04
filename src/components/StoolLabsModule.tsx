@@ -39,6 +39,7 @@ import {
     SelectContent,
     SelectItem,
 } from "@ui/select";
+import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import ValueSelector from "@ui/ValueSelector";
 
 interface StoolLabsModuleProps {
@@ -303,7 +304,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                             <div className="grid gap-4 py-4 w-full">
                                 <div className="flex items-center gap-4">
                                     <Label className="text-left w-40">Patient</Label>
-                                    <Select
+                                    <PatientSelectCombobox
                                         value={stoolPatientId}
                                         onValueChange={(id) => {
                                             setStoolPatientId(id);
@@ -312,18 +313,10 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                                             );
                                             if (p) setStoolPatientName(p.patientName);
                                         }}
-                                    >
-                                        <SelectTrigger className="flex-1">
-                                            <SelectValue placeholder="Select patient" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {patientOptions.map((o) => (
-                                                <SelectItem key={o.id} value={o.id}>
-                                                    {o.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                        options={patientOptions}
+                                        placeholder="Select patient"
+                                        triggerClassName="flex-1"
+                                    />
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <Label htmlFor="stool-patient-name" className="text-left w-40">

@@ -15,14 +15,8 @@ import {
   DrawerDescription,
   DrawerFooter,
 } from "@ui/drawer";
-import { Pill, Search, Plus, Loader2, X } from "lucide-react";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@ui/select";
+import { Pill, Search, Plus, Loader2, X, Pencil, Trash2 } from "lucide-react";
+import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -31,8 +25,9 @@ import {
   fetchDispensingHistory,
   fetchMedicines,
   dispenseMedicine,
+  updateDispensing,
+  deleteDispensing,
   type Medicine,
-  type Kind,
 } from "../store/slices/pharmacySlice";
 import {
   fetchAdultPatients,
@@ -257,7 +252,7 @@ function DispensingKindField({
 export function DispensingControl() {
   const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
-  const { dispensingHistory, medicines, loading } = useAppSelector(
+  const { dispensingHistory, dispensingPagination, medicines, loading } = useAppSelector(
     (s) => s.pharmacy
   );
   const { adultPatients, pediatricPatients } = useAppSelector(
@@ -266,6 +261,7 @@ export function DispensingControl() {
 
   const [isDispenseDialogOpen, setIsDispenseDialogOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [medsToDispense, setMedsToDispense] = useState<MedLine[]>([
     {
@@ -279,8 +275,13 @@ export function DispensingControl() {
     },
   ]);
 
+  const DISPENSING_PAGE_SIZE = 50;
+
   useEffect(() => {
-    dispatch(fetchDispensingHistory());
+    dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }));
+  }, [dispatch, historyPage]);
+
+  useEffect(() => {
     dispatch(fetchMedicines());
     dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
     dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
@@ -402,7 +403,7 @@ export function DispensingControl() {
           showKindSuggestions: false,
         },
       ]);
-      dispatch(fetchDispensingHistory());
+      dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }));
       dispatch(fetchMedicines());
     } catch {
       // toast handled by helper
@@ -411,22 +412,133 @@ export function DispensingControl() {
     }
   };
 
-  const tableRows = useMemo(
-    () =>
-      dispensingHistory.map((r) => ({
-        patientCode: resolvePatientCode(
-          r.patientId,
-          adultPatients,
-          pediatricPatients,
-          r.patientCode
-        ),
-        patientName: r.patientName,
-        kindName: r.kindName || "Unknown",
-        quantity: r.quantity,
-        dispensedAt: r.dispensedAt,
-      })),
-    [dispensingHistory, adultPatients, pediatricPatients]
-  );
+  const handleEditDispensing = async (
+    dispensingId: string,
+    currentQuantity: number,
+    currentNotes?: string,
+  ) => {
+    const next = window.prompt(
+      "Enter new quantity:",
+      String(currentQuantity),
+    );
+    if (next === null) return;
+    const quantity = Number(next);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      toast.error("Invalid quantity");
+      return;
+    }
+    const notes = window.prompt("Edit notes (optional):", currentNotes ?? "");
+    try {
+      setIsMutating(true);
+      await runWithToast(
+        async () => {
+          await dispatch(
+            updateDispensing({
+              dispensingId,
+              quantity,
+              notes: notes ?? undefined,
+            }),
+          ).unwrap();
+          await dispatch(
+            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }),
+          ).unwrap();
+          await dispatch(fetchMedicines()).unwrap();
+        },
+        {
+          loading: "Updating dispensing...",
+          success: "Dispensing updated",
+          error: "Failed to update dispensing",
+        },
+      );
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleDeleteDispensing = async (dispensingId: string) => {
+    const confirmed = window.confirm(
+      "Delete this dispensing line and restore stock?",
+    );
+    if (!confirmed) return;
+    try {
+      setIsMutating(true);
+      await runWithToast(
+        async () => {
+          await dispatch(deleteDispensing(dispensingId)).unwrap();
+          await dispatch(
+            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }),
+          ).unwrap();
+          await dispatch(fetchMedicines()).unwrap();
+        },
+        {
+          loading: "Removing dispensing...",
+          success: "Dispensing removed",
+          error: "Failed to remove dispensing",
+        },
+      );
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const tableRows = useMemo(() => {
+    const groupedOrders = new Map<
+      string,
+      {
+        patientCode: string;
+        patientName: string;
+        dispensedAt: string;
+        medications: Array<{
+          dispensingId: string;
+          medicineName: string;
+          kindName: string;
+          quantity: number;
+          notes?: string;
+        }>;
+      }
+    >();
+
+    dispensingHistory.forEach((record) => {
+      const patientCode = resolvePatientCode(
+        record.patientId,
+        adultPatients,
+        pediatricPatients,
+        record.patientCode
+      );
+      const orderKey = `${record.patientId || record.patientName}__${record.dispensedAt}`;
+      const existingOrder = groupedOrders.get(orderKey);
+
+      const medicationLine = {
+        dispensingId: record._id,
+        medicineName: record.medicineName || "Unknown medicine",
+        kindName: record.kindName || "Unknown kind",
+        quantity: record.quantity,
+        notes: record.notes,
+      };
+
+      if (existingOrder) {
+        existingOrder.medications.push(medicationLine);
+      } else {
+        groupedOrders.set(orderKey, {
+          patientCode,
+          patientName: record.patientName,
+          dispensedAt: record.dispensedAt,
+          medications: [medicationLine],
+        });
+      }
+    });
+
+    return Array.from(groupedOrders.values()).map((order) => ({
+      ...order,
+      medicationsText: order.medications
+        .map((line) => `${line.medicineName} - ${line.kindName} x ${line.quantity}`)
+        .join(", "),
+    }));
+  }, [dispensingHistory, adultPatients, pediatricPatients]);
 
   const dispensingColumns = [
     {
@@ -445,12 +557,59 @@ export function DispensingControl() {
       ),
     },
     {
-      key: "kindName",
-      header: "Medication Kind",
-      render: (v: string, row: { quantity: number }) => (
-        <Badge variant="secondary" className="text-xs">
-          {v} × {row.quantity}
-        </Badge>
+      key: "medicationsText",
+      header: "Medications",
+      render: (
+        _v: string,
+        row: {
+          medications: Array<{
+            dispensingId: string;
+            medicineName: string;
+            kindName: string;
+            quantity: number;
+            notes?: string;
+          }>;
+        }
+      ) => (
+        <div className="flex flex-col gap-1">
+          {row.medications.map((line, index) => (
+            <div key={`${line.dispensingId}-${index}`} className="flex items-center gap-2">
+              <Badge variant="secondary" className="text-xs w-fit">
+                {line.medicineName} - {line.kindName} × {line.quantity}
+              </Badge>
+              {canEdit && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    onClick={() =>
+                      handleEditDispensing(
+                        line.dispensingId,
+                        line.quantity,
+                        line.notes,
+                      )
+                    }
+                    disabled={isMutating}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 text-red-600 hover:text-red-700"
+                    onClick={() => handleDeleteDispensing(line.dispensingId)}
+                    disabled={isMutating}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
       ),
     },
     {
@@ -519,25 +678,15 @@ export function DispensingControl() {
                       >
                         Patient
                       </Label>
-                      <Select
+                      <PatientSelectCombobox
+                        id="patient-select"
                         value={selectedPatientId}
                         onValueChange={setSelectedPatientId}
+                        options={patientOptions}
                         disabled={isMutating}
-                      >
-                        <SelectTrigger
-                          id="patient-select"
-                          className="h-12 bg-slate-50 border-slate-200 rounded-xl"
-                        >
-                          <SelectValue placeholder="Select patient…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {patientOptions.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              {p.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        placeholder="Select patient…"
+                        triggerClassName="h-12 bg-slate-50 border-slate-200 rounded-xl"
+                      />
                     </div>
 
                     <div className="space-y-4">
@@ -648,7 +797,17 @@ export function DispensingControl() {
               <Loader2 className="w-8 h-8 animate-spin" />
             </div>
           ) : (
-            <DataTable columns={dispensingColumns} data={tableRows} pageSize={20} />
+            <DataTable
+              columns={dispensingColumns}
+              data={tableRows}
+              pageSize={DISPENSING_PAGE_SIZE}
+              searchable={false}
+              manualPagination
+              currentPage={dispensingPagination.page || historyPage}
+              totalPages={dispensingPagination.pages || 1}
+              totalItems={dispensingPagination.total || tableRows.length}
+              onPageChange={(page) => setHistoryPage(page)}
+            />
           )}
         </CardContent>
       </Card>

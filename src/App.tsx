@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Sidebar } from "./components/Sidebar";
 import { useAppSelector } from "./store/hooks";
 import { CLINIC_IDS } from "./constants/clinics";
@@ -52,10 +53,81 @@ function ModuleFallback() {
   );
 }
 
+const routeToModuleMap: Record<string, string> = {
+  "/": "dashboard",
+  "/dashboard": "dashboard",
+  "/adults": "adults",
+  "/pediatrics": "pediatrics",
+  "/clinics": "clinics",
+  "/labs": "labs-overall-status",
+  "/labs/overall-status": "labs-overall-status",
+  "/labs/blood": "labs-blood",
+  "/labs/urine": "labs-urine",
+  "/labs/stool": "labs-stool",
+  "/labs/cr-urea": "labs-cr_urea",
+  "/pharmacy": "pharmacy",
+  "/pharmacy/inventory": "pharmacy-inventory",
+  "/pharmacy/dispensing": "pharmacy-dispensing",
+  "/admin/logs": "logs",
+  "/admin/users": "users",
+};
+
+const moduleToRouteMap: Record<string, string> = {
+  dashboard: "/dashboard",
+  adults: "/adults",
+  pediatrics: "/pediatrics",
+  clinics: "/clinics",
+  "labs-overall-status": "/labs/overall-status",
+  "labs-blood": "/labs/blood",
+  "labs-urine": "/labs/urine",
+  "labs-stool": "/labs/stool",
+  "labs-cr_urea": "/labs/cr-urea",
+  labs: "/labs/overall-status",
+  pharmacy: "/pharmacy",
+  "pharmacy-inventory": "/pharmacy/inventory",
+  "pharmacy-dispensing": "/pharmacy/dispensing",
+  admin: "/admin/logs",
+  logs: "/admin/logs",
+  users: "/admin/users",
+};
+
 export default function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [activeModule, setActiveModule] = useState("dashboard");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const user = useAppSelector((s) => s.auth.user);
+
+  const activeModuleFromPath = useMemo(() => {
+    const pathname = location.pathname;
+    if (pathname.startsWith("/clinics/")) {
+      const clinicId = pathname.slice("/clinics/".length);
+      if (CLINIC_IDS.includes(clinicId)) {
+        return clinicId;
+      }
+      return null;
+    }
+    return routeToModuleMap[pathname] || null;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!activeModuleFromPath) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    setActiveModule(activeModuleFromPath);
+  }, [activeModuleFromPath, navigate]);
+
+  const handleModuleChange = useCallback(
+    (module: string) => {
+      if (CLINIC_IDS.includes(module)) {
+        navigate(`/clinics/${module}`);
+        return;
+      }
+      navigate(moduleToRouteMap[module] || "/dashboard");
+    },
+    [navigate]
+  );
 
   const canAccessClinic = (clinicId: string) => {
     if (!user) return false;
@@ -106,7 +178,7 @@ export default function App() {
     <div className="flex h-screen bg-slate-50">
       <Sidebar
         activeModule={activeModule}
-        setActiveModule={setActiveModule}
+        setActiveModule={handleModuleChange}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
       />

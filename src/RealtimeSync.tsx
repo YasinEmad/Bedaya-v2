@@ -14,6 +14,23 @@ const domainToQueryKey: Record<DashboardDomain, readonly unknown[]> = {
   clinics: queryKeys.clinics.all,
 };
 
+async function refreshDomainQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  queryKey: readonly unknown[],
+) {
+  // Mark stale and also force background refetch for both active and inactive queries.
+  await queryClient.invalidateQueries({
+    queryKey,
+    exact: false,
+    refetchType: 'none',
+  });
+  await queryClient.refetchQueries({
+    queryKey,
+    exact: false,
+    type: 'all',
+  });
+}
+
 export function RealtimeSync() {
   const queryClient = useQueryClient();
   const pending = useRef<Set<DashboardDomain>>(new Set());
@@ -41,15 +58,9 @@ export function RealtimeSync() {
             const domains = new Set(pending.current);
             pending.current.clear();
             domains.forEach((domain) => {
-              void queryClient.invalidateQueries({
-                queryKey: domainToQueryKey[domain],
-                exact: false,
-              });
+              void refreshDomainQueries(queryClient, domainToQueryKey[domain]);
             });
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.logs.all,
-              exact: false,
-            });
+            void refreshDomainQueries(queryClient, queryKeys.logs.all);
           }, DEBOUNCE_MS);
         };
 
@@ -61,10 +72,7 @@ export function RealtimeSync() {
         });
 
         socket.on('audit:log', () => {
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.logs.all,
-            exact: false,
-          });
+          void refreshDomainQueries(queryClient, queryKeys.logs.all);
         });
       })
       .catch(() => {

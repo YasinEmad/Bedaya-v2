@@ -7,6 +7,7 @@ import { initLabTest } from './LabTest.js';
 import { initMedicine } from './Medicine.js';
 import { initKind } from './Kind.js';
 import { initDispensing } from './Dispensing.js';
+import { initStockMovement } from './StockMovement.js';
 import { initClinicVisit } from './ClinicVisit.js';
 import { initAuditLog } from './AuditLog.js';
 
@@ -19,6 +20,7 @@ export function initModels(sequelize: Sequelize) {
   initMedicine(sequelize);
   initKind(sequelize);
   initDispensing(sequelize);
+  initStockMovement(sequelize);
   initClinicVisit(sequelize);
   initAuditLog(sequelize);
 }
@@ -31,5 +33,6 @@ export { LabTest } from './LabTest.js';
 export { Medicine, type MedicineDoc } from './Medicine.js';
 export { Kind, type KindDoc, type MedicineType } from './Kind.js';
 export { Dispensing } from './Dispensing.js';
+export { StockMovement, type StockMovementDoc, type StockMovementDirection } from './StockMovement.js';
 export { ClinicVisit } from './ClinicVisit.js';
 export { AuditLog } from './AuditLog.js';

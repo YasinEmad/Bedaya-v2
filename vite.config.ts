@@ -7,7 +7,7 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     server: {
         port: 3000,
-        allowedHosts: ['bedaya2.ggpanel.site'],
+        allowedHosts: ['bedaya2.ggpanel.site','bedaya3.ggpanel.site'],
         open: true,
     },
     resolve: {

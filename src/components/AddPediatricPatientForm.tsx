@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
-import { useAppSelector } from "../store/hooks";
+import { addPediatricComplaint } from "../store/slices/commonSlice";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "./ui/drawer";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -9,6 +10,7 @@ import { Checkbox } from "@ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@ui/radio-group";
 import { Textarea } from "@ui/textarea";
 import { X, Baby } from "lucide-react";
+import { toast } from "sonner";
 
 interface PediatricFormData {
   // Header
@@ -134,6 +136,7 @@ interface AddPediatricPatientFormProps {
 }
 
 export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false }: AddPediatricPatientFormProps) {
+  const dispatch = useAppDispatch();
   const pediatricComplaints = useAppSelector((state) => state.common.pediatricComplaints);
   const educationOptions = useAppSelector((state) => state.common.educationOptions);
 
@@ -238,6 +241,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
 
   const [complaintSearch, setComplaintSearch] = useState("");
   const [showComplaintDropdown, setShowComplaintDropdown] = useState(false);
+  const [requiredFieldErrors, setRequiredFieldErrors] = useState<Partial<Record<"houseNumber" | "code" | "patientName" | "sex" | "mobileNumber", boolean>>>({});
   const complaintComboRef = useRef<HTMLDivElement>(null);
   useDismissOnPointerOutside(
     showComplaintDropdown,
@@ -254,20 +258,37 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
 
   const handleInputChange = (field: keyof PediatricFormData, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+    if (field in requiredFieldErrors) {
+      setRequiredFieldErrors((prev) => ({ ...prev, [field]: false }));
+    }
   };
 
   const handleCheckboxChange = (field: keyof PediatricFormData, checked: boolean) => {
     setFormData(prev => ({ ...prev, [field]: checked }));
+    if (field === "sex") {
+      setRequiredFieldErrors((prev) => ({ ...prev, sex: false }));
+    }
   };
 
 
 
   const addComplaint = (complaint: string) => {
-    if (!formData.complaints.includes(complaint)) {
+    const normalizedComplaint = complaint.trim();
+    if (!normalizedComplaint) return;
+    const alreadySelected = formData.complaints.some(
+      (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
+    );
+    if (!alreadySelected) {
       setFormData(prev => ({
         ...prev,
-        complaints: [...prev.complaints, complaint]
+        complaints: [...prev.complaints, normalizedComplaint]
       }));
+      const existsInDefaults = pediatricComplaints.some(
+        (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
+      );
+      if (!existsInDefaults) {
+        dispatch(addPediatricComplaint(normalizedComplaint));
+      }
     }
     setComplaintSearch("");
     setShowComplaintDropdown(false);
@@ -284,8 +305,44 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     c.toLowerCase().includes(complaintSearch.toLowerCase()) &&
     !formData.complaints.includes(c)
   );
+  const normalizedComplaintSearch = complaintSearch.trim();
+  const exactMatchedComplaint = pediatricComplaints.find(
+    (c) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
+  );
+  const complaintAlreadySelected = formData.complaints.some(
+    (c) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
+  );
+  const canAddCustomComplaint =
+    normalizedComplaintSearch.length > 0 &&
+    !exactMatchedComplaint &&
+    !complaintAlreadySelected;
+
+  const handleComplaintInputConfirm = () => {
+    if (!normalizedComplaintSearch) return;
+    if (exactMatchedComplaint && !complaintAlreadySelected) {
+      addComplaint(exactMatchedComplaint);
+      return;
+    }
+    if (canAddCustomComplaint) {
+      addComplaint(normalizedComplaintSearch);
+    }
+  };
 
   const handleSubmit = () => {
+    const nextErrors = {
+      houseNumber: !formData.houseNumber.trim(),
+      code: !formData.code.trim(),
+      patientName: !formData.patientName.trim(),
+      sex: !formData.sex.trim(),
+      mobileNumber: !formData.mobileNumber.trim(),
+    };
+    setRequiredFieldErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      toast.error("Please fill all required fields", {
+        description: "House number, code, name, sex, and mobile number are required.",
+      });
+      return;
+    }
     onSubmit(formData);
   };
 
@@ -319,19 +376,23 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
             {/* Header Info */}
             <div className="grid grid-cols-3 gap-4 pb-4 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">House Number:</Label>
+                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                  House Number: <span className="text-red-600">*</span>
+                </Label>
                 <Input 
                   value={formData.houseNumber}
                   onChange={(e) => handleInputChange("houseNumber", e.target.value)}
-                  className="h-8 text-sm w-32"
+                  className={`h-8 text-sm w-32 ${requiredFieldErrors.houseNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
                 />
               </div>
               <div className="flex items-center gap-2">
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Code:</Label>
+                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                  Code: <span className="text-red-600">*</span>
+                </Label>
                 <Input 
                   value={formData.code}
                   onChange={(e) => handleInputChange("code", e.target.value)}
-                  className="h-8 text-sm w-32"
+                  className={`h-8 text-sm w-32 ${requiredFieldErrors.code ? "border-red-500 focus-visible:ring-red-500" : ""}`}
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -346,14 +407,18 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
             {/* Patient Info */}
             <div className="space-y-3 pb-4 border-b border-slate-200">
               <div className="flex items-center gap-3">
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Patient's Name:</Label>
+                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                  Patient&apos;s Name: <span className="text-red-600">*</span>
+                </Label>
                 <Input 
                   value={formData.patientName}
                   onChange={(e) => handleInputChange("patientName", e.target.value)}
-                  className="h-8 text-sm flex-1"
+                  className={`h-8 text-sm flex-1 ${requiredFieldErrors.patientName ? "border-red-500 focus-visible:ring-red-500" : ""}`}
                   placeholder="Full name..."
                 />
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Sex:</Label>
+                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                  Sex: <span className="text-red-600">*</span>
+                </Label>
                 <label className="flex items-center space-x-1.5 cursor-pointer">
                   <Checkbox 
                     checked={formData.sex === "M"}
@@ -368,6 +433,9 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   />
                   <span className="text-sm font-medium">F</span>
                 </label>
+                {requiredFieldErrors.sex && (
+                  <span className="text-xs text-red-600">Required</span>
+                )}
               </div>
 
               <div className="flex items-center gap-3">
@@ -383,11 +451,13 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   onChange={(e) => handleInputChange("fatherOccupation", e.target.value)}
                   className="h-8 text-sm max-w-[20%]"
                 />
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">Mobile Number:</Label>
+                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">
+                  Mobile Number: <span className="text-red-600">*</span>
+                </Label>
                 <Input 
                   value={formData.mobileNumber}
                   onChange={(e) => handleInputChange("mobileNumber", e.target.value)}
-                  className="h-8 text-sm w-40"
+                  className={`h-8 text-sm w-40 ${requiredFieldErrors.mobileNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
                   placeholder="0"
                 />
               </div>
@@ -520,13 +590,28 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                     setShowComplaintDropdown(true);
                   }}
                   onFocus={() => setShowComplaintDropdown(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleComplaintInputConfirm();
+                    }
+                  }}
                   className="h-9 text-sm"
-                  placeholder="Search and select complaints..."
+                  placeholder="Search complaints or type a new one and press Enter..."
                   autoComplete="off"
                 />
                 
-                {showComplaintDropdown && filteredComplaints.length > 0 && (
+                {showComplaintDropdown && (filteredComplaints.length > 0 || canAddCustomComplaint) && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+                    {canAddCustomComplaint && (
+                      <button
+                        type="button"
+                        onClick={() => addComplaint(normalizedComplaintSearch)}
+                        className="w-full px-3 py-2 text-left hover:bg-slate-50 cursor-pointer text-sm border-b border-slate-100"
+                      >
+                        Add "{normalizedComplaintSearch}"
+                      </button>
+                    )}
                     {filteredComplaints.map(complaint => (
                       <div
                         key={complaint}
@@ -539,6 +624,9 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   </div>
                 )}
               </div>
+              <p className="text-xs text-slate-500">
+                Select an existing complaint or type a new complaint and press Enter to add it.
+              </p>
               
               {formData.complaints.length > 0 && (
                 <div className="flex flex-wrap gap-2">

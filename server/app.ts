@@ -53,6 +53,33 @@ const authLimiter = rateLimit({
   message: { success: false, message: 'Too many requests, please try again later' },
 });
 
+function serverTimingMiddleware(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  const startedAt = process.hrtime.bigint();
+  const originalWriteHead = res.writeHead.bind(res);
+
+  res.writeHead = ((...args: unknown[]) => {
+    const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    const timingValue = `app;dur=${elapsedMs.toFixed(1)}`;
+    const existing = res.getHeader('Server-Timing');
+
+    if (!res.headersSent && !existing) {
+      res.setHeader('Server-Timing', timingValue);
+    } else if (!res.headersSent && Array.isArray(existing)) {
+      res.setHeader('Server-Timing', [...existing, timingValue].join(', '));
+    } else if (!res.headersSent) {
+      res.setHeader('Server-Timing', `${String(existing)}, ${timingValue}`);
+    }
+
+    return originalWriteHead(...(args as Parameters<typeof originalWriteHead>));
+  }) as typeof res.writeHead;
+
+  next();
+}
+
 export function createApp() {
   const app = express();
 
@@ -73,6 +100,7 @@ export function createApp() {
         `${req.method} ${req.originalUrl ?? req.url} ${err.message} (${responseTime}ms)`,
     }),
   );
+  app.use(serverTimingMiddleware);
 
   app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());

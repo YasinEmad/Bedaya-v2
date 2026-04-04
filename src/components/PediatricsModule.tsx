@@ -140,7 +140,7 @@ export function PediatricsModule() {
     {
       key: 'patientCode',
       header: 'Patient code',
-      width: 'w-40',
+      width: 'w-56',
       render: (value: string) => (
         <span className="font-mono text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded font-medium whitespace-nowrap">{value}</span>
       )
@@ -300,6 +300,7 @@ export function PediatricsModule() {
               data={transformedPatients} 
               columns={patientColumns}
               pageSize={15}
+              tableLayout="auto"
             />
           )}
         </CardContent>

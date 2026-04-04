@@ -11,13 +11,7 @@ import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
 import { Separator } from "@ui/separator";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@ui/select";
+import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -150,18 +144,13 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
         >
           <div className="flex flex-col gap-2 w-full">
             <Label>Patient</Label>
-            <Select value={patientId} onValueChange={setPatientId} disabled={readOnly || isSubmitting}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select patient" />
-              </SelectTrigger>
-              <SelectContent>
-                {patientOptions.map((o) => (
-                  <SelectItem key={o.id} value={o.id}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PatientSelectCombobox
+              value={patientId}
+              onValueChange={setPatientId}
+              options={patientOptions}
+              disabled={readOnly || isSubmitting}
+              placeholder="Select patient"
+            />
           </div>
 
           <div className="flex flex-col gap-2 w-full">

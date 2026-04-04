@@ -3,7 +3,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getDefaultAdultFormData } from "./adultPatientFormMapper";
 import { adultPatientFormSchema, type AdultPatientFormData } from "../lib/adultPatientFormSchema";
-import { useAppSelector } from "../store/hooks";
+import { addAdultComplaint } from "../store/slices/commonSlice";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -32,6 +33,7 @@ interface AddAdultPatientFormProps {
 }
 
 export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData, isSubmitting = false }: AddAdultPatientFormProps) {
+  const dispatch = useAppDispatch();
   const adultComplaints = useAppSelector((state) => state.common.adultComplaints);
   const {
     register,
@@ -115,9 +117,20 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
     errors[name] ? "border-red-500 focus-visible:ring-red-500" : "";
 
   const addComplaint = (complaint: string) => {
+    const normalizedComplaint = complaint.trim();
+    if (!normalizedComplaint) return;
     const list = watch("complaints");
-    if (!list.includes(complaint)) {
-      setValue("complaints", [...list, complaint], { shouldValidate: true });
+    const alreadySelected = list.some(
+      (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
+    );
+    if (!alreadySelected) {
+      setValue("complaints", [...list, normalizedComplaint], { shouldValidate: true });
+      const existsInDefaults = adultComplaints.some(
+        (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
+      );
+      if (!existsInDefaults) {
+        dispatch(addAdultComplaint(normalizedComplaint));
+      }
     }
     setComplaintSearch("");
     setShowComplaintDropdown(false);
@@ -136,6 +149,28 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
       c.toLowerCase().includes(complaintSearch.toLowerCase()) &&
       !formData.complaints.includes(c),
   );
+  const normalizedComplaintSearch = complaintSearch.trim();
+  const exactMatchedComplaint = adultComplaints.find(
+    (c) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
+  );
+  const complaintAlreadySelected = formData.complaints.some(
+    (c) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
+  );
+  const canAddCustomComplaint =
+    normalizedComplaintSearch.length > 0 &&
+    !exactMatchedComplaint &&
+    !complaintAlreadySelected;
+
+  const handleComplaintInputConfirm = () => {
+    if (!normalizedComplaintSearch) return;
+    if (exactMatchedComplaint && !complaintAlreadySelected) {
+      addComplaint(exactMatchedComplaint);
+      return;
+    }
+    if (canAddCustomComplaint) {
+      addComplaint(normalizedComplaintSearch);
+    }
+  };
 
   const showMaritalFields = ["Married", "Divorced", "Widowed"].includes(formData.maritalStatus);
 
@@ -502,13 +537,28 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                       setShowComplaintDropdown(true);
                     }}
                     onFocus={() => setShowComplaintDropdown(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleComplaintInputConfirm();
+                      }
+                    }}
                     className="h-9 text-sm"
-                    placeholder="Search and select complaints..."
+                    placeholder="Search complaints or type a new one and press Enter..."
                     autoComplete="off"
                   />
                   
-                  {showComplaintDropdown && filteredComplaints.length > 0 && (
+                  {showComplaintDropdown && (filteredComplaints.length > 0 || canAddCustomComplaint) && (
                     <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-auto">
+                      {canAddCustomComplaint && (
+                        <button
+                          type="button"
+                          onClick={() => addComplaint(normalizedComplaintSearch)}
+                          className="w-full px-3 py-2 text-left hover:bg-slate-50 cursor-pointer text-sm border-b border-slate-100"
+                        >
+                          Add "{normalizedComplaintSearch}"
+                        </button>
+                      )}
                       {filteredComplaints.map(complaint => (
                         <div
                           key={complaint}
@@ -521,6 +571,9 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                     </div>
                   )}
                 </div>
+                <p className="text-xs text-slate-500">
+                  Select an existing complaint or type a new complaint and press Enter to add it.
+                </p>
                 
                 {formData.complaints.length > 0 && (
                   <div className="flex flex-wrap gap-2">

@@ -298,7 +298,7 @@ export function AdultsModule() {
     {
       key: 'patientCode',
       header: 'Patient code',
-      width: 'w-40',
+      width: 'w-56',
       render: (value: string) => (
         <span className="font-mono text-sm bg-bedaya-green/10 text-bedaya-green px-2 py-1 rounded-lg font-medium whitespace-nowrap">{value}</span>
       )
@@ -460,6 +460,7 @@ export function AdultsModule() {
               data={transformedPatients} 
               columns={patientColumns}
               pageSize={15}
+              tableLayout="auto"
               onRowClick={canEdit ? handleRowClick : undefined}
             />
           )}

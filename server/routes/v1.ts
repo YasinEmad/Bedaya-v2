@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { Op } from 'sequelize';
+import { Op, type Transaction } from 'sequelize';
 import { sequelize } from '../db/sequelize.js';
 import { User } from '../models/User.js';
 import { AdultPatient } from '../models/AdultPatient.js';
@@ -9,6 +9,7 @@ import { LabTest } from '../models/LabTest.js';
 import { Medicine } from '../models/Medicine.js';
 import { Kind } from '../models/Kind.js';
 import { Dispensing } from '../models/Dispensing.js';
+import { StockMovement } from '../models/StockMovement.js';
 import { ClinicVisit } from '../models/ClinicVisit.js';
 import { AuditLog as AuditLogModel } from '../models/AuditLog.js';
 import {
@@ -28,7 +29,14 @@ import {
 import { registerAuthRoutes } from './authRoutes.js';
 import { createUsersRouter } from './usersRoutes.js';
 import { adultPatientApiSchema } from '../../shared/schemas/adultPatient.js';
-import { createMedicineSchema, updateMedicineSchema, createKindSchema, updateKindSchema } from '../../shared/schemas/medicine.js';
+import {
+  createMedicineSchema,
+  updateMedicineSchema,
+  createKindSchema,
+  updateKindSchema,
+  createStockMovementSchema,
+  stockMovementListQuerySchema,
+} from '../../shared/schemas/medicine.js';
 import { buildOpenApiDocument } from '../../shared/openapi.js';
 
 const router = Router();
@@ -435,9 +443,15 @@ router.get('/labs/patient/:patientId', async (req: Request, res: Response) => {
   }
 });
 
-router.get('/labs/recent', async (_req: Request, res: Response) => {
+router.get('/labs/recent', async (req: Request, res: Response) => {
   try {
-    const rows = await LabTest.findAll();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const { count, rows } = await LabTest.findAndCountAll({
+      order: [['createdAt', 'DESC']],
+      offset: (page - 1) * limit,
+      limit,
+    });
     const docs = rows.map((r) => r.data as Record<string, unknown>);
     const withNames = await attachResolvedPatientName(docs, (t) => String(t.patientId));
     const sorted = withNames.sort((a, b) => {
@@ -445,7 +459,12 @@ router.get('/labs/recent', async (_req: Request, res: Response) => {
       const db2 = new Date(String(a.testDate || a.createdAt)).getTime();
       return da - db2;
     });
-    return ok(res, sorted.slice(0, 50));
+    return res.json({
+      success: true,
+      data: sorted,
+      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      message: 'OK',
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -524,6 +543,40 @@ router.delete('/labs/test/:testId', async (req: Request, res: Response) => {
 });
 
 // --- Pharmacy ---
+
+function signedMovementQuantity(direction: string, quantity: number): number {
+  if (direction === 'OUT') return -Math.abs(quantity);
+  return Math.abs(quantity);
+}
+
+async function createStockMovement(params: {
+  kindId: string;
+  medicineId: string;
+  direction: 'IN' | 'OUT' | 'ADJUSTMENT';
+  quantity: number;
+  reason: string;
+  referenceType?: string;
+  referenceId?: string;
+  createdBy?: string;
+  transaction?: Transaction;
+}) {
+  const ts = nowIso();
+  return StockMovement.create(
+    {
+      _id: randomUUID(),
+      kindId: params.kindId,
+      medicineId: params.medicineId,
+      direction: params.direction,
+      quantity: Math.abs(params.quantity),
+      reason: params.reason,
+      referenceType: params.referenceType ?? null,
+      referenceId: params.referenceId ?? null,
+      createdBy: params.createdBy ?? null,
+      createdAt: ts,
+    },
+    { transaction: params.transaction },
+  );
+}
 
 // Medicine Management Endpoints
 
@@ -822,33 +875,165 @@ router.get('/pharmacy/kinds/:kindId/low-stock', async (req: Request, res: Respon
   }
 });
 
-router.put('/pharmacy/kinds/:kindId/quantity', async (req: Request, res: Response) => {
+router.get('/pharmacy/kinds/:kindId/balance', async (req: Request, res: Response) => {
   try {
     const kind = await Kind.findByPk(req.params.kindId);
     if (!kind) return fail(res, 404, 'Kind not found');
-
-    const quantity = Number((req.body as { quantity?: number }).quantity);
-    if (Number.isNaN(quantity) || quantity < 0) {
-      return fail(res, 400, 'Invalid quantity value');
-    }
-
-    kind.quantity = quantity;
-    kind.updatedAt = nowIso();
-    await kind.save();
-
-    await pushAuditLog('pharmacy', 'update', 'kind-quantity', req.params.kindId, req.authUser);
-
-    return ok(res, kind.toJSON());
+    const rows = await StockMovement.findAll({
+      where: { kindId: kind._id },
+      order: [['createdAt', 'DESC']],
+    });
+    const ledgerBalance = rows.reduce((sum, row) => {
+      return sum + signedMovementQuantity(row.direction, Number(row.quantity || 0));
+    }, 0);
+    return ok(res, {
+      kindId: kind._id,
+      medicineId: kind.medicineId,
+      ledgerBalance,
+      cachedQuantity: kind.quantity,
+      movementCount: rows.length,
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
 });
 
+router.get('/pharmacy/stock/movements', async (req: Request, res: Response) => {
+  try {
+    const queryValidation = stockMovementListQuerySchema.safeParse({
+      kindId: typeof req.query.kindId === 'string' ? req.query.kindId : undefined,
+      medicineId: typeof req.query.medicineId === 'string' ? req.query.medicineId : undefined,
+      direction: typeof req.query.direction === 'string' ? req.query.direction : undefined,
+      from: typeof req.query.from === 'string' ? req.query.from : undefined,
+      to: typeof req.query.to === 'string' ? req.query.to : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+    });
+    if (!queryValidation.success) {
+      return fail(res, 400, 'Validation failed', queryValidation.error.issues);
+    }
+
+    const { kindId, medicineId, direction, from, to, limit } = queryValidation.data;
+    const where: Record<string, unknown> = {};
+    if (kindId) where.kindId = kindId;
+    if (medicineId) where.medicineId = medicineId;
+    if (direction) where.direction = direction;
+    if (from || to) {
+      where.createdAt = {
+        ...(from ? { [Op.gte]: from } : {}),
+        ...(to ? { [Op.lte]: to } : {}),
+      };
+    }
+
+    const rows = await StockMovement.findAll({
+      where,
+      order: [['createdAt', 'DESC']],
+      limit: limit ?? 100,
+    });
+    return ok(res, rows.map((r) => r.toJSON()));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.post('/pharmacy/stock/movements', async (req: Request, res: Response) => {
+  try {
+    const validation = createStockMovementSchema.safeParse(req.body);
+    if (!validation.success) {
+      return fail(res, 400, 'Validation failed', validation.error.issues);
+    }
+
+    const { kindId, medicineId, direction, quantity, reason, referenceId, referenceType } =
+      validation.data;
+    const t = await sequelize.transaction();
+    try {
+      const kind = await Kind.findByPk(kindId, { transaction: t, lock: true });
+      if (!kind) {
+        await t.rollback();
+        return fail(res, 404, 'Kind not found');
+      }
+      if (medicineId && medicineId !== kind.medicineId) {
+        await t.rollback();
+        return fail(res, 400, 'kindId does not belong to medicineId');
+      }
+      const medicine = await Medicine.findByPk(kind.medicineId, { transaction: t });
+      if (!medicine) {
+        await t.rollback();
+        return fail(res, 404, 'Medicine not found');
+      }
+
+      const signedQty = signedMovementQuantity(direction, quantity);
+      const nextQty = Number(kind.quantity) + signedQty;
+      if (nextQty < 0) {
+        await t.rollback();
+        return fail(res, 400, 'Insufficient stock');
+      }
+
+      kind.quantity = nextQty;
+      kind.updatedAt = nowIso();
+      await kind.save({ transaction: t });
+
+      const movement = await createStockMovement({
+        kindId: kind._id,
+        medicineId: kind.medicineId,
+        direction,
+        quantity,
+        reason,
+        referenceId,
+        referenceType,
+        createdBy: req.authUser?.id,
+        transaction: t,
+      });
+      await t.commit();
+
+      await pushAuditLog('pharmacy', 'create', 'stock-movement', movement._id, req.authUser, {
+        subjectLabel: `${medicine.name} - ${kind.kindName}`,
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          movement: movement.toJSON(),
+          kind: kind.toJSON(),
+        },
+        message: 'Stock movement recorded',
+      });
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.put('/pharmacy/kinds/:kindId/quantity', async (req: Request, res: Response) => {
+  return fail(
+    res,
+    410,
+    'Direct quantity updates are disabled. Use POST /api/v1/pharmacy/stock/movements instead.',
+  );
+});
+
 // Dispensing Endpoints
 
-router.get('/pharmacy/dispensing/history', async (_req: Request, res: Response) => {
+function parseDispensingLine(data: Record<string, unknown>) {
+  return {
+    kindId: String(data.kindId || ''),
+    medicineId: String(data.medicineId || ''),
+    quantity: Number(data.quantity ?? 0),
+    notes: data.notes,
+  };
+}
+
+router.get('/pharmacy/dispensing/history', async (req: Request, res: Response) => {
   try {
-    const rows = await Dispensing.findAll();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const { count, rows } = await Dispensing.findAndCountAll({
+      order: [['createdAt', 'DESC']],
+      offset: (page - 1) * limit,
+      limit,
+    });
     const docs = rows.map((r) => r.data as Record<string, unknown>);
     const withNames = await attachResolvedPatientName(docs, (r) => String(r.patientId));
     const sorted = withNames.sort((a, b) => {
@@ -856,7 +1041,12 @@ router.get('/pharmacy/dispensing/history', async (_req: Request, res: Response) 
       const db2 = new Date(String(a.dispensedAt || a.createdAt)).getTime();
       return da - db2;
     });
-    return ok(res, sorted);
+    return res.json({
+      success: true,
+      data: sorted,
+      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      message: 'OK',
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -935,6 +1125,17 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
         kind.updatedAt = ts;
         await kind.save({ transaction: t });
 
+        const stockMovement = await createStockMovement({
+          kindId: kind._id,
+          medicineId: medicine._id,
+          direction: 'OUT',
+          quantity: qty,
+          reason: 'dispensing',
+          referenceType: 'dispensing',
+          createdBy: req.authUser?.id,
+          transaction: t,
+        });
+
         const id = randomUUID();
         const record = {
           _id: id,
@@ -949,8 +1150,10 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
           dispensedBy: 'pharmacy',
           dispensedAt: ts,
           notes: line.notes,
+          stockMovementId: stockMovement._id,
           createdAt: ts,
         };
+        await stockMovement.update({ referenceId: id }, { transaction: t });
         await Dispensing.create(
           {
             _id: id,
@@ -967,6 +1170,155 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
 
       await t.commit();
       return res.status(201).json({ success: true, data: records, message: 'Dispensed' });
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.put('/pharmacy/dispensing/:dispensingId', async (req: Request, res: Response) => {
+  try {
+    const dispensingId = req.params.dispensingId;
+    const nextQty = Number((req.body as { quantity?: number }).quantity);
+    const nextNotes = (req.body as { notes?: unknown }).notes;
+    if (!Number.isFinite(nextQty) || nextQty <= 0) {
+      return fail(res, 400, 'Invalid quantity');
+    }
+
+    const t = await sequelize.transaction();
+    try {
+      const row = await Dispensing.findByPk(dispensingId, { transaction: t, lock: true });
+      if (!row) {
+        await t.rollback();
+        return fail(res, 404, 'Dispensing record not found');
+      }
+      const data = row.data as Record<string, unknown>;
+      const parsed = parseDispensingLine(data);
+      if (!parsed.kindId || !parsed.medicineId || parsed.quantity <= 0) {
+        await t.rollback();
+        return fail(res, 400, 'Dispensing data is malformed');
+      }
+
+      const kind = await Kind.findByPk(parsed.kindId, { transaction: t, lock: true });
+      if (!kind) {
+        await t.rollback();
+        return fail(res, 404, 'Kind not found');
+      }
+      const medicine = await Medicine.findByPk(parsed.medicineId, { transaction: t });
+      if (!medicine) {
+        await t.rollback();
+        return fail(res, 404, 'Medicine not found');
+      }
+
+      const maxAvailableAfterRevert = Number(kind.quantity) + parsed.quantity;
+      if (nextQty > maxAvailableAfterRevert) {
+        await t.rollback();
+        return fail(res, 400, 'Insufficient stock');
+      }
+
+      const ts = nowIso();
+
+      // Reverse the original OUT movement.
+      kind.quantity += parsed.quantity;
+      kind.updatedAt = ts;
+      await kind.save({ transaction: t });
+      const reverseMovement = await createStockMovement({
+        kindId: kind._id,
+        medicineId: kind.medicineId,
+        direction: 'IN',
+        quantity: parsed.quantity,
+        reason: 'dispensing-edit-reversal',
+        referenceType: 'dispensing-edit',
+        referenceId: dispensingId,
+        createdBy: req.authUser?.id,
+        transaction: t,
+      });
+
+      // Apply the new OUT movement.
+      kind.quantity -= nextQty;
+      kind.updatedAt = ts;
+      await kind.save({ transaction: t });
+      const applyMovement = await createStockMovement({
+        kindId: kind._id,
+        medicineId: kind.medicineId,
+        direction: 'OUT',
+        quantity: nextQty,
+        reason: 'dispensing-edit-apply',
+        referenceType: 'dispensing-edit',
+        referenceId: dispensingId,
+        createdBy: req.authUser?.id,
+        transaction: t,
+      });
+
+      const updatedData = {
+        ...data,
+        quantity: nextQty,
+        notes: nextNotes ?? parsed.notes,
+        updatedAt: ts,
+        stockAdjustmentMovementIds: [reverseMovement._id, applyMovement._id],
+      };
+      row.data = updatedData;
+      await row.save({ transaction: t });
+
+      await t.commit();
+      await pushAuditLog('pharmacy', 'update', 'dispensing', dispensingId, req.authUser);
+      return ok(res, updatedData, 'Dispensing updated');
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.delete('/pharmacy/dispensing/:dispensingId', async (req: Request, res: Response) => {
+  try {
+    const dispensingId = req.params.dispensingId;
+    const t = await sequelize.transaction();
+    try {
+      const row = await Dispensing.findByPk(dispensingId, { transaction: t, lock: true });
+      if (!row) {
+        await t.rollback();
+        return fail(res, 404, 'Dispensing record not found');
+      }
+      const data = row.data as Record<string, unknown>;
+      const parsed = parseDispensingLine(data);
+      if (!parsed.kindId || !parsed.medicineId || parsed.quantity <= 0) {
+        await t.rollback();
+        return fail(res, 400, 'Dispensing data is malformed');
+      }
+
+      const kind = await Kind.findByPk(parsed.kindId, { transaction: t, lock: true });
+      if (!kind) {
+        await t.rollback();
+        return fail(res, 404, 'Kind not found');
+      }
+
+      const ts = nowIso();
+      kind.quantity += parsed.quantity;
+      kind.updatedAt = ts;
+      await kind.save({ transaction: t });
+
+      await createStockMovement({
+        kindId: kind._id,
+        medicineId: parsed.medicineId,
+        direction: 'IN',
+        quantity: parsed.quantity,
+        reason: 'dispensing-delete-reversal',
+        referenceType: 'dispensing-delete',
+        referenceId: dispensingId,
+        createdBy: req.authUser?.id,
+        transaction: t,
+      });
+
+      await row.destroy({ transaction: t });
+      await t.commit();
+      await pushAuditLog('pharmacy', 'delete', 'dispensing', dispensingId, req.authUser);
+      return ok(res, { deleted: true, restoredQuantity: parsed.quantity }, 'Dispensing removed');
     } catch (err) {
       await t.rollback();
       throw err;
@@ -1078,9 +1430,21 @@ router.get('/clinics/patient/:patientId', async (req: Request, res: Response) =>
 router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
   try {
     const clinicType = req.params.clinicType;
-    const rows = await ClinicVisit.findAll({ where: { clinicType } });
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const { count, rows } = await ClinicVisit.findAndCountAll({
+      where: { clinicType },
+      order: [['createdAt', 'DESC']],
+      offset: (page - 1) * limit,
+      limit,
+    });
     const docs = rows.map((r) => r.data as Record<string, unknown>);
-    return ok(res, await attachResolvedPatientName(docs, (v) => String(v.patientId)));
+    return res.json({
+      success: true,
+      data: await attachResolvedPatientName(docs, (v) => String(v.patientId)),
+      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      message: 'OK',
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }

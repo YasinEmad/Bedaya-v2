@@ -305,7 +305,7 @@ export function InventoryControl() {
                     Add Medicine
                   </Button>
                 </DrawerTrigger>
-                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto bg-white dark:bg-slate-900">
                   <DrawerHeader>
                     <div className="flex items-center justify-between">
                       <div>
@@ -319,7 +319,7 @@ export function InventoryControl() {
                       </Button>
                     </div>
                   </DrawerHeader>
-                  <form onSubmit={handleAddMedicine} className="space-y-4">
+                  <form onSubmit={handleAddMedicine} className="space-y-4 p-4 md:p-6 bg-white dark:bg-slate-900">
                     <div>
                       <Label className="mb-2 block">Barcode (Unique)</Label>
                       <Input
@@ -500,7 +500,7 @@ export function InventoryControl() {
                 <DrawerTrigger asChild>
                   <Button variant="outline">Add Kind to Existing</Button>
                 </DrawerTrigger>
-                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto bg-white dark:bg-slate-900">
                   <DrawerHeader>
                     <div className="flex items-center justify-between">
                       <DrawerTitle>Add Kind to Existing Medicine</DrawerTitle>
@@ -509,7 +509,7 @@ export function InventoryControl() {
                       </Button>
                     </div>
                   </DrawerHeader>
-                  <form onSubmit={handleAddKindToExisting} className="space-y-4">
+                  <form onSubmit={handleAddKindToExisting} className="space-y-4 p-4 md:p-6 bg-white dark:bg-slate-900">
                     <div>
                       <Label className="mb-2 block">Select Medicine</Label>
                       <Select value={selectedMedicineForKind || ""} onValueChange={setSelectedMedicineForKind}>
@@ -734,7 +734,7 @@ export function InventoryControl() {
 
       {canEdit && (
         <Drawer direction="bottom" open={!!stockDialog} onOpenChange={() => setStockDialog(null)}>
-          <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto">
+          <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto bg-white dark:bg-slate-900">
             <DrawerHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -746,7 +746,7 @@ export function InventoryControl() {
                 </Button>
               </div>
             </DrawerHeader>
-            <div>
+            <div className="p-4 md:p-6 bg-white dark:bg-slate-900">
               <Label className="mb-2 block">New quantity</Label>
               <Input
                 type="number"

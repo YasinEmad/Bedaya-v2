@@ -19,13 +19,7 @@ import {
     DrawerFooter,
 } from "@ui/drawer";
 import { Label } from "@ui/label";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@ui/select";
+import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { InOutSelector } from "@ui/in-out-selector";
 
 import { UrineLabsModule } from "./UrineLabsModule";
@@ -45,11 +39,16 @@ type LabStatusType = "in" | "out" | null;
 export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const dispatch = useAppDispatch();
     const canEdit = useCanEdit();
-    const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
+    const { recentTests, recentTestsPagination, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+    const [labsPage, setLabsPage] = useState(1);
+    const LABS_PAGE_SIZE = 50;
 
     useEffect(() => {
-        dispatch(fetchRecentLabTests());
+        dispatch(fetchRecentLabTests({ page: labsPage, limit: LABS_PAGE_SIZE }));
+    }, [dispatch, labsPage]);
+
+    useEffect(() => {
         dispatch(fetchLabStatistics());
     }, [dispatch]);
 
@@ -269,18 +268,13 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                     <Label className="text-left w-40 shrink-0 font-semibold text-slate-900 dark:text-slate-100">
                                                         Patient
                                                     </Label>
-                                                    <Select value={patientId} onValueChange={setPatientId}>
-                                                        <SelectTrigger className="flex-1 h-12 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-xl">
-                                                            <SelectValue placeholder="Select patient" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {patientOptions.map((o) => (
-                                                                <SelectItem key={o.id} value={o.id}>
-                                                                    {o.label}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
+                                                    <PatientSelectCombobox
+                                                        value={patientId}
+                                                        onValueChange={setPatientId}
+                                                        options={patientOptions}
+                                                        placeholder="Select patient"
+                                                        triggerClassName="flex-1 h-12 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-xl"
+                                                    />
                                                 </div>
 
                                                 <div className="space-y-4">
@@ -330,7 +324,17 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                             <Loader2 className="w-8 h-8 animate-spin" />
                         </div>
                     ) : (
-                        <DataTable columns={labColumns} data={filteredPatients} />
+                        <DataTable
+                            columns={labColumns}
+                            data={filteredPatients}
+                            searchable={false}
+                            manualPagination
+                            pageSize={LABS_PAGE_SIZE}
+                            currentPage={recentTestsPagination.page || labsPage}
+                            totalPages={recentTestsPagination.pages || 1}
+                            totalItems={recentTestsPagination.total || filteredPatients.length}
+                            onPageChange={(page) => setLabsPage(page)}
+                        />
                     )}
                 </CardContent>
             </Card>
