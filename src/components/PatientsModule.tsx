@@ -37,7 +37,9 @@ export function AdultsModule() {
   const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
   const queryClient = useQueryClient();
-  const adultPatientsQuery = useAdultPatientsQuery({ page: 1, limit: 20, search: "" });
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 20;
+  const adultPatientsQuery = useAdultPatientsQuery({ page: currentPage, limit: pageSize, search: "" });
   const adultPatients = adultPatientsQuery.data?.data ?? [];
   const loading = adultPatientsQuery.isLoading;
   const error = adultPatientsQuery.error
@@ -472,8 +474,13 @@ export function AdultsModule() {
             <DataTable 
               data={transformedPatients} 
               columns={patientColumns}
-              pageSize={15}
+              pageSize={pageSize}
               tableLayout="auto"
+              manualPagination
+              currentPage={adultPagination?.page || currentPage}
+              totalPages={adultPagination?.pages || 1}
+              totalItems={adultPagination?.total || transformedPatients.length}
+              onPageChange={setCurrentPage}
               onRowClick={canEdit ? handleRowClick : undefined}
             />
           )}

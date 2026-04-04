@@ -4,10 +4,12 @@ import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
-import { useAppSelector, useAppDispatch } from "../store/hooks";
+import { useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
-import { fetchPediatricPatients, createPediatricPatient, deletePediatricPatient } from "../store/slices/patientsSlice";
+import { createPediatricPatient, deletePediatricPatient } from "../store/slices/patientsSlice";
+import { queryKeys, usePediatricPatientsQuery } from "../lib/queries";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   UserPlus,
   Baby,
@@ -20,14 +22,16 @@ import {
 export function PediatricsModule() {
   const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
-  const { pediatricPatients, loading, error, pediatricPagination } = useAppSelector((state) => state.patients);
+  const queryClient = useQueryClient();
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 20;
+  const pediatricPatientsQuery = usePediatricPatientsQuery({ page: currentPage, limit: pageSize, search: "" });
+  const pediatricPatients = pediatricPatientsQuery.data?.data ?? [];
+  const pediatricPagination = pediatricPatientsQuery.data?.pagination;
+  const loading = pediatricPatientsQuery.isLoading;
+  const error = pediatricPatientsQuery.error ? (pediatricPatientsQuery.error as Error).message : null;
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
-
-  // Fetch patients on component mount
-  useEffect(() => {
-    dispatch(fetchPediatricPatients({}));
-  }, [dispatch]);
 
   const handleSubmit = async (formData: any) => {
     setIsMutating(true);
@@ -75,9 +79,7 @@ export function PediatricsModule() {
       });
       
       setIsAddPatientOpen(false);
-      
-      // Refresh the patient list
-      dispatch(fetchPediatricPatients({}));
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all, exact: false });
     } catch {
       // toast handled by helper
     } finally {
@@ -95,7 +97,7 @@ export function PediatricsModule() {
         success: "Patient deleted",
         error: "Failed to delete pediatric patient",
       });
-      dispatch(fetchPediatricPatients({}));
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all, exact: false });
     } catch {
       // toast handled by helper
     } finally {
@@ -299,8 +301,13 @@ export function PediatricsModule() {
             <DataTable 
               data={transformedPatients} 
               columns={patientColumns}
-              pageSize={15}
+              pageSize={pageSize}
               tableLayout="auto"
+              manualPagination
+              currentPage={pediatricPagination?.page || currentPage}
+              totalPages={pediatricPagination?.pages || 1}
+              totalItems={pediatricPagination?.total || transformedPatients.length}
+              onPageChange={setCurrentPage}
             />
           )}
         </CardContent>
