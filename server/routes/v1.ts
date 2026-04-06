@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { Op, type Transaction } from 'sequelize';
+import { Sequelize } from 'sequelize';
 import { sequelize } from '../db/sequelize.js';
 import { User } from '../models/User.js';
 import { AdultPatient } from '../models/AdultPatient.js';
@@ -231,9 +232,9 @@ router.post('/patients/adults', async (req: Request, res: Response) => {
       createdAt: ts,
     });
 
-    await pushAuditLog('patients', 'create', 'adult-patient', patientCode || id, req.authUser, {
+    pushAuditLog('patients', 'create', 'adult-patient', patientCode || id, req.authUser, {
       subjectLabel: patientDisplayName(doc),
-    });
+    }).catch(err => console.error('Audit log error:', err));
     return res.status(201).json({ success: true, data: doc, message: 'Created' });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
@@ -256,9 +257,9 @@ router.put('/patients/adults/:patientId', async (req: Request, res: Response) =>
     row.data = merged;
     await row.save();
 
-    await pushAuditLog('patients', 'update', 'adult-patient', patientId, req.authUser, {
+    pushAuditLog('patients', 'update', 'adult-patient', patientId, req.authUser, {
       subjectLabel: patientDisplayName(merged),
-    });
+    }).catch(err => console.error('Audit log error:', err));
     return ok(res, merged);
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
@@ -350,9 +351,9 @@ router.post('/patients/pediatrics', async (req: Request, res: Response) => {
       createdAt: ts,
     });
 
-    await pushAuditLog('patients', 'create', 'pediatric-patient', patientCode || id, req.authUser, {
+    pushAuditLog('patients', 'create', 'pediatric-patient', patientCode || id, req.authUser, {
       subjectLabel: patientDisplayName(doc),
-    });
+    }).catch(err => console.error('Audit log error:', err));
     return res.status(201).json({ success: true, data: doc, message: 'Created' });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
@@ -401,31 +402,47 @@ router.delete('/patients/pediatrics/:patientId', async (req: Request, res: Respo
 // --- Labs ---
 
 async function buildLabStatistics() {
-  const tests = await LabTest.findAll();
-  const byType: Record<string, number> = { blood: 0, urine: 0, stool: 0, cr_urea: 0 };
-  let pending = 0;
-  let completed = 0;
-  for (const t of tests) {
-    const tt = String(t.testType || '');
-    if (tt in byType) byType[tt]++;
-    const st = String(t.status || '');
-    if (st === 'pending') pending++;
-    else if (st === 'completed') completed++;
-  }
-  const dayMap = new Map<string, number>();
-  for (const t of tests) {
-    const d = String((t.data as Record<string, unknown>).testDate || t.createdAt || '').slice(0, 10);
-    if (d) dayMap.set(d, (dayMap.get(d) || 0) + 1);
-  }
-  const recentActivity = [...dayMap.entries()]
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .slice(0, 14)
-    .map(([date, count]) => ({ date, count }));
+  const totalTests = await LabTest.count();
+  const pendingTests = await LabTest.count({ where: { status: 'pending' } });
+  const completedTests = await LabTest.count({ where: { status: 'completed' } });
+
+  const testsByTypeQuery = await LabTest.findAll({
+    attributes: [
+      'testType',
+      [Sequelize.fn('COUNT', Sequelize.col('testType')), 'count']
+    ],
+    where: { testType: { [Op.in]: ['blood', 'urine', 'stool', 'cr_urea'] } },
+    group: 'testType'
+  });
+
+  const testsByType: Record<string, number> = { blood: 0, urine: 0, stool: 0, cr_urea: 0 };
+  testsByTypeQuery.forEach((row: any) => {
+    const type = row.get('testType') as string;
+    const count = row.get('count') as number;
+    if (type in testsByType) testsByType[type] = count;
+  });
+
+  const recentActivityQuery = await LabTest.findAll({
+    attributes: [
+      [Sequelize.fn('DATE', Sequelize.literal("COALESCE(data->>'testDate', createdAt)")), 'date'],
+      [Sequelize.fn('COUNT', '*'), 'count']
+    ],
+    where: Sequelize.literal("COALESCE(data->>'testDate', createdAt) IS NOT NULL"),
+    group: [Sequelize.fn('DATE', Sequelize.literal("COALESCE(data->>'testDate', createdAt)"))],
+    order: [[Sequelize.fn('DATE', Sequelize.literal("COALESCE(data->>'testDate', createdAt)")), 'DESC']],
+    limit: 14
+  });
+
+  const recentActivity = recentActivityQuery.map((row: any) => ({
+    date: row.get('date') as string,
+    count: row.get('count') as number
+  }));
+
   return {
-    totalTests: tests.length,
-    pendingTests: pending,
-    completedTests: completed,
-    testsByType: byType,
+    totalTests,
+    pendingTests,
+    completedTests,
+    testsByType,
     recentActivity,
   };
 }
@@ -500,7 +517,7 @@ router.post('/labs/tests', async (req: Request, res: Response) => {
       data: doc,
       createdAt: ts,
     });
-    await pushAuditLog('labs', 'create', 'lab-test', id, req.authUser);
+    pushAuditLog('labs', 'create', 'lab-test', id, req.authUser).catch(err => console.error('Audit log error:', err));
     return res.status(201).json({ success: true, data: doc, message: 'Created' });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
@@ -665,9 +682,9 @@ router.post('/pharmacy/medicines', async (req: Request, res: Response) => {
       );
 
       await t.commit();
-      await pushAuditLog('pharmacy', 'create', 'medicine', medicineId, req.authUser, {
+      pushAuditLog('pharmacy', 'create', 'medicine', medicineId, req.authUser, {
         subjectLabel: name,
-      });
+      }).catch(err => console.error('Audit log error:', err));
 
       return res.status(201).json({
         success: true,
