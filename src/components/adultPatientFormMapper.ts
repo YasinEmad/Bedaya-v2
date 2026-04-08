@@ -41,6 +41,7 @@ export function getDefaultAdultFormData() {
     bloodTransfusionDuration: "",
     surgicalICU: false,
     surgicalOperation: false,
+    surgicalOperationDetails: "",
     drugsAntiHTN: false,
     drugsOralHypoglycemic: false,
     drugsAntiepilep: false,
@@ -50,11 +51,12 @@ export function getDefaultAdultFormData() {
     familyHTN: false,
     familyDM: false,
     familyOther: "",
-    vitalBP: "",
-    vitalHR: "",
-    vitalRBS: "",
-    vitalTemp: "",
-    vitalSpo2: "",
+    vitalBPSystolic: undefined,
+    vitalBPDiastolic: undefined,
+    vitalHR: undefined,
+    vitalRBS: undefined,
+    vitalTemp: undefined,
+    vitalSpo2: undefined,
     cyanosisPeripheral: false,
     cyanosisCentral: false,
     jaundice: false,
@@ -124,15 +126,17 @@ export function mapAdultPatientToFormData(p: AdultPatient): Record<string, unkno
     smoking,
     smokingRate: sm?.rate ?? "",
     smokingType: sm?.type ?? "",
-    smokingOther: "",
+    smokingOther: sm?.other ?? "",
     smokingCessation:
       sm?.status === "former" || (sm?.cessationYears != null && sm.cessationYears > 0)
         ? "Yes"
         : "No",
-    smokingIfYes:
-      sm?.cessationYears != null ? String(sm.cessationYears) : "",
-    smokingDuration:
-      sm?.durationYears != null ? String(sm.durationYears) : "",
+    smokingIfYes: sm?.cessationDetails ?? "",
+    smokingDuration: sm?.cessationYears != null
+      ? String(sm.cessationYears)
+      : sm?.durationYears != null
+      ? String(sm.durationYears)
+      : "",
     menstruation,
     gravidaNumber:
       p.menstruation?.gravidaNumber != null
@@ -158,6 +162,7 @@ export function mapAdultPatientToFormData(p: AdultPatient): Record<string, unkno
     bloodTransfusionDuration: bt?.duration ?? "",
     surgicalICU: p.surgery?.ICU ?? false,
     surgicalOperation: p.surgery?.operation ?? false,
+    surgicalOperationDetails: p.surgery?.operationDetails ?? "",
     drugsAntiHTN: p.chronicMedications?.antiHTN ?? false,
     drugsOralHypoglycemic: p.chronicMedications?.oralHypoglycemic ?? false,
     drugsAntiepilep: p.chronicMedications?.antiepileptic ?? false,
@@ -167,12 +172,12 @@ export function mapAdultPatientToFormData(p: AdultPatient): Record<string, unkno
     familyHTN: p.familyHistory?.hypertension ?? false,
     familyDM: p.familyHistory?.diabetes ?? false,
     familyOther: p.familyHistory?.others ?? "",
-    vitalBP: p.vitals?.BP ?? "",
-    vitalHR: p.vitals?.HR != null ? String(p.vitals.HR) : "",
-    vitalRBS: p.vitals?.RBS != null ? String(p.vitals.RBS) : "",
-    vitalTemp:
-      p.vitals?.temperature != null ? String(p.vitals.temperature) : "",
-    vitalSpo2: p.vitals?.SpO2 != null ? String(p.vitals.SpO2) : "",
+    vitalBPSystolic: p.vitals?.BP ? parseInt(p.vitals.BP.split('/')[0]) : undefined,
+    vitalBPDiastolic: p.vitals?.BP ? parseInt(p.vitals.BP.split('/')[1]) : undefined,
+    vitalHR: p.vitals?.HR,
+    vitalRBS: p.vitals?.RBS,
+    vitalTemp: p.vitals?.temperature,
+    vitalSpo2: p.vitals?.SpO2,
     cyanosisPeripheral: p.physicalExam?.cyanosis?.peripheral ?? false,
     cyanosisCentral: p.physicalExam?.cyanosis?.central ?? false,
     jaundice: p.physicalExam?.jaundice ?? false,

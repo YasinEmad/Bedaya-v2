@@ -133,8 +133,9 @@ export function AdultsModule() {
           status: (formData.smoking === 'Yes' ? 'yes' : formData.smoking === 'Former' ? 'former' : 'no') as 'yes' | 'former' | 'no',
           rate: formData.smokingRate || undefined,
           type: formData.smokingType || undefined,
-          durationYears: formData.smokingDuration ? parseInt(formData.smokingDuration) : undefined,
-          cessationYears: formData.smokingCessation === 'Yes' ? parseInt(formData.smokingIfYes) : undefined,
+          other: formData.smokingOther || undefined,
+          cessationDetails: formData.smokingIfYes || undefined,
+          cessationYears: formData.smokingDuration ? parseInt(formData.smokingDuration) : undefined,
         } : undefined,
         menstruation: formData.menstruation ? {
           regular: formData.menstruation === 'Regular',
@@ -165,6 +166,7 @@ export function AdultsModule() {
         surgery: {
           ICU: formData.surgicalICU,
           operation: formData.surgicalOperation,
+          operationDetails: formData.surgicalOperationDetails || undefined,
         },
         chronicMedications: {
           antiHTN: formData.drugsAntiHTN,
@@ -180,11 +182,13 @@ export function AdultsModule() {
           others: formData.familyOther || undefined,
         },
         vitals: {
-          BP: formData.vitalBP || undefined,
-          HR: formData.vitalHR ? parseInt(formData.vitalHR) : undefined,
-          RBS: formData.vitalRBS ? parseFloat(formData.vitalRBS) : undefined,
-          temperature: formData.vitalTemp ? parseFloat(formData.vitalTemp) : undefined,
-          SpO2: formData.vitalSpo2 ? parseInt(formData.vitalSpo2) : undefined,
+          BP: formData.vitalBPSystolic && formData.vitalBPDiastolic 
+            ? `${formData.vitalBPSystolic}/${formData.vitalBPDiastolic}` 
+            : undefined,
+          HR: formData.vitalHR,
+          RBS: formData.vitalRBS,
+          temperature: formData.vitalTemp,
+          SpO2: formData.vitalSpo2,
         },
         physicalExam: {
           cyanosis: {

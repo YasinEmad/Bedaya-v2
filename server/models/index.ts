@@ -10,6 +10,7 @@ import { initDispensing } from './Dispensing.js';
 import { initStockMovement } from './StockMovement.js';
 import { initClinicVisit } from './ClinicVisit.js';
 import { initAuditLog } from './AuditLog.js';
+import { initCommonItem } from './CommonItem.js';
 
 export function initModels(sequelize: Sequelize) {
   initUser(sequelize);
@@ -23,6 +24,7 @@ export function initModels(sequelize: Sequelize) {
   initStockMovement(sequelize);
   initClinicVisit(sequelize);
   initAuditLog(sequelize);
+  initCommonItem(sequelize);
 }
 
 export { User, type UserDoc } from './User.js';
@@ -32,7 +34,8 @@ export { PediatricPatient } from './PediatricPatient.js';
 export { LabTest } from './LabTest.js';
 export { Medicine, type MedicineDoc } from './Medicine.js';
 export { Kind, type KindDoc, type MedicineType } from './Kind.js';
-export { Dispensing } from './Dispensing.js';
+export { Dispensing } from './Dispensing';
 export { StockMovement, type StockMovementDoc, type StockMovementDirection } from './StockMovement.js';
 export { ClinicVisit } from './ClinicVisit.js';
 export { AuditLog } from './AuditLog.js';
+export { CommonItem } from './CommonItem.js';

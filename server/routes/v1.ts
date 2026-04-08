@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { Op, type Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize';
-import { sequelize } from '../db/sequelize.js';
+import sequelize from '../db/sequelize.js';
 import { User } from '../models/User.js';
 import { AdultPatient } from '../models/AdultPatient.js';
 import { PediatricPatient } from '../models/PediatricPatient.js';
@@ -13,6 +13,7 @@ import { Dispensing } from '../models/Dispensing.js';
 import { StockMovement } from '../models/StockMovement.js';
 import { ClinicVisit } from '../models/ClinicVisit.js';
 import { AuditLog as AuditLogModel } from '../models/AuditLog.js';
+import { CommonItem } from '../models/CommonItem.js';
 import {
   broadcastAuditLog,
   broadcastDashboardChange,
@@ -155,6 +156,52 @@ router.get('/logs', async (req: Request, res: Response) => {
     const limit = Math.min(500, Math.max(1, parseInt(String(req.query.limit || '100'), 10) || 100));
     const logs = await AuditLogModel.findAll({ order: [['at', 'DESC']], limit });
     return ok(res, logs.map((l) => l.toJSON()));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+// --- Common values ---
+
+const COMPLAINT_CATEGORIES: Record<string, string> = {
+  adult: 'adultComplaint',
+  pediatric: 'pediatricComplaint',
+};
+
+router.get('/common/complaints/:type', async (req: Request, res: Response) => {
+  try {
+    const type = String(req.params.type || '');
+    const category = COMPLAINT_CATEGORIES[type];
+    if (!category) return fail(res, 400, 'Invalid complaint type');
+    const items = await CommonItem.findAll({
+      where: { category },
+      order: [['value', 'ASC']],
+    });
+    return ok(res, items.map((item) => item.value));
+  } catch (err) {
+    return res.status(500).json({ success: false, message: String(err) });
+  }
+});
+
+router.post('/common/complaints/:type', async (req: Request, res: Response) => {
+  try {
+    const type = String(req.params.type || '');
+    const category = COMPLAINT_CATEGORIES[type];
+    if (!category) return fail(res, 400, 'Invalid complaint type');
+    const complaint = String(req.body?.complaint ?? '').trim();
+    if (!complaint) return fail(res, 400, 'Complaint text is required');
+
+    const [item, created] = await CommonItem.findOrCreate({
+      where: { category, value: complaint },
+      defaults: {
+        id: randomUUID(),
+        category,
+        value: complaint,
+        createdAt: nowIso(),
+      },
+    });
+
+    return res.status(created ? 201 : 200).json({ success: true, data: item.value, message: created ? 'Created' : 'Already exists' });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }

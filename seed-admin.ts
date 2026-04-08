@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { sequelize } from './server/db/sequelize.js';
+import sequelize from './server/db/sequelize.js';
 import { User } from './server/models/User.js';
 import { initDb } from './server/db/sequelize.js';
 import type { UserDoc } from './server/models/User.js';

@@ -20,8 +20,10 @@ export interface AdultPatient {
     status?: 'yes' | 'no' | 'former';
     rate?: string;
     type?: string;
+    other?: string;
     durationYears?: number;
     cessationYears?: number;
+    cessationDetails?: string;
   };
   menstruation?: {
     regular?: boolean;
@@ -51,6 +53,7 @@ export interface AdultPatient {
   };
   surgery?: {
     ICU?: boolean;
+    operationDetails?: string;
     operation?: boolean;
   };
   chronicMedications?: {
@@ -151,8 +154,10 @@ export interface PatientFormData {
     status?: 'yes' | 'no' | 'former';
     rate?: string;
     type?: string;
+    other?: string;
     durationYears?: number;
     cessationYears?: number;
+    cessationDetails?: string;
   };
   menstruation?: {
     regular?: boolean;
@@ -183,6 +188,7 @@ export interface PatientFormData {
   surgery?: {
     ICU?: boolean;
     operation?: boolean;
+    operationDetails?: string;
   };
   chronicMedications?: {
     antiHTN?: boolean;

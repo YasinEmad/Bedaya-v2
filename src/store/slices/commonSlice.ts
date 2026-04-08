@@ -1,4 +1,5 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { apiFetchJson } from '../../lib/api';
 
 // Types
 export interface CommonData {
@@ -70,6 +71,32 @@ const initialState: CommonData = {
   ]
 };
 
+export const fetchAdultComplaints = createAsyncThunk('common/fetchAdultComplaints', async () => {
+  return apiFetchJson<string[]>('/api/v1/common/complaints/adult');
+});
+
+export const saveAdultComplaint = createAsyncThunk('common/saveAdultComplaint', async (complaint: string) => {
+  await apiFetchJson<{ data: string }>('/api/v1/common/complaints/adult', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ complaint }),
+  });
+  return complaint;
+});
+
+export const fetchPediatricComplaints = createAsyncThunk('common/fetchPediatricComplaints', async () => {
+  return apiFetchJson<string[]>('/api/v1/common/complaints/pediatric');
+});
+
+export const savePediatricComplaint = createAsyncThunk('common/savePediatricComplaint', async (complaint: string) => {
+  await apiFetchJson<{ data: string }>('/api/v1/common/complaints/pediatric', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ complaint }),
+  });
+  return complaint;
+});
+
 const commonSlice = createSlice({
   name: 'common',
   initialState,
@@ -89,6 +116,32 @@ const commonSlice = createSlice({
         state.educationOptions.push(action.payload);
       }
     },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(fetchAdultComplaints.fulfilled, (state, action) => {
+      action.payload.forEach((item) => {
+        if (!state.adultComplaints.includes(item)) {
+          state.adultComplaints.push(item);
+        }
+      });
+    });
+    builder.addCase(saveAdultComplaint.fulfilled, (state, action) => {
+      if (!state.adultComplaints.includes(action.payload)) {
+        state.adultComplaints.push(action.payload);
+      }
+    });
+    builder.addCase(fetchPediatricComplaints.fulfilled, (state, action) => {
+      action.payload.forEach((item) => {
+        if (!state.pediatricComplaints.includes(item)) {
+          state.pediatricComplaints.push(item);
+        }
+      });
+    });
+    builder.addCase(savePediatricComplaint.fulfilled, (state, action) => {
+      if (!state.pediatricComplaints.includes(action.payload)) {
+        state.pediatricComplaints.push(action.payload);
+      }
+    });
   },
 });
 

@@ -3,14 +3,42 @@ import { z } from 'zod';
 const reqTrim = (message = 'Required') =>
   z.string().refine((s) => s.trim().length > 0, { message });
 
+const optionalNumber = () =>
+  z.preprocess((value) => {
+    if (value === "" || value === undefined || value === null) return undefined;
+    if (typeof value === "number" && Number.isNaN(value)) return undefined;
+    return value;
+  }, z.number().min(0).optional());
+
+const optionalSpO2Number = () =>
+  z.preprocess((value) => {
+    if (value === "" || value === undefined || value === null) return undefined;
+    if (typeof value === "number" && Number.isNaN(value)) return undefined;
+    return value;
+  }, z.number().min(0).max(100).optional());
+
 /** Zod schema for the adult registration drawer — shared shape for RHF resolver. */
 export const adultPatientFormSchema = z.object({
-  houseNumber: reqTrim(),
-  code: reqTrim(),
+  houseNumber: z
+    .string()
+    .trim()
+    .min(1, { message: "House number is required" })
+    .refine((value) => /^[^A-Za-z]+$/.test(value), {
+      message: "House number may contain only numbers and symbols",
+    }),
+  code: z
+    .string()
+    .trim()
+    .min(1, { message: "Code is required" })
+    .regex(/^[0-9]+$/, { message: "Code must contain only digits" }),
   pov: z.boolean(),
   patientName: reqTrim(),
   sex: z.union([z.literal('M'), z.literal('F'), z.literal('')]),
-  mobileNumber: reqTrim(),
+  mobileNumber: z
+    .string()
+    .trim()
+    .min(1, { message: "Mobile number is required" })
+    .regex(/^[0-9]{11}$/, { message: "Mobile number must be exactly 11 digits" }),
   age: z.string(),
   occupation: z.string(),
   maritalStatus: z.string(),
@@ -43,6 +71,7 @@ export const adultPatientFormSchema = z.object({
   bloodTransfusionDuration: z.string(),
   surgicalICU: z.boolean(),
   surgicalOperation: z.boolean(),
+  surgicalOperationDetails: z.string(),
   drugsAntiHTN: z.boolean(),
   drugsOralHypoglycemic: z.boolean(),
   drugsAntiepilep: z.boolean(),
@@ -52,11 +81,12 @@ export const adultPatientFormSchema = z.object({
   familyHTN: z.boolean(),
   familyDM: z.boolean(),
   familyOther: z.string(),
-  vitalBP: z.string(),
-  vitalHR: z.string(),
-  vitalRBS: z.string(),
-  vitalTemp: z.string(),
-  vitalSpo2: z.string(),
+  vitalBPSystolic: optionalNumber(),
+  vitalBPDiastolic: optionalNumber(),
+  vitalHR: optionalNumber(),
+  vitalRBS: optionalNumber(),
+  vitalTemp: optionalNumber(),
+  vitalSpo2: optionalSpO2Number(),
   cyanosisPeripheral: z.boolean(),
   cyanosisCentral: z.boolean(),
   jaundice: z.boolean(),
@@ -76,6 +106,12 @@ export const adultPatientFormSchema = z.object({
   referralOrtho: z.boolean(),
   referralDental: z.boolean(),
   referralGoHome: z.boolean(),
-});
+}).refine(
+  (data) => !data.surgicalOperation || data.surgicalOperationDetails.trim().length > 0,
+  {
+    message: "Operation details are required when Operation is checked",
+    path: ["surgicalOperationDetails"],
+  }
+);
 
 export type AdultPatientFormData = z.infer<typeof adultPatientFormSchema>;

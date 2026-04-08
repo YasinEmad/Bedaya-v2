@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getDefaultAdultFormData } from "./adultPatientFormMapper";
 import { adultPatientFormSchema, type AdultPatientFormData } from "../lib/adultPatientFormSchema";
-import { addAdultComplaint } from "../store/slices/commonSlice";
+import { addAdultComplaint, fetchAdultComplaints, saveAdultComplaint } from "../store/slices/commonSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
 import { Button } from "@ui/button";
@@ -42,12 +42,16 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
     watch,
     setValue,
     formState: { errors },
-  } = useForm<FormData>({
+  } = useForm({
     resolver: zodResolver(adultPatientFormSchema),
-    defaultValues: getDefaultAdultFormData() as FormData,
+    defaultValues: getDefaultAdultFormData() as any,
   });
 
   const formData = watch();
+
+  useEffect(() => {
+    dispatch(fetchAdultComplaints());
+  }, [dispatch]);
 
   useEffect(() => {
     if (!open) return;
@@ -88,48 +92,86 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
     }
   }, [open]);
 
-  const handleCheckboxChange = (field: keyof FormData, checked: boolean) => {
-    setValue(field, checked, { shouldValidate: true, shouldDirty: true });
+  const clinicReferralKeys = [
+    "referralIM",
+    "referralCardio",
+    "referralSurgery",
+    "referralOphth",
+    "referralObsGyn",
+    "referralENT",
+    "referralDerma",
+    "referralOrtho",
+    "referralDental",
+  ] as const;
+
+  const handleCheckboxChange = (field: string, checked: boolean) => {
+    setValue(field as any, checked, { shouldValidate: true, shouldDirty: true });
+    
+    // Referral mutual exclusivity: either clinics OR Go Home, not both
+    if (field === "referralGoHome" && checked) {
+      // When Go Home is checked, uncheck all clinic referrals
+      clinicReferralKeys.forEach((clinicKey) => {
+        setValue(clinicKey as any, false, { shouldValidate: true, shouldDirty: true });
+      });
+    } else if (clinicReferralKeys.includes(field as any) && checked) {
+      // When any clinic referral is checked, uncheck Go Home
+      setValue("referralGoHome", false, { shouldValidate: true, shouldDirty: true });
+    }
+    
+    if (field === "surgicalOperation" && !checked) {
+      setValue("surgicalOperationDetails", "", { shouldValidate: true, shouldDirty: true });
+    }
   };
 
-  const handleArrayCheckboxChange = (field: "contraceptionMethod", value: string, checked: boolean) => {
+  const handleArrayCheckboxChange = (field: string, value: string, checked: boolean) => {
     const currentArray = watch(field);
     if (checked) {
-      setValue(field, [...currentArray, value], { shouldValidate: true });
+      setValue(field as any, [...(Array.isArray(currentArray) ? currentArray : []), value], { shouldValidate: true });
     } else {
       setValue(
-        field,
-        currentArray.filter((item) => item !== value),
+        field as any,
+        (Array.isArray(currentArray) ? currentArray : []).filter((item: string) => item !== value),
         { shouldValidate: true },
       );
     }
   };
 
   const submitForm = rhfSubmit(
-    (data) => onSubmit(data),
-    () =>
-      toast.error("Please fill all required fields", {
-        description: "House number, code, name, sex, and mobile number are required.",
-      }),
+    (data) => onSubmit(data as FormData),
+    () => {
+      const errorMessages = [
+        errors.houseNumber?.message,
+        errors.code?.message,
+        errors.patientName?.message,
+        errors.sex?.message,
+        errors.mobileNumber?.message,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      toast.error("Please correct invalid fields", {
+        description: errorMessages || "Please fill all required fields.",
+      });
+    },
   );
 
-  const fieldError = (name: keyof FormData) =>
-    errors[name] ? "border-red-500 focus-visible:ring-red-500" : "";
+  const fieldError = (name: string) =>
+    (errors as Record<string, any>)[name] ? "border-red-500 focus-visible:ring-red-500" : "";
 
   const addComplaint = (complaint: string) => {
     const normalizedComplaint = complaint.trim();
     if (!normalizedComplaint) return;
-    const list = watch("complaints");
+    const list = watch("complaints") as string[];
     const alreadySelected = list.some(
-      (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
+      (item: string) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
     );
     if (!alreadySelected) {
-      setValue("complaints", [...list, normalizedComplaint], { shouldValidate: true });
+      setValue("complaints" as any, [...list, normalizedComplaint], { shouldValidate: true });
       const existsInDefaults = adultComplaints.some(
         (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
       );
       if (!existsInDefaults) {
         dispatch(addAdultComplaint(normalizedComplaint));
+        dispatch(saveAdultComplaint(normalizedComplaint));
       }
     }
     setComplaintSearch("");
@@ -138,23 +180,23 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
 
   const removeComplaint = (complaint: string) => {
     setValue(
-      "complaints",
-      watch("complaints").filter((c) => c !== complaint),
+      "complaints" as any,
+      (watch("complaints") as string[]).filter((c: string) => c !== complaint),
       { shouldValidate: true },
     );
   };
 
   const filteredComplaints = adultComplaints.filter(
-    (c) =>
+    (c: string) =>
       c.toLowerCase().includes(complaintSearch.toLowerCase()) &&
-      !formData.complaints.includes(c),
+      !(formData as Record<string, any>).complaints.includes(c),
   );
   const normalizedComplaintSearch = complaintSearch.trim();
   const exactMatchedComplaint = adultComplaints.find(
-    (c) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
+    (c: string) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
   );
-  const complaintAlreadySelected = formData.complaints.some(
-    (c) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
+  const complaintAlreadySelected = (formData as Record<string, any>).complaints.some(
+    (c: string) => c.toLowerCase() === normalizedComplaintSearch.toLowerCase(),
   );
   const canAddCustomComplaint =
     normalizedComplaintSearch.length > 0 &&
@@ -214,6 +256,9 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                     className={`h-9 text-sm ${fieldError("houseNumber")}`}
                     autoComplete="off"
                   />
+                  {(errors as Record<string, any>).houseNumber?.message && (
+                    <p className="text-xs text-red-600 mt-1">{(errors as Record<string, any>).houseNumber.message}</p>
+                  )}
                 </div>
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
@@ -221,9 +266,14 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                   </Label>
                   <Input
                     {...register("code")}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     className={`h-9 text-sm ${fieldError("code")}`}
                     autoComplete="off"
                   />
+                  {(errors as Record<string, any>).code?.message && (
+                    <p className="text-xs text-red-600 mt-1">{(errors as Record<string, any>).code.message}</p>
+                  )}
                 </div>
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-1.5 block">POV</Label>
@@ -308,11 +358,16 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                     </Label>
                     <Input
                       {...register("mobileNumber")}
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={11}
                       className={`h-9 text-sm ${fieldError("mobileNumber")}`}
                       placeholder="11 digits"
-                      inputMode="tel"
                       autoComplete="tel"
                     />
+                    {(errors as Record<string, any>).mobileNumber?.message && (
+                      <p className="text-xs text-red-600 mt-1">{(errors as Record<string, any>).mobileNumber.message}</p>
+                    )}
                   </div>
                   <div className="col-span-8">
                     <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Marital Status</Label>
@@ -379,8 +434,9 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                 <h3 className="text-sm font-semibold text-slate-900">Habits of Medical Importance</h3>
                 
                 <div className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Label className="text-sm font-medium text-slate-700">Smoking</Label>
+                  {/* Smoking Status */}
+                  <div>
+                    <Label className="text-sm font-medium text-slate-700 mb-2 block">Smoking</Label>
                     <div className="flex items-center space-x-4">
                       {["No", "Yes", "Former"].map((status) => (
                         <label key={status} className="flex items-center space-x-1.5 cursor-pointer">
@@ -394,23 +450,40 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                         </label>
                       ))}
                     </div>
-                    {formData.smoking && formData.smoking !== "No" && (
-                      <>
-                        <Label className="text-xs font-medium text-slate-700">Rate:</Label>
+                  </div>
+
+                  {/* Smoking Details */}
+                  {formData.smoking && formData.smoking !== "No" && (
+                    <div className="grid grid-cols-3 gap-4">
+                      <div>
+                        <Label className="text-xs font-medium text-slate-700 mb-1 block">Rate</Label>
                         <Input
                           {...register("smokingRate")}
-                          className="h-8 text-sm w-24"
+                          className="h-9 text-sm w-full"
                           placeholder="/day"
                         />
-                        <Label className="text-xs font-medium text-slate-700">Type:</Label>
-                        <Input {...register("smokingType")} className="h-8 text-sm w-28" />
-                        <Label className="text-xs font-medium text-slate-700">Other:</Label>
-                        <Input {...register("smokingOther")} className="h-8 text-sm flex-1" />
-                      </>
-                    )}
-                  </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs font-medium text-slate-700 mb-1 block">Type</Label>
+                        <Input
+                          {...register("smokingType")}
+                          className="h-9 text-sm w-full"
+                          placeholder="e.g., Cigarettes"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-medium text-slate-700 mb-1 block">Other</Label>
+                        <Input
+                          {...register("smokingOther")}
+                          className="h-9 text-sm w-full"
+                          placeholder="Additional details..."
+                        />
+                      </div>
+                    </div>
+                  )}
                   
-                  <div className="flex items-center gap-3">
+                  {/* Smoking Cessation */}
+                  <div>
                     <label className="flex items-center space-x-2 cursor-pointer">
                       <Checkbox
                         checked={watch("smokingCessation") === "Yes"}
@@ -421,12 +494,24 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                       <span className="text-sm font-medium text-slate-700">Smoking Cessation</span>
                     </label>
                     {formData.smokingCessation === "Yes" && (
-                      <>
-                        <Label className="text-xs font-medium text-slate-700">Details:</Label>
-                        <Input {...register("smokingIfYes")} className="h-8 text-sm w-32" />
-                        <Label className="text-xs font-medium text-slate-700">Duration:</Label>
-                        <Input {...register("smokingDuration")} className="h-8 text-sm flex-1" />
-                      </>
+                      <div className="grid grid-cols-2 gap-4 mt-2 ml-6">
+                        <div>
+                          <Label className="text-xs font-medium text-slate-700 mb-1 block">Details</Label>
+                          <Input
+                            {...register("smokingIfYes")}
+                            className="h-9 text-sm w-full"
+                            placeholder="Cessation method/details..."
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs font-medium text-slate-700 mb-1 block">Duration (years)</Label>
+                          <Input
+                            {...register("smokingDuration")}
+                            className="h-9 text-sm w-full"
+                            placeholder="Years quit"
+                          />
+                        </div>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -577,7 +662,7 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                 
                 {formData.complaints.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {formData.complaints.map(complaint => (
+                    {formData.complaints.map((complaint: string) => (
                       <div
                         key={complaint}
                         className="inline-flex items-center space-x-1.5 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-full text-sm border border-blue-200"
@@ -713,6 +798,16 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                           <span className="text-sm">Operation</span>
                         </label>
                       </div>
+                      {formData.surgicalOperation && (
+                        <Input
+                          {...register("surgicalOperationDetails")}
+                          className={`h-8 text-sm mt-2 ${fieldError("surgicalOperationDetails")}`}
+                          placeholder="Operation details..."
+                        />
+                      )}
+                      {(errors as Record<string, any>).surgicalOperationDetails?.message && (
+                        <p className="text-xs text-red-600 mt-1">{(errors as Record<string, any>).surgicalOperationDetails.message}</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -755,14 +850,26 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                   <div>
                     <Label className="text-xs font-medium text-slate-700 mb-2 block">Vital Data</Label>
                     <div className="grid grid-cols-3 gap-3">
-                      {/* Column 1: BP */}
-                      <div>
-                        <Label className="text-xs text-slate-600 mb-1 block">BP</Label>
-                        <Input
-                          {...register("vitalBP")}
-                          className="h-8 text-xs"
-                          placeholder="120/80"
-                        />
+                      {/* Column 1: BP Systolic/Diastolic */}
+                      <div className="space-y-2">
+                        <div>
+                          <Label className="text-xs text-slate-600 mb-1 block">BP Systolic</Label>
+                          <Input
+                            type="number"
+                            {...register("vitalBPSystolic", { valueAsNumber: true })}
+                            className="h-8 text-xs"
+                            placeholder="120"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-slate-600 mb-1 block">BP Diastolic</Label>
+                          <Input
+                            type="number"
+                            {...register("vitalBPDiastolic", { valueAsNumber: true })}
+                            className="h-8 text-xs"
+                            placeholder="80"
+                          />
+                        </div>
                       </div>
                       
                       {/* Column 2: HR + RBS */}
@@ -770,7 +877,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">HR</Label>
                           <Input
-                            {...register("vitalHR")}
+                            type="number"
+                            {...register("vitalHR", { valueAsNumber: true })}
                             className="h-8 text-xs"
                             placeholder="bpm"
                           />
@@ -778,7 +886,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">RBS</Label>
                           <Input
-                            {...register("vitalRBS")}
+                            type="number"
+                            {...register("vitalRBS", { valueAsNumber: true })}
                             className="h-8 text-xs"
                             placeholder="mg/dL"
                           />
@@ -790,7 +899,9 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">Temp</Label>
                           <Input
-                            {...register("vitalTemp")}
+                            type="number"
+                            step="0.1"
+                            {...register("vitalTemp", { valueAsNumber: true })}
                             className="h-8 text-xs"
                             placeholder="°C"
                           />
@@ -798,7 +909,10 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                         <div>
                           <Label className="text-xs text-slate-600 mb-1 block">SpO2</Label>
                           <Input
-                            {...register("vitalSpo2")}
+                            type="number"
+                            min="0"
+                            max="100"
+                            {...register("vitalSpo2", { valueAsNumber: true })}
                             className="h-8 text-xs"
                             placeholder="%"
                           />

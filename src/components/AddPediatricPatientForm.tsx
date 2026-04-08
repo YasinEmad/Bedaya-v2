@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
-import { addPediatricComplaint } from "../store/slices/commonSlice";
+import { addPediatricComplaint, fetchPediatricComplaints, savePediatricComplaint } from "../store/slices/commonSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "./ui/drawer";
 import { Button } from "@ui/button";
@@ -242,6 +242,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   const [complaintSearch, setComplaintSearch] = useState("");
   const [showComplaintDropdown, setShowComplaintDropdown] = useState(false);
   const [requiredFieldErrors, setRequiredFieldErrors] = useState<Partial<Record<"houseNumber" | "code" | "patientName" | "sex" | "mobileNumber", boolean>>>({});
+  const [validationErrors, setValidationErrors] = useState<Partial<Record<"houseNumber" | "code" | "mobileNumber", string>>>({});
   const complaintComboRef = useRef<HTMLDivElement>(null);
   useDismissOnPointerOutside(
     showComplaintDropdown,
@@ -250,16 +251,53 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   );
 
   useEffect(() => {
+    dispatch(fetchPediatricComplaints());
+  }, [dispatch]);
+
+  useEffect(() => {
     if (!open) {
       setShowComplaintDropdown(false);
       setComplaintSearch("");
     }
   }, [open]);
 
+  const validateField = (field: "houseNumber" | "code" | "mobileNumber", value: string) => {
+    const trimmed = value.trim();
+    if (field === "houseNumber") {
+      if (!trimmed) return "House number is required";
+      if (/[A-Za-z]/.test(value)) return "House number may contain only numbers and symbols";
+      return "";
+    }
+
+    if (field === "code") {
+      if (!trimmed) return "Code is required";
+      if (!/^[0-9]+$/.test(value)) return "Code must contain only digits";
+      return "";
+    }
+
+    if (field === "mobileNumber") {
+      if (!trimmed) return "Mobile number is required";
+      if (!/^[0-9]{11}$/.test(value)) return "Mobile number must be exactly 11 digits";
+      return "";
+    }
+
+    return "";
+  };
+
   const handleInputChange = (field: keyof PediatricFormData, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
+    const nextValue =
+      field === "code" || field === "mobileNumber"
+        ? String(value).replace(/\D/g, "")
+        : value;
+    setFormData(prev => ({ ...prev, [field]: nextValue }));
     if (field in requiredFieldErrors) {
       setRequiredFieldErrors((prev) => ({ ...prev, [field]: false }));
+    }
+    if (field === "houseNumber" || field === "code" || field === "mobileNumber") {
+      setValidationErrors((prev) => ({
+        ...prev,
+        [field]: validateField(field, String(nextValue)),
+      }));
     }
   };
 
@@ -267,6 +305,29 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     setFormData(prev => ({ ...prev, [field]: checked }));
     if (field === "sex") {
       setRequiredFieldErrors((prev) => ({ ...prev, sex: false }));
+    }
+
+    // Referral mutual exclusivity: either clinics OR Go Home, not both
+    const clinicReferralKeys = [
+      "referralENT",
+      "referralCardio",
+      "referralOphthalmology",
+      "referralDerma",
+      "referralDental",
+      "referralSurgery",
+      "referralGyn",
+      "referralPharmacy",
+      "referralOther",
+    ] as const;
+
+    if (field === "referralGoHome" && checked) {
+      // When Go Home is checked, uncheck all clinic referrals
+      clinicReferralKeys.forEach((clinicKey) => {
+        setFormData((prev) => ({ ...prev, [clinicKey]: false }));
+      });
+    } else if (clinicReferralKeys.includes(field as any) && checked) {
+      // When any clinic referral is checked, uncheck Go Home
+      setFormData((prev) => ({ ...prev, referralGoHome: false }));
     }
   };
 
@@ -288,6 +349,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
       );
       if (!existsInDefaults) {
         dispatch(addPediatricComplaint(normalizedComplaint));
+        dispatch(savePediatricComplaint(normalizedComplaint));
       }
     }
     setComplaintSearch("");
@@ -336,13 +398,28 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
       sex: !formData.sex.trim(),
       mobileNumber: !formData.mobileNumber.trim(),
     };
+    const nextValidationErrors = {
+      houseNumber: validateField("houseNumber", formData.houseNumber),
+      code: validateField("code", formData.code),
+      mobileNumber: validateField("mobileNumber", formData.mobileNumber),
+    };
+
     setRequiredFieldErrors(nextErrors);
-    if (Object.values(nextErrors).some(Boolean)) {
-      toast.error("Please fill all required fields", {
-        description: "House number, code, name, sex, and mobile number are required.",
+    setValidationErrors(nextValidationErrors);
+
+    const invalidMessages = [
+      ...Object.values(nextValidationErrors).filter(Boolean),
+      ...(nextErrors.patientName ? ["Patient name is required"] : []),
+      ...(nextErrors.sex ? ["Sex is required"] : []),
+    ];
+
+    if (Object.values(nextErrors).some(Boolean) || invalidMessages.length > 0) {
+      toast.error("Please correct invalid fields", {
+        description: invalidMessages.join(" ") || "House number, code, name, sex, and mobile number are required.",
       });
       return;
     }
+
     onSubmit(formData);
   };
 
@@ -379,21 +456,36 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                 <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
                   House Number: <span className="text-red-600">*</span>
                 </Label>
-                <Input 
-                  value={formData.houseNumber}
-                  onChange={(e) => handleInputChange("houseNumber", e.target.value)}
-                  className={`h-8 text-sm w-32 ${requiredFieldErrors.houseNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
-                />
+                <div className="flex flex-col">
+                  <Input 
+                    value={formData.houseNumber}
+                    onChange={(e) => handleInputChange("houseNumber", e.target.value)}
+                    className={`h-8 text-sm w-32 ${validationErrors.houseNumber || requiredFieldErrors.houseNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                  />
+                  {(validationErrors.houseNumber || requiredFieldErrors.houseNumber) && (
+                    <p className="text-xs text-red-600 mt-1">
+                      {validationErrors.houseNumber || "House number is required."}
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
                   Code: <span className="text-red-600">*</span>
                 </Label>
-                <Input 
-                  value={formData.code}
-                  onChange={(e) => handleInputChange("code", e.target.value)}
-                  className={`h-8 text-sm w-32 ${requiredFieldErrors.code ? "border-red-500 focus-visible:ring-red-500" : ""}`}
-                />
+                <div className="flex flex-col">
+                  <Input 
+                    value={formData.code}
+                    onChange={(e) => handleInputChange("code", e.target.value)}
+                    inputMode="numeric"
+                    className={`h-8 text-sm w-32 ${validationErrors.code || requiredFieldErrors.code ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                  />
+                  {(validationErrors.code || requiredFieldErrors.code) && (
+                    <p className="text-xs text-red-600 mt-1">
+                      {validationErrors.code || "Code is required."}
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Pov:</Label>
@@ -454,12 +546,22 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                 <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">
                   Mobile Number: <span className="text-red-600">*</span>
                 </Label>
-                <Input 
-                  value={formData.mobileNumber}
-                  onChange={(e) => handleInputChange("mobileNumber", e.target.value)}
-                  className={`h-8 text-sm w-40 ${requiredFieldErrors.mobileNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
-                  placeholder="0"
-                />
+                <div className="flex flex-col">
+                  <Input 
+                    value={formData.mobileNumber}
+                    onChange={(e) => handleInputChange("mobileNumber", e.target.value)}
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={11}
+                    className={`h-8 text-sm w-40 ${validationErrors.mobileNumber || requiredFieldErrors.mobileNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                    placeholder="0"
+                  />
+                  {(validationErrors.mobileNumber || requiredFieldErrors.mobileNumber) && (
+                    <p className="text-xs text-red-600 mt-1">
+                      {validationErrors.mobileNumber || "Mobile number is required."}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Father Education */}
