@@ -355,7 +355,13 @@ router.get('/patients/pediatrics', async (req: Request, res: Response) => {
     });
     return res.json({
       success: true,
-      data: rows.map((r) => r.data),
+      data: rows.map((r) => ({
+        _id: r._id,
+        patientCode: r.patientCode,
+        patientName: r.patientName,
+        createdAt: r.createdAt,
+        ...(r.data as Record<string, unknown>),
+      })),
       pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
       message: 'OK',
     });
@@ -369,7 +375,13 @@ router.get('/patients/pediatrics/:patientId', async (req: Request, res: Response
     const id = req.params.patientId;
     const p = await PediatricPatient.findOne({ where: byIdOrCode(id) });
     if (!p) return fail(res, 404, 'Patient not found');
-    return ok(res, p.data);
+    return ok(res, {
+      _id: p._id,
+      patientCode: p.patientCode,
+      patientName: p.patientName,
+      createdAt: p.createdAt,
+      ...(p.data as Record<string, unknown>),
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -418,6 +430,7 @@ router.put('/patients/pediatrics/:patientId', async (req: Request, res: Response
     const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
 
     row.patientName = String(merged.patientName || row.patientName);
+    // Don't update patientCode - it's immutable after creation
     row.data = merged;
     await row.save();
 

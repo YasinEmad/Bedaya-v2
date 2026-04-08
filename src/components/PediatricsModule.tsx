@@ -7,7 +7,11 @@ import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
 import { useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
-import { createPediatricPatient, deletePediatricPatient } from "../store/slices/patientsSlice";
+import {
+  createPediatricPatient,
+  deletePediatricPatient,
+  updatePediatricPatient,
+} from "../store/slices/patientsSlice";
 import { queryKeys, usePediatricPatientsQuery } from "../lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../lib/api";
@@ -32,6 +36,7 @@ export function PediatricsModule() {
   const loading = pediatricPatientsQuery.isLoading;
   const error = pediatricPatientsQuery.error ? (pediatricPatientsQuery.error as Error).message : null;
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState<any | null>(null);
   const [isMutating, setIsMutating] = useState(false);
 
   useEffect(() => {
@@ -57,49 +62,168 @@ export function PediatricsModule() {
   const handleSubmit = async (formData: any) => {
     setIsMutating(true);
     try {
-      // Transform form data to match API format
       const apiData = {
+        // Header
         houseNumber: formData.houseNumber,
         patientCode: formData.code,
         pov: formData.pov,
+        pharmacy: formData.pharmacy,
+        
+        // Patient Info
         patientName: formData.patientName,
         sex: formData.sex === 'M' ? 'male' : 'female',
+        signature: formData.signature,
         age: parseInt(formData.age) || 0,
-        mobileNumber: formData.mobileNumber || undefined,
+        fatherOccupation: formData.fatherOccupation,
+        mobileNumber: formData.mobileNumber,
+        
+        // Education
+        fatherEducation: formData.fatherEducation,
+        motherEducation: formData.motherEducation,
+        
+        // Birth Info
+        orderOfBirth: formData.orderOfBirth,
+        birthTerm: formData.birthTerm,
+        pretermWeeks: formData.pretermWeeks,
+        birthMode: formData.birthMode,
+        csWhy: formData.csWhy,
+        consanguinity: formData.consanguinity,
+        nicuAdmission: formData.nicuAdmission,
+        nicuAdmissionReason: formData.nicuAdmissionReason,
+        
+        // Complaints
         complaints: formData.complaints || [],
-        immunization: formData.immunization as 'upToDate' | 'delayed' | 'none' || 'none',
-        dietaryHistory: formData.dietetic as 'breastfeeding' | 'artificial' | 'combined' | 'weaned' || undefined,
+        
+        // Family History
+        familyDM: formData.familyDM,
+        familyHTN: formData.familyHTN,
+        familySimilarCondition: formData.familySimilarCondition,
+        familySimilarConditionDetails: formData.familySimilarConditionDetails,
+        familyGeneticDisease: formData.familyGeneticDisease,
+        familyGeneticDiseaseDetails: formData.familyGeneticDiseaseDetails,
+        
+        // Past History
+        pastMedical: formData.pastMedical,
+        pastMedicalDetails: formData.pastMedicalDetails,
+        pastAllergy: formData.pastAllergy,
+        pastAllergyDetails: formData.pastAllergyDetails,
+        pastICU: formData.pastICU,
+        pastSurgical: formData.pastSurgical,
+        pastSurgicalDetails: formData.pastSurgicalDetails,
+        pastBloodTransfusion: formData.pastBloodTransfusion,
+        
+        // Immunization
+        immunization: formData.immunization,
+        
+        // Dietary History
+        dietaryHistory: formData.dietic,
+        
+        // Developmental History
+        devGrossMotor: formData.devGrossMotor,
+        devFineMotor: formData.devFineMotor,
+        devLanguage: formData.devLanguage,
+        devSocial: formData.devSocial,
+        devSphincters: formData.devSphincters,
+        
+        // Antenatal History
+        antenatalSTORCH: formData.antenatalSTORCH,
+        antenatalDisease: formData.antenatalDisease,
+        antenatalDiseaseDetails: formData.antenatalDiseaseDetails,
+        antenatalIrradiation: formData.antenatalIrradiation,
+        antenatalTeratogenicDrugs: formData.antenatalTeratogenicDrugs,
+        antenatalTeratogenicDrugsDetails: formData.antenatalTeratogenicDrugsDetails,
+        antenatalHospitalization: formData.antenatalHospitalization,
+        
+        // Natal History
+        prematureRupture: formData.prematureRupture,
+        prolongedDelivery: formData.prolongedDelivery,
+        birthPlace: formData.birthPlace,
+        
+        // Neonatal History
+        neonatalNICU: formData.neonatalNICU,
+        neonatalNICUReason: formData.neonatalNICUReason,
+        neonatalCyanosis: formData.neonatalCyanosis,
+        neonatalJaundice: formData.neonatalJaundice,
+        neonatalPallor: formData.neonatalPallor,
+        neonatalConvulsions: formData.neonatalConvulsions,
+        
+        // Vital Data
         vitals: {
           HR: formData.vitalHR ? parseInt(formData.vitalHR) : undefined,
           RR: formData.vitalRR ? parseInt(formData.vitalRR) : undefined,
           BP: formData.vitalBP || undefined,
           temperature: formData.vitalTemp ? parseFloat(formData.vitalTemp) : undefined,
-          SpO2: formData.vitalSpo2 ? parseInt(formData.vitalSpo2) : undefined,
+          CRT: formData.vitalCRT ? parseInt(formData.vitalCRT) : undefined,
+          RBS: formData.vitalRBS ? parseInt(formData.vitalRBS) : undefined,
+          Hb: formData.vitalHb ? parseFloat(formData.vitalHb) : undefined,
         },
+        
+        // Screening
+        spo2: formData.spo2 ? parseInt(formData.spo2) : undefined,
+        ricketsScreeningResult: formData.ricketsScreeningResult,
+        parasitesScreeningResult: formData.parasitesScreeningResult,
+        
+        // Complexions
+        pallor: formData.pallor,
+        jaundice: formData.jaundice,
+        cyanosisCentral: formData.cyanosisCentral,
+        cyanosisPeripheral: formData.cyanosisPeripheral,
+        
+        // Anthropometry
         anthropometry: {
           weight: formData.weight ? parseFloat(formData.weight) : undefined,
           height: formData.height ? parseFloat(formData.height) : undefined,
+          ofc: formData.ofc ? parseFloat(formData.ofc) : undefined,
+          weightForAge: formData.weightForAge,
+          heightForAge: formData.heightForAge,
+          weightForHeight: formData.weightForHeight,
+          deformity: formData.deformity,
         },
+        
+        // Local Examination
+        cardiacExamination: formData.cardiacExamination,
+        chestExamination: formData.chestExamination,
+        abdominalExamination: formData.abdominalExamination,
+        tonsilsExamination: formData.tonsilsExamination,
+        generalExamination: formData.generalExamination,
+        
+        // Referrals
         referrals: {
-          internalMedicine: formData.referralIM || false,
-          cardiology: formData.referralCardio || false,
-          surgery: formData.referralSurgery || false,
-          ophthalmology: formData.referralOphthalmology || false,
           ENT: formData.referralENT || false,
+          cardiology: formData.referralCardio || false,
+          ophthalmology: formData.referralOphthalmology || false,
           dermatology: formData.referralDerma || false,
-          orthopedics: formData.referralOrtho || false,
           dental: formData.referralDental || false,
+          surgery: formData.referralSurgery || false,
+          gynecology: formData.referralGyn || false,
+          pharmacy: formData.referralPharmacy || false,
           goHome: formData.referralGoHome || false,
+          other: formData.referralOther || false,
         },
       };
 
-      await runWithToast(() => dispatch(createPediatricPatient(apiData)).unwrap(), {
-        loading: "Creating pediatric patient...",
-        success: `Patient ${formData.patientName} added`,
-        error: "Failed to save pediatric patient",
-      });
+      if (selectedPatient) {
+        await runWithToast(
+          () => dispatch(updatePediatricPatient({ patientId: selectedPatient._id, patientData: apiData })).unwrap(),
+          {
+            loading: "Updating pediatric patient...",
+            success: `Patient ${formData.patientName} updated`,
+            error: "Failed to update pediatric patient",
+          },
+        );
+      } else {
+        await runWithToast(
+          () => dispatch(createPediatricPatient(apiData)).unwrap(),
+          {
+            loading: "Creating pediatric patient...",
+            success: `Patient ${formData.patientName} added`,
+            error: "Failed to save pediatric patient",
+          },
+        );
+      }
       
       setIsAddPatientOpen(false);
+      setSelectedPatient(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all, exact: false });
     } catch {
       // toast handled by helper
@@ -123,6 +247,18 @@ export function PediatricsModule() {
       // toast handled by helper
     } finally {
       setIsMutating(false);
+    }
+  };
+
+  const handleRowClick = (patient: any) => {
+    setSelectedPatient(patient);
+    setIsAddPatientOpen(true);
+  };
+
+  const handleOpenChange = (open: boolean) => {
+    setIsAddPatientOpen(open);
+    if (!open) {
+      setSelectedPatient(null);
     }
   };
 
@@ -250,9 +386,10 @@ export function PediatricsModule() {
       {/* Add Patient Form */}
       <AddPediatricPatientForm
         open={isAddPatientOpen}
-        onOpenChange={setIsAddPatientOpen}
+        onOpenChange={handleOpenChange}
         onSubmit={handleSubmit}
         isSubmitting={isMutating}
+        initialData={selectedPatient ?? undefined}
       />
 
       {/* Stats Summary */}
@@ -329,6 +466,7 @@ export function PediatricsModule() {
               totalPages={pediatricPagination?.pages || 1}
               totalItems={pediatricPagination?.total || transformedPatients.length}
               onPageChange={setCurrentPage}
+              onRowClick={canEdit ? handleRowClick : undefined}
             />
           )}
         </CardContent>

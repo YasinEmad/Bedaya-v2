@@ -84,17 +84,32 @@ export const saveAdultComplaint = createAsyncThunk('common/saveAdultComplaint', 
   return complaint;
 });
 
-export const fetchPediatricComplaints = createAsyncThunk('common/fetchPediatricComplaints', async () => {
-  return apiFetchJson<string[]>('/api/v1/common/complaints/pediatric');
+export const fetchPediatricComplaints = createAsyncThunk('common/fetchPediatricComplaints', async (_, { rejectWithValue }) => {
+  try {
+    console.log('Fetching pediatric complaints from API...');
+    const complaints = await apiFetchJson<string[]>('/api/v1/common/complaints/pediatric');
+    console.log('Pediatric complaints fetched:', complaints);
+    return complaints;
+  } catch (err) {
+    console.error('Error fetching pediatric complaints:', err);
+    return rejectWithValue(err instanceof Error ? err.message : 'Unknown error');
+  }
 });
 
-export const savePediatricComplaint = createAsyncThunk('common/savePediatricComplaint', async (complaint: string) => {
-  await apiFetchJson<{ data: string }>('/api/v1/common/complaints/pediatric', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ complaint }),
-  });
-  return complaint;
+export const savePediatricComplaint = createAsyncThunk('common/savePediatricComplaint', async (complaint: string, { rejectWithValue }) => {
+  try {
+    console.log('Saving pediatric complaint to API:', complaint);
+    const response = await apiFetchJson<{ data: string }>('/api/v1/common/complaints/pediatric', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ complaint }),
+    });
+    console.log('Complaint saved successfully from API:', response);
+    return complaint;
+  } catch (err) {
+    console.error('Error saving complaint:', err);
+    return rejectWithValue(err instanceof Error ? err.message : 'Unknown error');
+  }
 });
 
 const commonSlice = createSlice({

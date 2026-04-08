@@ -32,12 +32,12 @@ interface PediatricFormData {
   orderOfBirth: string;
   birthTerm: string; // "full" or "pre"
   pretermWeeks: string;
-  birthModeVD: boolean;
-  birthModeCS: boolean;
+  birthMode: string; // "VD" or "CS"
   csWhy: string;
   consanguinity: string;
-  nicuAdmission: string;
+  nicuAdmission: boolean;
   nicuAdmissionReason: string;
+  neonatalNICUReason: string;
   // Complaints - now array of strings (tags)
   complaints: string[];
   // Family History
@@ -133,112 +133,112 @@ interface AddPediatricPatientFormProps {
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: PediatricFormData) => void;
   isSubmitting?: boolean;
+  initialData?: Partial<PediatricFormData>;
 }
 
-export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false }: AddPediatricPatientFormProps) {
+const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
+  houseNumber: "",
+  code: "",
+  pov: false,
+  pharmacy: "",
+  patientName: "",
+  sex: "",
+  signature: "",
+  age: "",
+  fatherOccupation: "",
+  mobileNumber: "",
+  fatherEducation: "",
+  motherEducation: "",
+  orderOfBirth: "",
+  birthTerm: "",
+  pretermWeeks: "",
+  birthMode: "",
+  csWhy: "",
+  consanguinity: "",
+  nicuAdmission: false,
+  nicuAdmissionReason: "",
+  neonatalNICUReason: "",
+  complaints: [],
+  familyDM: false,
+  familyHTN: false,
+  familySimilarCondition: false,
+  familySimilarConditionDetails: "",
+  familyGeneticDisease: false,
+  familyGeneticDiseaseDetails: "",
+  pastMedical: false,
+  pastMedicalDetails: "",
+  pastAllergy: false,
+  pastAllergyDetails: "",
+  pastICU: false,
+  pastSurgical: false,
+  pastSurgicalDetails: "",
+  pastBloodTransfusion: false,
+  immunization: "",
+  dietic: "",
+  devGrossMotor: "",
+  devFineMotor: "",
+  devLanguage: "",
+  devSocial: "",
+  devSphincters: "",
+  antenatalSTORCH: false,
+  antenatalDisease: false,
+  antenatalDiseaseDetails: "",
+  antenatalIrradiation: false,
+  antenatalTeratogenicDrugs: false,
+  antenatalTeratogenicDrugsDetails: "",
+  antenatalHospitalization: false,
+  prematureRupture: false,
+  prolongedDelivery: false,
+  birthPlace: "",
+  neonatalNICU: false,
+  neonatalCyanosis: false,
+  neonatalJaundice: false,
+  neonatalPallor: false,
+  neonatalConvulsions: false,
+  vitalHR: "",
+  vitalRR: "",
+  vitalBP: "",
+  vitalTemp: "",
+  vitalCRT: "",
+  vitalRBS: "",
+  vitalHb: "",
+  spo2: "",
+  ricketsScreeningResult: "",
+  parasitesScreeningResult: "",
+  pallor: false,
+  jaundice: false,
+  cyanosisCentral: false,
+  cyanosisPeripheral: false,
+  weight: "",
+  height: "",
+  ofc: "",
+  weightForAge: "",
+  heightForAge: "",
+  weightForHeight: "",
+  deformity: false,
+  cardiacExamination: "",
+  chestExamination: "",
+  abdominalExamination: "",
+  tonsilsExamination: "",
+  generalExamination: "",
+  referralENT: false,
+  referralCardio: false,
+  referralOphthalmology: false,
+  referralDerma: false,
+  referralDental: false,
+  referralSurgery: false,
+  referralGyn: false,
+  referralPharmacy: false,
+  referralGoHome: false,
+  referralOther: false,
+};
+
+export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false, initialData }: AddPediatricPatientFormProps) {
   const dispatch = useAppDispatch();
   const pediatricComplaints = useAppSelector((state) => state.common.pediatricComplaints);
   const educationOptions = useAppSelector((state) => state.common.educationOptions);
 
-  const [formData, setFormData] = useState<PediatricFormData>({
-    houseNumber: "",
-    code: "",
-    pov: false,
-    pharmacy: "",
-    patientName: "",
-    sex: "",
-    signature: "",
-    age: "",
-    fatherOccupation: "",
-    mobileNumber: "",
-    fatherEducation: "",
-    motherEducation: "",
-    orderOfBirth: "",
-    birthTerm: "",
-    pretermWeeks: "",
-    birthModeVD: false,
-    birthModeCS: false,
-    csWhy: "",
-    consanguinity: "",
-    nicuAdmission: "",
-    nicuAdmissionReason: "",
-    complaints: [],
-    familyDM: false,
-    familyHTN: false,
-    familySimilarCondition: false,
-    familySimilarConditionDetails: "",
-    familyGeneticDisease: false,
-    familyGeneticDiseaseDetails: "",
-    pastMedical: false,
-    pastMedicalDetails: "",
-    pastAllergy: false,
-    pastAllergyDetails: "",
-    pastICU: false,
-    pastSurgical: false,
-    pastSurgicalDetails: "",
-    pastBloodTransfusion: false,
-    immunization: "",
-    dietic: "",
-    devGrossMotor: "",
-    devFineMotor: "",
-    devLanguage: "",
-    devSocial: "",
-    devSphincters: "",
-    antenatalSTORCH: false,
-    antenatalDisease: false,
-    antenatalDiseaseDetails: "",
-    antenatalIrradiation: false,
-    antenatalTeratogenicDrugs: false,
-    antenatalTeratogenicDrugsDetails: "",
-    antenatalHospitalization: false,
-    prematureRupture: false,
-    prolongedDelivery: false,
-    birthPlace: "",
-    neonatalNICU: false,
-    neonatalCyanosis: false,
-    neonatalJaundice: false,
-    neonatalPallor: false,
-    neonatalConvulsions: false,
-    vitalHR: "",
-    vitalRR: "",
-    vitalBP: "",
-    vitalTemp: "",
-    vitalCRT: "",
-    vitalRBS: "",
-    vitalHb: "",
-    spo2: "",
-    ricketsScreeningResult: "",
-    parasitesScreeningResult: "",
-    pallor: false,
-    jaundice: false,
-    cyanosisCentral: false,
-    cyanosisPeripheral: false,
-    weight: "",
-    height: "",
-    ofc: "",
-    weightForAge: "",
-    heightForAge: "",
-    weightForHeight: "",
-    deformity: false,
-    // Local Examination
-    cardiacExamination: "",
-    chestExamination: "",
-    abdominalExamination: "",
-    tonsilsExamination: "",
-    generalExamination: "",
-    // Referral to other clinics
-    referralENT: false,
-    referralCardio: false,
-    referralOphthalmology: false,
-    referralDerma: false,
-    referralDental: false,
-    referralSurgery: false,
-    referralGyn: false,
-    referralPharmacy: false,
-    referralGoHome: false,
-    referralOther: false
-  });
-
+  const [formData, setFormData] = useState<PediatricFormData>(INITIAL_PEDIATRIC_FORM_DATA);
   const [complaintSearch, setComplaintSearch] = useState("");
   const [showComplaintDropdown, setShowComplaintDropdown] = useState(false);
   const [requiredFieldErrors, setRequiredFieldErrors] = useState<Partial<Record<"houseNumber" | "code" | "patientName" | "sex" | "mobileNumber", boolean>>>({});
@@ -258,8 +258,73 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     if (!open) {
       setShowComplaintDropdown(false);
       setComplaintSearch("");
+    } else {
+      // Refresh complaints list when opening the form to get any newly added complaints
+      dispatch(fetchPediatricComplaints());
     }
-  }, [open]);
+  }, [open, dispatch]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialData) {
+      // Map API response format to form format
+      const vitals = (initialData as any).vitals || {};
+      const anthropometry = (initialData as any).anthropometry || {};
+      const referrals = (initialData as any).referrals || {};
+      
+      // Convert sex from 'male'/'female' to 'M'/'F' for form
+      let sexValue = initialData.sex || '';
+      if (sexValue === 'male') sexValue = 'M';
+      else if (sexValue === 'female') sexValue = 'F';
+      
+      // Convert birth mode from old format (booleans) to new format (string)
+      let birthModeValue = (initialData as any).birthMode || '';
+      if (!birthModeValue && (initialData as any).birthModeCS) {
+        birthModeValue = 'CS';
+      } else if (!birthModeValue && (initialData as any).birthModeVD) {
+        birthModeValue = 'VD';
+      }
+      
+      const mappedData: PediatricFormData = {
+        ...INITIAL_PEDIATRIC_FORM_DATA,
+        ...initialData,
+        code: (initialData as any).patientCode || initialData.code || '',
+        sex: sexValue,
+        birthMode: birthModeValue,
+        // Map vitals from nested object to flat fields
+        vitalHR: vitals.HR ? String(vitals.HR) : '',
+        vitalRR: vitals.RR ? String(vitals.RR) : '',
+        vitalBP: vitals.BP || '',
+        vitalTemp: vitals.temperature ? String(vitals.temperature) : '',
+        vitalCRT: vitals.CRT ? String(vitals.CRT) : '',
+        vitalRBS: vitals.RBS ? String(vitals.RBS) : '',
+        vitalHb: vitals.Hb ? String(vitals.Hb) : '',
+        // Map anthropometry from nested object to flat fields
+        weight: anthropometry.weight ? String(anthropometry.weight) : '',
+        height: anthropometry.height ? String(anthropometry.height) : '',
+        ofc: anthropometry.ofc ? String(anthropometry.ofc) : '',
+        weightForAge: anthropometry.weightForAge || '',
+        heightForAge: anthropometry.heightForAge || '',
+        weightForHeight: anthropometry.weightForHeight || '',
+        deformity: anthropometry.deformity || false,
+        // Map referrals from nested object to individual boolean fields
+        referralENT: referrals.ENT || false,
+        referralCardio: referrals.cardiology || false,
+        referralOphthalmology: referrals.ophthalmology || false,
+        referralDerma: referrals.dermatology || false,
+        referralDental: referrals.dental || false,
+        referralSurgery: referrals.surgery || false,
+        referralGyn: referrals.gynecology || false,
+        referralPharmacy: referrals.pharmacy || false,
+        referralGoHome: referrals.goHome || false,
+        referralOther: referrals.other || false,
+        neonatalNICUReason: (initialData as any).neonatalNICUReason || "",
+      };
+      setFormData(mappedData);
+    } else {
+      setFormData(INITIAL_PEDIATRIC_FORM_DATA);
+    }
+  }, [open, initialData]);
 
   const validateField = (field: "houseNumber" | "code" | "mobileNumber", value: string) => {
     const trimmed = value.trim();
@@ -301,8 +366,14 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     }
   };
 
-  const handleCheckboxChange = (field: keyof PediatricFormData, checked: boolean) => {
-    setFormData(prev => ({ ...prev, [field]: checked }));
+  const handleCheckboxChange = (field: keyof PediatricFormData, checked: boolean | "indeterminate") => {
+    const nextChecked = checked === true;
+    setFormData(prev => ({
+      ...prev,
+      [field]: nextChecked,
+      ...(field === "nicuAdmission" && !nextChecked ? { nicuAdmissionReason: "" } : {}),
+      ...(field === "neonatalNICU" && !nextChecked ? { neonatalNICUReason: "" } : {}),
+    }));
     if (field === "sex") {
       setRequiredFieldErrors((prev) => ({ ...prev, sex: false }));
     }
@@ -320,12 +391,12 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
       "referralOther",
     ] as const;
 
-    if (field === "referralGoHome" && checked) {
+    if (field === "referralGoHome" && nextChecked) {
       // When Go Home is checked, uncheck all clinic referrals
       clinicReferralKeys.forEach((clinicKey) => {
         setFormData((prev) => ({ ...prev, [clinicKey]: false }));
       });
-    } else if (clinicReferralKeys.includes(field as any) && checked) {
+    } else if (clinicReferralKeys.includes(field as any) && nextChecked) {
       // When any clinic referral is checked, uncheck Go Home
       setFormData((prev) => ({ ...prev, referralGoHome: false }));
     }
@@ -336,20 +407,46 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   const addComplaint = (complaint: string) => {
     const normalizedComplaint = complaint.trim();
     if (!normalizedComplaint) return;
+    
     const alreadySelected = formData.complaints.some(
       (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
     );
+    
     if (!alreadySelected) {
+      // Add to form data immediately
       setFormData(prev => ({
         ...prev,
         complaints: [...prev.complaints, normalizedComplaint]
       }));
+      
+      // Check if complaint exists in list
       const existsInDefaults = pediatricComplaints.some(
         (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
       );
+      
+      // If new complaint, save it and refresh list
       if (!existsInDefaults) {
+        console.log('Adding new complaint to database:', normalizedComplaint);
+        
+        // Add to Redux state immediately so it shows up
         dispatch(addPediatricComplaint(normalizedComplaint));
-        dispatch(savePediatricComplaint(normalizedComplaint));
+        
+        // Save to database and refresh list  
+        dispatch(savePediatricComplaint(normalizedComplaint))
+          .then(() => {
+            console.log('Complaint saved successfully');
+            toast.success(`Diagnosis "${normalizedComplaint}" added to system`);
+            
+            // Small delay then fetch fresh list from DB
+            setTimeout(() => {
+              console.log('Fetching updated complaints list...');
+              dispatch(fetchPediatricComplaints());
+            }, 300);
+          })
+          .catch((err: any) => {
+            console.error('Failed to save complaint:', err);
+            toast.error(`Failed to save diagnosis: ${err?.message || 'Unknown error'}`);
+          });
       }
     }
     setComplaintSearch("");
@@ -635,21 +732,19 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   />
                 )}
                 <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">Birth Mode:</Label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.birthModeVD}
-                    onCheckedChange={(checked) => handleCheckboxChange("birthModeVD", checked as boolean)}
-                  />
-                  <span className="text-sm">V.D</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.birthModeCS}
-                    onCheckedChange={(checked) => handleCheckboxChange("birthModeCS", checked as boolean)}
-                  />
-                  <span className="text-sm">C.S</span>
-                </label>
-                {formData.birthModeCS && (
+                <RadioGroup value={formData.birthMode} onValueChange={(value) => handleInputChange("birthMode", value)}>
+                  <div className="flex items-center space-x-4">
+                    <div className="flex items-center space-x-1.5">
+                      <RadioGroupItem value="VD" id="mode-vd" />
+                      <Label htmlFor="mode-vd" className="text-sm font-normal">V.D</Label>
+                    </div>
+                    <div className="flex items-center space-x-1.5">
+                      <RadioGroupItem value="CS" id="mode-cs" />
+                      <Label htmlFor="mode-cs" className="text-sm font-normal">C.S</Label>
+                    </div>
+                  </div>
+                </RadioGroup>
+                {formData.birthMode === "CS" && (
                   <>
                     <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">(why):</Label>
                     <Input 
@@ -668,15 +763,77 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   onChange={(e) => handleInputChange("consanguinity", e.target.value)}
                   className="h-8 text-sm max-w-[20%]"
                 />
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">NICU Admission</Label>
-                <span className="text-xs text-slate-600">(if Yes Why and for How Long?):</span>
-                <Input 
-                  value={formData.nicuAdmissionReason}
-                  onChange={(e) => handleInputChange("nicuAdmissionReason", e.target.value)}
+                <label className="flex items-center space-x-2 cursor-pointer ml-4">
+                  <Checkbox 
+                    checked={Boolean(formData.nicuAdmission)}
+                    onCheckedChange={(checked) => handleCheckboxChange("nicuAdmission", checked)}
+                  />
+                  <span className="text-xs font-medium text-slate-700">NICU Admission</span>
+                </label>
+              </div>
+              
+              {formData.nicuAdmission && (
+                <div className="flex items-center gap-3 mt-2">
+                  <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Why and How Long?</Label>
+                  <Input 
+                    value={formData.nicuAdmissionReason}
+                    onChange={(e) => handleInputChange("nicuAdmissionReason", e.target.value)}
+                    className="h-8 text-sm flex-1"
+                    placeholder="Reason and duration..."
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 mt-3">
+              <Label className="text-xs font-medium text-slate-700 w-32">Neonatal History</Label>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <Checkbox 
+                  checked={Boolean(formData.neonatalNICU)}
+                  onCheckedChange={(checked) => handleCheckboxChange("neonatalNICU", checked)}
+                />
+                <span className="text-sm">NICU</span>
+              </label>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <Checkbox 
+                  checked={Boolean(formData.neonatalCyanosis)}
+                  onCheckedChange={(checked) => handleCheckboxChange("neonatalCyanosis", checked)}
+                />
+                <span className="text-sm">Cyanosis</span>
+              </label>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <Checkbox 
+                  checked={Boolean(formData.neonatalJaundice)}
+                  onCheckedChange={(checked) => handleCheckboxChange("neonatalJaundice", checked)}
+                />
+                <span className="text-sm">Jaundice</span>
+              </label>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <Checkbox 
+                  checked={Boolean(formData.neonatalPallor)}
+                  onCheckedChange={(checked) => handleCheckboxChange("neonatalPallor", checked)}
+                />
+                <span className="text-sm">Pallor</span>
+              </label>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <Checkbox 
+                  checked={Boolean(formData.neonatalConvulsions)}
+                  onCheckedChange={(checked) => handleCheckboxChange("neonatalConvulsions", checked)}
+                />
+                <span className="text-sm">Convulsions</span>
+              </label>
+            </div>
+            {formData.neonatalNICU && (
+              <div className="flex items-center gap-3 mt-2">
+                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">NICU Reason</Label>
+                <Input
+                  value={formData.neonatalNICUReason}
+                  onChange={(e) => handleInputChange("neonatalNICUReason", e.target.value)}
                   className="h-8 text-sm flex-1"
+                  placeholder="Enter NICU reason..."
                 />
               </div>
-            </div>
+            )}
 
             {/* Complaints Section - Tag System */}
             <div className="space-y-3 pb-4 border-b border-slate-200">
@@ -711,7 +868,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                         onClick={() => addComplaint(normalizedComplaintSearch)}
                         className="w-full px-3 py-2 text-left hover:bg-slate-50 cursor-pointer text-sm border-b border-slate-100"
                       >
-                        Add "{normalizedComplaintSearch}"
+                        Add &quot;{normalizedComplaintSearch}&quot;
                       </button>
                     )}
                     {filteredComplaints.map(complaint => (
@@ -889,7 +1046,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   </div>
                   <div className="flex items-center space-x-1.5">
                     <RadioGroupItem value="none" id="imm-none" />
-                    <Label htmlFor="imm-none" className="text-sm font-normal">Didn't Receive Any Vaccinations</Label>
+                    <Label htmlFor="imm-none" className="text-sm font-normal">Didn&apos;t Receive Any Vaccinations</Label>
                   </div>
                 </RadioGroup>
               </div>
@@ -1046,46 +1203,6 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                     <Label htmlFor="place-hospital" className="text-sm font-normal">Hospital</Label>
                   </div>
                 </RadioGroup>
-              </div>
-
-              {/* Neonatal History */}
-              <div className="flex items-center gap-3">
-                <Label className="text-xs font-medium text-slate-700 w-32">Neonatal History</Label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.neonatalNICU}
-                    onCheckedChange={(checked) => handleCheckboxChange("neonatalNICU", checked as boolean)}
-                  />
-                  <span className="text-sm">NICU</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.neonatalCyanosis}
-                    onCheckedChange={(checked) => handleCheckboxChange("neonatalCyanosis", checked as boolean)}
-                  />
-                  <span className="text-sm">Cyanosis</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.neonatalJaundice}
-                    onCheckedChange={(checked) => handleCheckboxChange("neonatalJaundice", checked as boolean)}
-                  />
-                  <span className="text-sm">Jaundice</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.neonatalPallor}
-                    onCheckedChange={(checked) => handleCheckboxChange("neonatalPallor", checked as boolean)}
-                  />
-                  <span className="text-sm">Pallor</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.neonatalConvulsions}
-                    onCheckedChange={(checked) => handleCheckboxChange("neonatalConvulsions", checked as boolean)}
-                  />
-                  <span className="text-sm">Convulsions</span>
-                </label>
               </div>
             </div>
 

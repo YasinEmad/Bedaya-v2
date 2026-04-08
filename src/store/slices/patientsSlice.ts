@@ -340,6 +340,21 @@ export const createPediatricPatient = createAsyncThunk(
   }
 );
 
+export const updatePediatricPatient = createAsyncThunk(
+  'patients/updatePediatricPatient',
+  async ({ patientId, patientData }: { patientId: string; patientData: Partial<PatientFormData> }) => {
+    const response = await apiFetch(`/api/v1/patients/pediatrics/${patientId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patientData),
+    });
+    if (!response.ok) throw new Error('Failed to update pediatric patient');
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Failed to update pediatric patient');
+    return result.data;
+  }
+);
+
 export const updateAdultPatient = createAsyncThunk(
   'patients/updateAdultPatient',
   async ({ patientCode, patientData }: { patientCode: string; patientData: Partial<PatientFormData> }) => {
@@ -476,6 +491,26 @@ const patientsSlice = createSlice({
       .addCase(createPediatricPatient.rejected, (state, action) => {
         state.loading = false;
         state.error = action.error.message || 'Failed to create pediatric patient';
+      })
+
+      // Update Pediatric Patient
+      .addCase(updatePediatricPatient.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updatePediatricPatient.fulfilled, (state, action) => {
+        state.loading = false;
+        const index = state.pediatricPatients.findIndex(p => p._id === action.payload._id);
+        if (index !== -1) {
+          state.pediatricPatients[index] = action.payload;
+        }
+        if (state.selectedPatient && state.selectedPatient._id === action.payload._id) {
+          state.selectedPatient = action.payload;
+        }
+      })
+      .addCase(updatePediatricPatient.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to update pediatric patient';
       })
 
       // Update Adult Patient
