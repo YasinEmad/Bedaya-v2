@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
@@ -20,7 +20,9 @@ import {
 } from "@ui/select";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
-import { Loader2, Trash2, Plus, X } from "lucide-react";
+import { Checkbox } from "@ui/checkbox";
+import { DataTable } from "@ui/data-table";
+import { Loader2, Trash2, Plus, X, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -50,8 +52,8 @@ export function InventoryControl() {
   const [stockDialog, setStockDialog] = useState<{ kindId: string; kindName: string; current: number } | null>(null);
   const [newStock, setNewStock] = useState("");
   const [isMutating, setIsMutating] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [expandedMedicineIds, setExpandedMedicineIds] = useState<Set<string>>(new Set());
+  const [searchTerm, setSearchTerm] = useState("");
 
   const [medicineForm, setMedicineForm] = useState<CreateMedicineData>({
     barcode: "",
@@ -63,29 +65,12 @@ export function InventoryControl() {
     kindName: "",
     medicineType: "Pills",
     quantity: 0,
-    price: 0,
     freeSample: false,
   });
 
   useEffect(() => {
-    dispatch(fetchMedicines());
-  }, [dispatch]);
-
-  const totalPages = useMemo(
-    () => Math.max(1, Math.ceil(medicines.length / pageSize)),
-    [medicines.length]
-  );
-
-  const paginatedMedicines = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return medicines.slice(startIndex, startIndex + pageSize);
-  }, [medicines, currentPage]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+    dispatch(fetchMedicines({ search: searchTerm }));
+  }, [dispatch, searchTerm]);
 
   const handleAddMedicine = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,7 +95,7 @@ export function InventoryControl() {
         name: "",
         kinds: [],
       });
-      dispatch(fetchMedicines());
+      dispatch(fetchMedicines({ search: searchTerm }));
     } catch {
       // toast handled by helper
     } finally {
@@ -127,11 +112,6 @@ export function InventoryControl() {
       toast.error("Quantity must be greater than 0");
       return;
     }
-    if ((kindForm.price ?? 0) <= 0) {
-      toast.error("Price must be greater than 0");
-      return;
-    }
-
     // Validate type-specific fields
     if (kindForm.medicineType === "Pills") {
       if (!kindForm.pillsPerStrip || !kindForm.stripsPerBox) {
@@ -153,7 +133,6 @@ export function InventoryControl() {
       kindName: "",
       medicineType: "Pills",
       quantity: 0,
-      price: 0,
       freeSample: false,
     });
     toast.success("Kind added to form");
@@ -204,10 +183,9 @@ export function InventoryControl() {
         kindName: "",
         medicineType: "Pills",
         quantity: 0,
-        price: 0,
         freeSample: false,
       });
-      dispatch(fetchMedicines());
+      dispatch(fetchMedicines({ search: searchTerm }));
     } catch {
       // toast handled by helper
     } finally {
@@ -234,7 +212,7 @@ export function InventoryControl() {
       );
       setStockDialog(null);
       setNewStock("");
-      dispatch(fetchMedicines());
+      dispatch(fetchMedicines({ search: searchTerm }));
     } catch {
       // toast handled by helper
     } finally {
@@ -251,7 +229,7 @@ export function InventoryControl() {
         success: "Kind removed",
         error: "Failed to delete kind",
       });
-      dispatch(fetchMedicines());
+      dispatch(fetchMedicines({ search: searchTerm }));
     } catch {
       // toast handled by helper
     } finally {
@@ -268,7 +246,7 @@ export function InventoryControl() {
         success: "Medicine removed",
         error: "Failed to delete medicine",
       });
-      dispatch(fetchMedicines());
+      dispatch(fetchMedicines({ search: searchTerm }));
     } catch {
       // toast handled by helper
     } finally {
@@ -302,6 +280,65 @@ export function InventoryControl() {
     }
   };
 
+  const inventoryColumns = [
+      {
+        key: "expand",
+        header: "",
+        sortable: false,
+        filterable: false,
+        width: "w-10",
+        render: (_value: unknown, row: Medicine) =>
+          expandedMedicineIds.has(row._id) ? (
+            <ChevronDown className="w-4 h-4 text-slate-600" />
+          ) : (
+            <ChevronRight className="w-4 h-4 text-slate-600" />
+          ),
+      },
+      { key: "name", header: "Medicine Name" },
+      { key: "barcode", header: "Barcode", width: "w-48" },
+      {
+        key: "kindsCount",
+        header: "Kinds",
+        width: "w-28",
+        render: (_v: unknown, row: Medicine) => row.kinds?.length ?? 0,
+      },
+      ...(canEdit
+        ? [
+            {
+              key: "actions",
+              header: "Actions",
+              sortable: false,
+              filterable: false,
+              width: "w-24",
+              render: (_v: unknown, row: Medicine) => (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-600"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDeleteMedicine(row);
+                  }}
+                  disabled={isMutating}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              ),
+            },
+          ]
+        : []),
+    ];
+
+  const toggleMedicineExpand = (row: Medicine) => {
+    setExpandedMedicineIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(row._id)) next.delete(row._id);
+      else next.add(row._id);
+      return next;
+    });
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <Card className="border-slate-100 shadow-sm overflow-hidden">
@@ -323,7 +360,8 @@ export function InventoryControl() {
                     Add Medicine
                   </Button>
                 </DrawerTrigger>
-                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto bg-white dark:bg-slate-900">
+                <DrawerContent fullscreen className="p-0 gap-0 bg-white dark:bg-slate-900">
+                  <div className="w-full h-full overflow-hidden flex flex-col bg-white dark:bg-slate-900">
                   <DrawerHeader>
                     <div className="flex items-center justify-between">
                       <div>
@@ -337,7 +375,8 @@ export function InventoryControl() {
                       </Button>
                     </div>
                   </DrawerHeader>
-                  <form onSubmit={handleAddMedicine} className="space-y-4 p-4 md:p-6 bg-white dark:bg-slate-900">
+                  <form onSubmit={handleAddMedicine} className="flex flex-col flex-1 min-h-0">
+                    <div className="space-y-4 p-4 md:p-6 overflow-y-auto flex-1">
                     <div>
                       <Label className="mb-2 block">Barcode (Unique)</Label>
                       <Input
@@ -391,21 +430,10 @@ export function InventoryControl() {
                               </SelectContent>
                             </Select>
                           </div>
-                          <div>
-                            <Label className="mb-2 block">Price</Label>
-                            <Input
-                              type="number"
-                              step="0.01"
-                              value={kindForm.price}
-                              onChange={(e) =>
-                                setKindForm({ ...kindForm, price: Number(e.target.value) })
-                              }
-                            />
-                          </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <Label className="mb-2 block">Quantity</Label>
+                            <Label className="mb-2 block">Initial quantity</Label>
                             <Input
                               type="number"
                               value={kindForm.quantity}
@@ -414,6 +442,16 @@ export function InventoryControl() {
                               }
                             />
                           </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="add-medicine-free-sample"
+                            checked={!!kindForm.freeSample}
+                            onCheckedChange={(checked) =>
+                              setKindForm({ ...kindForm, freeSample: Boolean(checked) })
+                            }
+                          />
+                          <Label htmlFor="add-medicine-free-sample">Free sample</Label>
                         </div>
 
                         {kindForm.medicineType === "Pills" && (
@@ -480,7 +518,7 @@ export function InventoryControl() {
                                   <Badge className={`${getMedicineTypeColor(k.medicineType)} mr-1`}>
                                     {k.medicineType}
                                   </Badge>
-                                  Qty: {k.quantity} | Price: {k.price}
+                                  Initial qty: {k.quantity}
                                 </p>
                               </div>
                               <Button
@@ -496,6 +534,7 @@ export function InventoryControl() {
                         </div>
                       </div>
                     )}
+                    </div>
 
                     <DrawerFooter className="gap-2 sm:justify-end">
                       <Button
@@ -511,6 +550,7 @@ export function InventoryControl() {
                       </Button>
                     </DrawerFooter>
                   </form>
+                  </div>
                 </DrawerContent>
               </Drawer>
 
@@ -518,13 +558,14 @@ export function InventoryControl() {
                 <DrawerTrigger asChild>
                   <Button variant="outline">Add Kind to Existing</Button>
                 </DrawerTrigger>
-                <DrawerContent fullscreen className="p-0 gap-0 overflow-y-auto bg-white dark:bg-slate-900">
+                <DrawerContent fullscreen className="p-0 gap-0 bg-white dark:bg-slate-900">
+                  <div className="w-full h-full overflow-hidden flex flex-col bg-white dark:bg-slate-900">
                   <DrawerHeader>
                     <div className="flex items-center justify-between">
                       <div>
                         <DrawerTitle>Add Kind to Existing Medicine</DrawerTitle>
                         <DrawerDescription>
-                          Select a medicine, then add a new kind with stock and pricing details.
+                          Select a medicine, then add a new kind with stock details.
                         </DrawerDescription>
                       </div>
                       <Button variant="ghost" size="icon" onClick={() => setIsAddKindOpen(false)}>
@@ -532,7 +573,8 @@ export function InventoryControl() {
                       </Button>
                     </div>
                   </DrawerHeader>
-                  <form onSubmit={handleAddKindToExisting} className="space-y-4 p-4 md:p-6 bg-white dark:bg-slate-900">
+                  <form onSubmit={handleAddKindToExisting} className="flex flex-col flex-1 min-h-0">
+                    <div className="space-y-4 p-4 md:p-6 overflow-y-auto flex-1">
                     <div>
                       <Label className="mb-2 block">Select Medicine</Label>
                       <Select value={selectedMedicineForKind || ""} onValueChange={setSelectedMedicineForKind}>
@@ -577,20 +619,9 @@ export function InventoryControl() {
                           </SelectContent>
                         </Select>
                       </div>
-                      <div>
-                        <Label className="mb-2 block">Price</Label>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          value={kindForm.price}
-                          onChange={(e) =>
-                            setKindForm({ ...kindForm, price: Number(e.target.value) })
-                          }
-                        />
-                      </div>
                     </div>
                     <div>
-                      <Label className="mb-2 block">Quantity</Label>
+                      <Label className="mb-2 block">Initial quantity</Label>
                       <Input
                         type="number"
                         value={kindForm.quantity}
@@ -637,6 +668,17 @@ export function InventoryControl() {
                         />
                       </div>
                     )}
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="add-existing-free-sample"
+                        checked={!!kindForm.freeSample}
+                        onCheckedChange={(checked) =>
+                          setKindForm({ ...kindForm, freeSample: Boolean(checked) })
+                        }
+                      />
+                      <Label htmlFor="add-existing-free-sample">Free sample</Label>
+                    </div>
+                    </div>
 
                     <DrawerFooter className="gap-2 sm:justify-end">
                       <Button
@@ -652,6 +694,7 @@ export function InventoryControl() {
                       </Button>
                     </DrawerFooter>
                   </form>
+                  </div>
                 </DrawerContent>
               </Drawer>
             </div>
@@ -665,121 +708,79 @@ export function InventoryControl() {
           ) : medicines.length === 0 ? (
             <p className="text-center text-slate-400 py-8">No medicines in inventory</p>
           ) : (
-            <div className="space-y-4">
-              {paginatedMedicines.map((medicine) => (
-                <div
-                  key={medicine._id}
-                  className="border border-slate-200 rounded-lg p-4 hover:bg-slate-50"
-                >
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">{medicine.name}</h3>
-                      <p className="text-xs text-slate-500">Barcode: {medicine.barcode}</p>
-                    </div>
-                    {canEdit && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-600"
-                        onClick={() => handleDeleteMedicine(medicine)}
-                        disabled={isMutating}
+            <DataTable
+              data={medicines}
+              columns={inventoryColumns}
+              pageSize={10}
+              rowKey="_id"
+              searchPlaceholder="Search medicines, barcode, and kinds..."
+              searchValue={searchTerm}
+              onSearchChange={setSearchTerm}
+              onToggleRowExpanded={toggleMedicineExpand}
+              isRowExpanded={(row) => expandedMedicineIds.has(row._id)}
+              renderSubRow={(medicine: Medicine) =>
+                medicine.kinds && medicine.kinds.length > 0 ? (
+                  <div className="space-y-2 py-1">
+                    {medicine.kinds.map((kind) => (
+                      <div
+                        key={kind._id}
+                        className="bg-white rounded border border-slate-200 p-3 flex items-center justify-between"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-
-                  {medicine.kinds && medicine.kinds.length > 0 ? (
-                    <div className="space-y-2">
-                      {medicine.kinds.map((kind) => (
-                        <div
-                          key={kind._id}
-                          className="bg-slate-50 rounded p-3 flex items-center justify-between"
-                        >
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="font-medium text-sm">{kind.kindName}</span>
-                              <Badge className={getMedicineTypeColor(kind.medicineType)}>
-                                {kind.medicineType}
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-medium text-sm">{kind.kindName}</span>
+                            <Badge className={getMedicineTypeColor(kind.medicineType)}>
+                              {kind.medicineType}
+                            </Badge>
+                            {kind.freeSample ? (
+                              <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200">
+                                Free sample
                               </Badge>
-                            </div>
-                            <p className="text-xs text-slate-500">
-                              {getKindTypeSpecificInfo(kind)}
-                            </p>
-                            <p className="text-xs text-slate-600 mt-1">
-                              Stock: <span className="font-semibold">{kind.quantity}</span> | Price:{" "}
-                              <span className="font-semibold">${kind.price.toFixed(2)}</span>
-                            </p>
+                            ) : null}
                           </div>
-                          {canEdit && (
-                            <div className="flex gap-1">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setStockDialog({
-                                    kindId: kind._id,
-                                    kindName: kind.kindName,
-                                    current: kind.quantity,
-                                  });
-                                  setNewStock(String(kind.quantity));
-                                }}
-                                disabled={isMutating}
-                              >
-                                Adjust
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-red-600"
-                                onClick={() => handleDeleteKind(kind, medicine.name)}
-                                disabled={isMutating}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </Button>
-                            </div>
-                          )}
+                          <p className="text-xs text-slate-500">{getKindTypeSpecificInfo(kind)}</p>
+                          <p className="text-xs text-slate-600 mt-1">
+                            Stock: <span className="font-semibold">{kind.quantity}</span>
+                          </p>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-slate-400 italic">No kinds added yet</p>
-                  )}
-                </div>
-              ))}
-              <div className="flex items-center justify-between pt-2">
-                <p className="text-xs text-slate-500">
-                  Showing {(currentPage - 1) * pageSize + 1} to{" "}
-                  {Math.min(currentPage * pageSize, medicines.length)} of {medicines.length}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                  >
-                    Previous
-                  </Button>
-                  <span className="text-xs text-slate-600">
-                    Page {currentPage} of {totalPages}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            </div>
+                        {canEdit && (
+                          <div className="flex gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setStockDialog({
+                                  kindId: kind._id,
+                                  kindName: kind.kindName,
+                                  current: kind.quantity,
+                                });
+                                setNewStock(String(kind.quantity));
+                              }}
+                              disabled={isMutating}
+                            >
+                              Adjust
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-red-600"
+                              onClick={() => handleDeleteKind(kind, medicine.name)}
+                              disabled={isMutating}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-400 italic py-1">No kinds added yet</p>
+                )
+              }
+            />
           )}
         </CardContent>
       </Card>

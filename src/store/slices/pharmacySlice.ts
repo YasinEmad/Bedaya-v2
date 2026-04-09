@@ -12,7 +12,6 @@ export interface Kind {
   freeSample: boolean;
   warningThreshold?: number;
   quantity: number;
-  price: number;
   pillsPerStrip?: number;
   stripsPerBox?: number;
   sachetsPerBox?: number;
@@ -77,7 +76,6 @@ export interface CreateMedicineData {
     freeSample?: boolean;
     warningThreshold?: number;
     quantity?: number;
-    price?: number;
     pillsPerStrip?: number;
     stripsPerBox?: number;
     sachetsPerBox?: number;
@@ -90,7 +88,6 @@ export interface CreateKindData {
   freeSample?: boolean;
   warningThreshold?: number;
   quantity?: number;
-  price?: number;
   pillsPerStrip?: number;
   stripsPerBox?: number;
   sachetsPerBox?: number;
@@ -131,8 +128,10 @@ interface PharmacyState {
 // Async thunks
 export const fetchMedicines = createAsyncThunk(
   'pharmacy/fetchMedicines',
-  async () => {
-    const response = await apiFetch('/api/v1/pharmacy/medicines');
+  async ({ search = '' }: { search?: string } = {}) => {
+    const response = await apiFetch(
+      `/api/v1/pharmacy/medicines?search=${encodeURIComponent(search)}`,
+    );
     if (!response.ok) throw new Error('Failed to fetch medicines');
     return response.json();
   }
@@ -149,8 +148,10 @@ export const fetchLowStockMedicines = createAsyncThunk(
 
 export const fetchDispensingHistory = createAsyncThunk(
   'pharmacy/fetchDispensingHistory',
-  async ({ page = 1, limit = 50 }: { page?: number; limit?: number } = {}) => {
-    const response = await apiFetch(`/api/v1/pharmacy/dispensing/history?page=${page}&limit=${limit}`);
+  async ({ page = 1, limit = 50, search = '' }: { page?: number; limit?: number; search?: string } = {}) => {
+    const response = await apiFetch(
+      `/api/v1/pharmacy/dispensing/history?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+    );
     if (!response.ok) throw new Error('Failed to fetch dispensing history');
     return response.json();
   }

@@ -105,13 +105,14 @@ export const fetchClinicVisitsByType = createAsyncThunk(
   async (
     args:
       | ClinicVisit['clinicType']
-      | { clinicType: ClinicVisit['clinicType']; page?: number; limit?: number },
+      | { clinicType: ClinicVisit['clinicType']; page?: number; limit?: number; search?: string },
   ) => {
     const clinicType = typeof args === 'string' ? args : args.clinicType;
     const page = typeof args === 'string' ? 1 : (args.page ?? 1);
     const limit = typeof args === 'string' ? 50 : (args.limit ?? 50);
+    const search = typeof args === 'string' ? '' : (args.search ?? '');
     const response = await apiFetch(
-      `/api/v1/clinics/type/${clinicType}?page=${page}&limit=${limit}`,
+      `/api/v1/clinics/type/${clinicType}?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
     );
     if (!response.ok) throw new Error('Failed to fetch clinic visits by type');
     return response.json();

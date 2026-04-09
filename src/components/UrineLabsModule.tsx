@@ -11,6 +11,7 @@ import {
   fetchRecentLabTests,
   fetchLabStatistics,
   createLabTest,
+  updateLabTest,
 } from "../store/slices/labsSlice";
 import {
   fetchAdultPatients,
@@ -72,13 +73,14 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   const canEdit = useCanEdit();
   const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
   const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+  const [searchTerm, setSearchTerm] = useState("");
 
   useEffect(() => {
-    dispatch(fetchRecentLabTests());
+    dispatch(fetchRecentLabTests({ search: searchTerm }));
     dispatch(fetchLabStatistics());
     dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
     dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-  }, [dispatch]);
+  }, [dispatch, searchTerm]);
 
   const patientOptions = useMemo(
     () => [
@@ -101,6 +103,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
         .map((t) => {
           const lt = t as LabTest;
           return {
+            testId: t._id,
             patientCode: resolvePatientCode(
               t.patientId,
               adultPatients,
@@ -108,8 +111,10 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
               lt.patientCode
             ),
             name: t.patientName,
+            patientId: t.patientId,
             time: formatLocalDateTime(lt.testDate || lt.createdAt),
             urine: t.status,
+            raw: lt,
           };
         }),
     [recentTests, adultPatients, pediatricPatients]
@@ -118,6 +123,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   // Urine Test Dialog States
   const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editingTestId, setEditingTestId] = useState<string | null>(null);
   const [urinePatientId, setUrinePatientId] = useState("");
   const [urinePatientName, setUrinePatientName] = useState("");
 
@@ -165,7 +171,29 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
       );
       await runWithToast(
         () => dispatch(
-        createLabTest({
+        editingTestId
+          ? updateLabTest({
+              id: editingTestId,
+              testData: {
+                patientId: urinePatientId,
+                patientName: urinePatientName || "Patient",
+                patientCode: p?.patientCode,
+                status: "completed",
+                urineAnalysis: {
+                  color: urineColour || undefined,
+                  appearance: urineClarityState || undefined,
+                  specificGravity: Number.isFinite(sg) ? sg : undefined,
+                  pH: Number.isFinite(ph) ? ph : undefined,
+                  protein: urineProtein || undefined,
+                  glucose: urineGlucose || undefined,
+                  ketones: urineKetone || undefined,
+                  blood: urineBlood || undefined,
+                  WBC: Number.isFinite(wbc) ? wbc : undefined,
+                  RBC: Number.isFinite(rbc) ? rbc : undefined,
+                },
+              },
+            })
+          : createLabTest({
           patientId: urinePatientId,
           patientName: urinePatientName || "Patient",
           patientCode: p?.patientCode,
@@ -186,9 +214,9 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
         }),
       ).unwrap(),
       {
-        loading: "Saving urine lab...",
-        success: "Urine lab saved",
-        error: "Failed to save",
+        loading: editingTestId ? "Updating urine lab..." : "Saving urine lab...",
+        success: editingTestId ? "Urine lab updated" : "Urine lab saved",
+        error: editingTestId ? "Failed to update" : "Failed to save",
       });
       dispatch(fetchRecentLabTests());
     } catch {
@@ -197,6 +225,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
       setIsSubmitting(false);
     }
     setIsUrineDialogOpen(false);
+    setEditingTestId(null);
     setUrinePatientId("");
     setUrinePatientName("");
     setUrineColour("");
@@ -220,6 +249,33 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     setUrineBacteria("");
     setUrineYeast("");
     setUrineMucusThreads("");
+  };
+
+  const handleRowClick = (row: { testId?: string; raw?: LabTest }) => {
+    if (!canEdit || !row.testId || !row.raw) return;
+    const test = row.raw;
+    setEditingTestId(row.testId);
+    setIsUrineDialogOpen(true);
+    setUrinePatientId(test.patientId ?? "");
+    setUrinePatientName(test.patientName ?? "");
+    setUrineColour(test.urineAnalysis?.color ?? "");
+    setUrineClarityState(test.urineAnalysis?.appearance ?? "");
+    setUrineGlucose(test.urineAnalysis?.glucose ?? "");
+    setUrineProtein(test.urineAnalysis?.protein ?? "");
+    setUrineKetone(test.urineAnalysis?.ketones ?? "");
+    setUrineBlood(test.urineAnalysis?.blood ?? "");
+    setUrineSpecificGravity(
+      test.urineAnalysis?.specificGravity !== undefined
+        ? String(test.urineAnalysis.specificGravity)
+        : ""
+    );
+    setUrinePH(test.urineAnalysis?.pH !== undefined ? String(test.urineAnalysis.pH) : "");
+    setUrineWBCs(
+      test.urineAnalysis?.WBC !== undefined ? String(test.urineAnalysis.WBC) : ""
+    );
+    setUrineRBCs(
+      test.urineAnalysis?.RBC !== undefined ? String(test.urineAnalysis.RBC) : ""
+    );
   };
 
   const renderLabStatusBadge = (value: string) => {
@@ -307,7 +363,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
                   <X className="w-5 h-5" />
                 </Button>
               </div>
-              <DrawerTitle>Add Patient to Urine Lab</DrawerTitle>
+              <DrawerTitle>{editingTestId ? "Edit Urine Lab" : "Add Patient to Urine Lab"}</DrawerTitle>
               <DrawerDescription>
                 Enter patient details and assign their urine lab status.
               </DrawerDescription>
@@ -627,10 +683,20 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
 
               </div>
               <DrawerFooter className="gap-2 sm:justify-end">
-                <Button type="button" variant="outline" onClick={() => setIsUrineDialogOpen(false)} disabled={isSubmitting}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setIsUrineDialogOpen(false);
+                    setEditingTestId(null);
+                  }}
+                  disabled={isSubmitting}
+                >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isSubmitting}>Save changes</Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {editingTestId ? "Update lab" : "Save changes"}
+                </Button>
               </DrawerFooter>
             </form>
             </div>
@@ -645,7 +711,13 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
             <Loader2 className="w-8 h-8 animate-spin" />
           </div>
         ) : (
-          <DataTable columns={labColumns} data={filteredPatients} />
+          <DataTable
+            columns={labColumns}
+            data={filteredPatients}
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            onRowClick={canEdit ? handleRowClick : undefined}
+          />
         )}
       </CardContent>
     </Card>

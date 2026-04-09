@@ -262,6 +262,7 @@ export function DispensingControl() {
   const [isDispenseDialogOpen, setIsDispenseDialogOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState("");
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [medsToDispense, setMedsToDispense] = useState<MedLine[]>([
     {
@@ -278,8 +279,12 @@ export function DispensingControl() {
   const DISPENSING_PAGE_SIZE = 50;
 
   useEffect(() => {
-    dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }));
-  }, [dispatch, historyPage]);
+    dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }));
+  }, [dispatch, historyPage, searchTerm]);
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [searchTerm]);
 
   useEffect(() => {
     dispatch(fetchMedicines());
@@ -403,7 +408,7 @@ export function DispensingControl() {
           showKindSuggestions: false,
         },
       ]);
-      dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }));
+      dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }));
       dispatch(fetchMedicines());
     } catch {
       // toast handled by helper
@@ -440,7 +445,7 @@ export function DispensingControl() {
             }),
           ).unwrap();
           await dispatch(
-            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }),
+            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }),
           ).unwrap();
           await dispatch(fetchMedicines()).unwrap();
         },
@@ -468,7 +473,7 @@ export function DispensingControl() {
         async () => {
           await dispatch(deleteDispensing(dispensingId)).unwrap();
           await dispatch(
-            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE }),
+            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }),
           ).unwrap();
           await dispatch(fetchMedicines()).unwrap();
         },
@@ -801,12 +806,14 @@ export function DispensingControl() {
               columns={dispensingColumns}
               data={tableRows}
               pageSize={DISPENSING_PAGE_SIZE}
-              searchable={false}
+              searchable
               manualPagination
               currentPage={dispensingPagination.page || historyPage}
               totalPages={dispensingPagination.pages || 1}
               totalItems={dispensingPagination.total || tableRows.length}
               onPageChange={(page) => setHistoryPage(page)}
+              searchValue={searchTerm}
+              onSearchChange={setSearchTerm}
             />
           )}
         </CardContent>

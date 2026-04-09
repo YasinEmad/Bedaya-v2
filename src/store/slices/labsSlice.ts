@@ -150,8 +150,10 @@ export const fetchLabTestsByPatient = createAsyncThunk(
 
 export const fetchRecentLabTests = createAsyncThunk(
   'labs/fetchRecentLabTests',
-  async ({ page = 1, limit = 50 }: { page?: number; limit?: number } = {}) => {
-    const response = await apiFetch(`/api/v1/labs/recent?page=${page}&limit=${limit}`);
+  async ({ page = 1, limit = 50, search = '' }: { page?: number; limit?: number; search?: string } = {}) => {
+    const response = await apiFetch(
+      `/api/v1/labs/recent?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+    );
     if (!response.ok) throw new Error('Failed to fetch recent lab tests');
     return response.json();
   }

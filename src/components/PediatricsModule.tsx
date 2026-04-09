@@ -29,8 +29,9 @@ export function PediatricsModule() {
   const canEdit = useCanEdit();
   const queryClient = useQueryClient();
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState("");
   const pageSize = 20;
-  const pediatricPatientsQuery = usePediatricPatientsQuery({ page: currentPage, limit: pageSize, search: "" });
+  const pediatricPatientsQuery = usePediatricPatientsQuery({ page: currentPage, limit: pageSize, search: searchTerm });
   const pediatricPatients = pediatricPatientsQuery.data?.data ?? [];
   const pediatricPagination = pediatricPatientsQuery.data?.pagination;
   const loading = pediatricPatientsQuery.isLoading;
@@ -40,6 +41,10 @@ export function PediatricsModule() {
   const [isMutating, setIsMutating] = useState(false);
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
+
+  useEffect(() => {
     const totalPages = pediatricPagination?.pages ?? 0;
     if (totalPages <= 0) return;
 
@@ -47,17 +52,17 @@ export function PediatricsModule() {
       const nextPage = currentPage + offset;
       if (nextPage > totalPages) return;
       void queryClient.prefetchQuery({
-        queryKey: queryKeys.patients.pediatrics({ page: nextPage, limit: pageSize, search: "" }),
+        queryKey: queryKeys.patients.pediatrics({ page: nextPage, limit: pageSize, search: searchTerm }),
         queryFn: async () => {
           const res = await apiFetch(
-            `/api/v1/patients/pediatrics?page=${nextPage}&limit=${pageSize}&search=`
+            `/api/v1/patients/pediatrics?page=${nextPage}&limit=${pageSize}&search=${encodeURIComponent(searchTerm)}`
           );
           if (!res.ok) throw new Error("Failed to fetch pediatric patients");
           return res.json();
         },
       });
     });
-  }, [currentPage, pageSize, pediatricPagination?.pages, queryClient]);
+  }, [currentPage, pageSize, pediatricPagination?.pages, queryClient, searchTerm]);
 
   const handleSubmit = async (formData: any) => {
     setIsMutating(true);
@@ -469,6 +474,8 @@ export function PediatricsModule() {
               totalPages={pediatricPagination?.pages || 1}
               totalItems={pediatricPagination?.total || transformedPatients.length}
               onPageChange={setCurrentPage}
+              searchValue={searchTerm}
+              onSearchChange={setSearchTerm}
               onRowClick={canEdit ? handleRowClick : undefined}
             />
           )}

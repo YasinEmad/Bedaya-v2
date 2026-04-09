@@ -13,7 +13,6 @@ const baseKindSchema = z.object({
   freeSample: z.boolean().default(false),
   warningThreshold: z.number().int().positive().optional(),
   quantity: z.number().nonnegative().default(0),
-  price: z.number().nonnegative().default(0),
 });
 
 // Pills-specific schema
@@ -72,7 +71,6 @@ export const updateKindSchema = z.object({
   freeSample: z.boolean().optional(),
   warningThreshold: z.number().int().positive().optional().nullable(),
   quantity: z.number().nonnegative().optional(),
-  price: z.number().nonnegative().optional(),
   pillsPerStrip: z.number().int().positive().optional().nullable(),
   stripsPerBox: z.number().int().positive().optional().nullable(),
   sachetsPerBox: z.number().int().positive().optional().nullable(),

@@ -11,7 +11,6 @@ export interface KindDoc {
   freeSample: boolean;
   warningThreshold?: number;
   quantity: number;
-  price: number;
   pillsPerStrip?: number;
   stripsPerBox?: number;
   sachetsPerBox?: number;
@@ -27,7 +26,6 @@ export class Kind extends Model {
   declare freeSample: boolean;
   declare warningThreshold: number | null;
   declare quantity: number;
-  declare price: number;
   declare pillsPerStrip: number | null;
   declare stripsPerBox: number | null;
   declare sachetsPerBox: number | null;
@@ -52,7 +50,6 @@ export function initKind(sequelize: Sequelize) {
       freeSample: { type: DataTypes.BOOLEAN, defaultValue: false },
       warningThreshold: { type: DataTypes.INTEGER, allowNull: true },
       quantity: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
-      price: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
       pillsPerStrip: { type: DataTypes.INTEGER, allowNull: true },
       stripsPerBox: { type: DataTypes.INTEGER, allowNull: true },
       sachetsPerBox: { type: DataTypes.INTEGER, allowNull: true },

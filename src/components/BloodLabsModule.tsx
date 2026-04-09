@@ -7,6 +7,7 @@ import {
   fetchRecentLabTests,
   fetchLabStatistics,
   createLabTest,
+  updateLabTest,
 } from "../store/slices/labsSlice";
 import {
   fetchAdultPatients,
@@ -61,13 +62,14 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     const canEdit = useCanEdit();
     const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+    const [searchTerm, setSearchTerm] = useState("");
 
     useEffect(() => {
-        dispatch(fetchRecentLabTests());
+        dispatch(fetchRecentLabTests({ search: searchTerm }));
         dispatch(fetchLabStatistics());
         dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
         dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-    }, [dispatch]);
+    }, [dispatch, searchTerm]);
 
     const patientOptions = useMemo(
         () => [
@@ -90,6 +92,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                 .map((t) => {
                     const lt = t as LabTest;
                     return {
+                        testId: t._id,
                         patientCode: resolvePatientCode(
                             t.patientId,
                             adultPatients,
@@ -97,8 +100,10 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                             lt.patientCode
                         ),
                         name: t.patientName,
+                        patientId: t.patientId,
                         time: formatLocalDateTime(lt.testDate || lt.createdAt),
                         blood: t.status,
+                        raw: lt,
                     };
                 }),
         [recentTests, adultPatients, pediatricPatients]
@@ -106,6 +111,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
 
     const [isBloodDialogOpen, setIsBloodDialogOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [editingTestId, setEditingTestId] = useState<string | null>(null);
     const [bloodPatientId, setBloodPatientId] = useState("");
     const [bloodPatientName, setBloodPatientName] = useState("");
 
@@ -194,7 +200,52 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
             );
             await runWithToast(
               () => dispatch(
-                createLabTest({
+                editingTestId
+                  ? updateLabTest({
+                      id: editingTestId,
+                      testData: {
+                        patientId: bloodPatientId,
+                        patientName: bloodPatientName || "Patient",
+                        patientCode: p?.patientCode,
+                        status: "completed",
+                        CBC: {
+                            WBCs: num(wbcs),
+                            RBCs: num(rbcs),
+                            hemoglobin: num(hemoglobin),
+                            hematocrit: num(hematocrit),
+                            platelets: num(platelets),
+                            neutrophils: num(granulocytesHash),
+                            lymphocytes: num(lymphocytesPercentage),
+                            eosinophils: num(midRangePercentage),
+                            monocytes: num(granulocytesPercentage),
+                        },
+                        LFT: {
+                            ALT: num(altGpt),
+                            AST: num(astGot),
+                            ALP: num(alkalinePhosphatase),
+                            albumin: num(albumin),
+                            totalBilirubin: num(totalBilirubin),
+                            directBilirubin: num(directBilirubin),
+                        },
+                        RFT: {
+                            creatinine: num(creatinine),
+                            urea: num(urea),
+                        },
+                        lipidProfile: {
+                            totalCholesterol: num(cholesterol),
+                            HDL: num(hdl),
+                            LDL: num(ldl),
+                            triglycerides: num(tg),
+                        },
+                        otherTests: {
+                            ESR: num(esr),
+                            CRP: num(crp),
+                            RBS: num(glucoseRandom),
+                            HbA1c: num(hba1c),
+                        },
+                      },
+                    })
+                  : createLabTest({
                     patientId: bloodPatientId,
                     patientName: bloodPatientName || "Patient",
                     patientCode: p?.patientCode,
@@ -238,9 +289,9 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                 }),
               ).unwrap(),
               {
-                loading: "Saving blood lab...",
-                success: "Blood lab record saved",
-                error: "Failed to save blood lab",
+                loading: editingTestId ? "Updating blood lab..." : "Saving blood lab...",
+                success: editingTestId ? "Blood lab record updated" : "Blood lab record saved",
+                error: editingTestId ? "Failed to update blood lab" : "Failed to save blood lab",
               },
             );
             dispatch(fetchRecentLabTests());
@@ -250,6 +301,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
             setIsSubmitting(false);
         }
         setIsBloodDialogOpen(false);
+        setEditingTestId(null);
         setBloodPatientId("");
         // Reset all states
         setBloodPatientName("");
@@ -264,6 +316,40 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
         setKPlus(""); setCaPlusPlus(""); setNaPlus("");
         setGlucoseRandom(""); setGlucoseFasting(""); setGlucosePostPrandial(""); setHba1c("");
         setHbv(""); setHcv(""); setAlfaFetoprotein(""); setPsa(""); setBHcg(""); setAntiD(""); setRheumatoidFactor(""); setAsot(""); setCrp("");
+    };
+
+    const handleRowClick = (row: { testId?: string; raw?: LabTest }) => {
+        if (!canEdit || !row.testId || !row.raw) return;
+        const test = row.raw;
+        setEditingTestId(row.testId);
+        setIsBloodDialogOpen(true);
+        setBloodPatientId(test.patientId ?? "");
+        setBloodPatientName(test.patientName ?? "");
+        setWbcs(test.CBC?.WBCs !== undefined ? String(test.CBC.WBCs) : "");
+        setRbcs(test.CBC?.RBCs !== undefined ? String(test.CBC.RBCs) : "");
+        setHemoglobin(test.CBC?.hemoglobin !== undefined ? String(test.CBC.hemoglobin) : "");
+        setHematocrit(test.CBC?.hematocrit !== undefined ? String(test.CBC.hematocrit) : "");
+        setPlatelets(test.CBC?.platelets !== undefined ? String(test.CBC.platelets) : "");
+        setGranulocytesHash(test.CBC?.neutrophils !== undefined ? String(test.CBC.neutrophils) : "");
+        setLymphocytesPercentage(test.CBC?.lymphocytes !== undefined ? String(test.CBC.lymphocytes) : "");
+        setMidRangePercentage(test.CBC?.eosinophils !== undefined ? String(test.CBC.eosinophils) : "");
+        setGranulocytesPercentage(test.CBC?.monocytes !== undefined ? String(test.CBC.monocytes) : "");
+        setAltGpt(test.LFT?.ALT !== undefined ? String(test.LFT.ALT) : "");
+        setAstGot(test.LFT?.AST !== undefined ? String(test.LFT.AST) : "");
+        setAlkalinePhosphatase(test.LFT?.ALP !== undefined ? String(test.LFT.ALP) : "");
+        setAlbumin(test.LFT?.albumin !== undefined ? String(test.LFT.albumin) : "");
+        setTotalBilirubin(test.LFT?.totalBilirubin !== undefined ? String(test.LFT.totalBilirubin) : "");
+        setDirectBilirubin(test.LFT?.directBilirubin !== undefined ? String(test.LFT.directBilirubin) : "");
+        setCreatinine(test.RFT?.creatinine !== undefined ? String(test.RFT.creatinine) : "");
+        setUrea(test.RFT?.urea !== undefined ? String(test.RFT.urea) : "");
+        setCholesterol(test.lipidProfile?.totalCholesterol !== undefined ? String(test.lipidProfile.totalCholesterol) : "");
+        setHdl(test.lipidProfile?.HDL !== undefined ? String(test.lipidProfile.HDL) : "");
+        setLdl(test.lipidProfile?.LDL !== undefined ? String(test.lipidProfile.LDL) : "");
+        setTg(test.lipidProfile?.triglycerides !== undefined ? String(test.lipidProfile.triglycerides) : "");
+        setEsr(test.otherTests?.ESR !== undefined ? String(test.otherTests.ESR) : "");
+        setCrp(test.otherTests?.CRP !== undefined ? String(test.otherTests.CRP) : "");
+        setGlucoseRandom(test.otherTests?.RBS !== undefined ? String(test.otherTests.RBS) : "");
+        setHba1c(test.otherTests?.HbA1c !== undefined ? String(test.otherTests.HbA1c) : "");
     };
 
     const renderLabStatusBadge = (value: string) => {
@@ -351,7 +437,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                                     <X className="w-5 h-5" />
                                 </Button>
                             </div>
-                            <DrawerTitle>Add Patient to Blood Lab</DrawerTitle>
+                            <DrawerTitle>{editingTestId ? "Edit Blood Lab" : "Add Patient to Blood Lab"}</DrawerTitle>
                             <DrawerDescription>
                                 Enter patient details and assign their blood lab status.
                             </DrawerDescription>
@@ -1044,10 +1130,20 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                                 <Separator className="my-4" /> {/* <--- NEW SEPARATOR */}
                             </div>
                             <DrawerFooter className="gap-2 sm:justify-end">
-                                <Button type="button" variant="outline" onClick={() => setIsBloodDialogOpen(false)} disabled={isSubmitting}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setIsBloodDialogOpen(false);
+                                        setEditingTestId(null);
+                                    }}
+                                    disabled={isSubmitting}
+                                >
                                     Cancel
                                 </Button>
-                                <Button type="submit" disabled={isSubmitting}>Save changes</Button>
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {editingTestId ? "Update lab" : "Save changes"}
+                                </Button>
                             </DrawerFooter>
                         </form>
                         </div>
@@ -1062,7 +1158,13 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                         <Loader2 className="w-8 h-8 animate-spin" />
                     </div>
                 ) : (
-                    <DataTable columns={labColumns} data={filteredPatients} />
+                    <DataTable
+                        columns={labColumns}
+                        data={filteredPatients}
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        onRowClick={canEdit ? handleRowClick : undefined}
+                    />
                 )}
             </CardContent>
         </Card>

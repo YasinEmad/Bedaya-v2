@@ -19,6 +19,8 @@ import {
   Clock,
   Loader2,
   Trash2,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { Button } from "@ui/button";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -130,8 +132,10 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
   const [clinicPage, setClinicPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState("");
   const [editingVisit, setEditingVisit] = useState<ClinicVisit | null>(null);
   const [formSeed, setFormSeed] = useState<ClinicVisitFormSeed | null>(null);
+  const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(new Set());
   const CLINIC_PAGE_SIZE = 50;
 
   useEffect(() => {
@@ -142,13 +146,20 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
 
   useEffect(() => {
     setClinicPage(1);
-  }, [activeClinic]);
+  }, [activeClinic, searchTerm]);
 
   useEffect(() => {
     if (isClinicType(activeClinic)) {
-      dispatch(fetchClinicVisitsByType({ clinicType: activeClinic, page: clinicPage, limit: CLINIC_PAGE_SIZE }));
+      dispatch(
+        fetchClinicVisitsByType({
+          clinicType: activeClinic,
+          page: clinicPage,
+          limit: CLINIC_PAGE_SIZE,
+          search: searchTerm,
+        }),
+      );
     }
-  }, [activeClinic, clinicPage, dispatch]);
+  }, [activeClinic, clinicPage, dispatch, searchTerm]);
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
@@ -193,6 +204,36 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
 
   const patientColumns = [
     {
+      key: "expand",
+      header: "",
+      sortable: false,
+      filterable: false,
+      width: "w-10",
+      render: (_value: unknown, row: { visitId: string }) => (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 w-6 p-0"
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpandedVisitIds((prev) => {
+              const next = new Set(prev);
+              if (next.has(row.visitId)) next.delete(row.visitId);
+              else next.add(row.visitId);
+              return next;
+            });
+          }}
+        >
+          {expandedVisitIds.has(row.visitId) ? (
+            <ChevronDown className="w-4 h-4" />
+          ) : (
+            <ChevronRight className="w-4 h-4" />
+          )}
+        </Button>
+      ),
+    },
+    {
       key: "patientCode",
       header: "Patient code",
       width: "w-40",
@@ -222,25 +263,10 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     },
     {
       key: "treatment",
-      header: "Treatment",
-      width: "flex-1",
+      header: "Treatment Count",
+      width: "w-28",
       sortable: false,
-      render: (value: string[]) => (
-        <div className="flex flex-wrap gap-1.5">
-          {(Array.isArray(value) ? value : []).map((treatment, idx) => (
-            <Badge
-              key={idx}
-              variant="outline"
-              className="text-xs bg-green-50 text-green-700 border-green-200"
-            >
-              {treatment}
-            </Badge>
-          ))}
-          {(!Array.isArray(value) || value.length === 0) && (
-            <span className="text-sm text-slate-500">—</span>
-          )}
-        </div>
-      ),
+      render: (value: string[]) => (Array.isArray(value) ? value.length : 0),
     },
     {
       key: "time",
@@ -335,7 +361,14 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       dispatch(fetchClinicStatistics());
       // Re-fetch visits after brief delay to ensure persistence
       setTimeout(() => {
-        dispatch(fetchClinicVisitsByType({ clinicType: selectedClinic.id, page: clinicPage, limit: CLINIC_PAGE_SIZE }));
+        dispatch(
+          fetchClinicVisitsByType({
+            clinicType: selectedClinic.id,
+            page: clinicPage,
+            limit: CLINIC_PAGE_SIZE,
+            search: searchTerm,
+          }),
+        );
       }, 800);
     } catch {
       // toast handled by helper
@@ -382,7 +415,14 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       );
       if (selectedClinic) {
         dispatch(fetchClinicStatistics());
-        dispatch(fetchClinicVisitsByType({ clinicType: selectedClinic.id, page: clinicPage, limit: CLINIC_PAGE_SIZE }));
+        dispatch(
+          fetchClinicVisitsByType({
+            clinicType: selectedClinic.id,
+            page: clinicPage,
+            limit: CLINIC_PAGE_SIZE,
+            search: searchTerm,
+          }),
+        );
       }
     } catch {
       // toast handled by helper
@@ -455,14 +495,37 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               <DataTable
                 columns={patientColumns}
                 data={visitRows}
-                searchable={false}
+                searchable
                 manualPagination
                 pageSize={CLINIC_PAGE_SIZE}
                 currentPage={clinicVisitsPagination.page || clinicPage}
                 totalPages={clinicVisitsPagination.pages || 1}
                 totalItems={clinicVisitsPagination.total || visitRows.length}
                 onPageChange={(page) => setClinicPage(page)}
+                searchValue={searchTerm}
+                onSearchChange={setSearchTerm}
                 onRowClick={canEdit ? handleVisitRowClick : undefined}
+                rowKey="visitId"
+                isRowExpanded={(row) => expandedVisitIds.has(row.visitId)}
+                renderSubRow={(row) => (
+                  <div className="py-1">
+                    {Array.isArray(row.treatment) && row.treatment.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {row.treatment.map((treatment: string, idx: number) => (
+                          <Badge
+                            key={`${row.visitId}-${idx}`}
+                            variant="outline"
+                            className="text-xs bg-green-50 text-green-700 border-green-200"
+                          >
+                            {treatment}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-slate-500">No treatments listed</span>
+                    )}
+                  </div>
+                )}
               />
             )}
           </CardContent>

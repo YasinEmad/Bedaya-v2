@@ -11,6 +11,7 @@ import {
   fetchRecentLabTests,
   fetchLabStatistics,
   createLabTest,
+  updateLabTest,
 } from "../store/slices/labsSlice";
 import {
   fetchAdultPatients,
@@ -58,13 +59,14 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     const canEdit = useCanEdit();
     const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+    const [searchTerm, setSearchTerm] = useState("");
 
     useEffect(() => {
-        dispatch(fetchRecentLabTests());
+        dispatch(fetchRecentLabTests({ search: searchTerm }));
         dispatch(fetchLabStatistics());
         dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
         dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-    }, [dispatch]);
+    }, [dispatch, searchTerm]);
 
     const patientOptions = useMemo(
         () => [
@@ -87,6 +89,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                 .map((t) => {
                     const lt = t as LabTest;
                     return {
+                        testId: t._id,
                         patientCode: resolvePatientCode(
                             t.patientId,
                             adultPatients,
@@ -94,8 +97,10 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                             lt.patientCode
                         ),
                         name: t.patientName,
+                        patientId: t.patientId,
                         time: formatLocalDateTime(lt.testDate || lt.createdAt),
                         stool: t.status,
+                        raw: lt,
                     };
                 }),
         [recentTests, adultPatients, pediatricPatients]
@@ -104,6 +109,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     // Stool Test Dialog States
     const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [editingTestId, setEditingTestId] = useState<string | null>(null);
     const [stoolPatientId, setStoolPatientId] = useState("");
     const [stoolPatientName, setStoolPatientName] = useState("");
     // Physical data
@@ -147,7 +153,30 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
             );
             await runWithToast(
               () => dispatch(
-                createLabTest({
+                editingTestId
+                  ? updateLabTest({
+                      id: editingTestId,
+                      testData: {
+                        patientId: stoolPatientId,
+                        patientName: stoolPatientName || "Patient",
+                        patientCode: p?.patientCode,
+                        status: "completed",
+                        stoolAnalysis: {
+                            color: stoolColor || undefined,
+                            consistency: stoolConsistency || undefined,
+                            mucus: stoolMucus === "Present",
+                            blood: stoolBlood === "Present" || stoolBlood === "+ve",
+                            parasites: [
+                                stoolFasciola,
+                                stoolSchMansoni,
+                                stoolAscaris,
+                            ]
+                                .filter(Boolean)
+                                .join(", ") || undefined,
+                        },
+                      },
+                    })
+                  : createLabTest({
                     patientId: stoolPatientId,
                     patientName: stoolPatientName || "Patient",
                     patientCode: p?.patientCode,
@@ -169,9 +198,9 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                 }),
               ).unwrap(),
               {
-                loading: "Saving stool lab...",
-                success: "Stool lab saved",
-                error: "Failed to save",
+                loading: editingTestId ? "Updating stool lab..." : "Saving stool lab...",
+                success: editingTestId ? "Stool lab updated" : "Stool lab saved",
+                error: editingTestId ? "Failed to update" : "Failed to save",
               },
             );
             dispatch(fetchRecentLabTests());
@@ -181,6 +210,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
             setIsSubmitting(false);
         }
         setIsStoolDialogOpen(false);
+        setEditingTestId(null);
         setStoolPatientId("");
         setStoolPatientName("");
         setStoolConsistency("");
@@ -208,6 +238,19 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         setStoolWBCs("");
         setStoolRBCs("");
         setStoolHPylori("");
+    };
+
+    const handleRowClick = (row: { testId?: string; raw?: LabTest }) => {
+        if (!canEdit || !row.testId || !row.raw) return;
+        const test = row.raw;
+        setEditingTestId(row.testId);
+        setIsStoolDialogOpen(true);
+        setStoolPatientId(test.patientId ?? "");
+        setStoolPatientName(test.patientName ?? "");
+        setStoolColor(test.stoolAnalysis?.color ?? "");
+        setStoolConsistency(test.stoolAnalysis?.consistency ?? "");
+        setStoolMucus(test.stoolAnalysis?.mucus ? "Present" : "");
+        setStoolBlood(test.stoolAnalysis?.blood ? "Present" : "");
     };
 
     const renderLabStatusBadge = (value: string) => {
@@ -295,7 +338,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                                     <X className="w-5 h-5" />
                                 </Button>
                             </div>
-                            <DrawerTitle>Add Patient to Stool Lab</DrawerTitle>
+                            <DrawerTitle>{editingTestId ? "Edit Stool Lab" : "Add Patient to Stool Lab"}</DrawerTitle>
                             <DrawerDescription>
                                 Enter patient details and assign their stool lab status.
                             </DrawerDescription>
@@ -538,10 +581,20 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
 
                             </div>
                             <DrawerFooter className="gap-2 sm:justify-end">
-                                <Button type="button" variant="outline" onClick={() => setIsStoolDialogOpen(false)} disabled={isSubmitting}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setIsStoolDialogOpen(false);
+                                        setEditingTestId(null);
+                                    }}
+                                    disabled={isSubmitting}
+                                >
                                     Cancel
                                 </Button>
-                                <Button type="submit" disabled={isSubmitting}>Save changes</Button>
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {editingTestId ? "Update lab" : "Save changes"}
+                                </Button>
                             </DrawerFooter>
                         </form>
                         </div>
@@ -556,7 +609,13 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                         <Loader2 className="w-8 h-8 animate-spin" />
                     </div>
                 ) : (
-                    <DataTable columns={labColumns} data={filteredPatients} />
+                    <DataTable
+                        columns={labColumns}
+                        data={filteredPatients}
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        onRowClick={canEdit ? handleRowClick : undefined}
+                    />
                 )}
             </CardContent>
         </Card>

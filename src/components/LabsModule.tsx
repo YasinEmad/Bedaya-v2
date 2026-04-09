@@ -42,11 +42,16 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const { recentTests, recentTestsPagination, loading: labsLoading } = useAppSelector((s) => s.labs);
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
     const [labsPage, setLabsPage] = useState(1);
+    const [searchTerm, setSearchTerm] = useState("");
     const LABS_PAGE_SIZE = 50;
 
     useEffect(() => {
-        dispatch(fetchRecentLabTests({ page: labsPage, limit: LABS_PAGE_SIZE }));
-    }, [dispatch, labsPage]);
+        dispatch(fetchRecentLabTests({ page: labsPage, limit: LABS_PAGE_SIZE, search: searchTerm }));
+    }, [dispatch, labsPage, searchTerm]);
+
+    useEffect(() => {
+        setLabsPage(1);
+    }, [searchTerm]);
 
     useEffect(() => {
         dispatch(fetchLabStatistics());
@@ -61,6 +66,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const [urineStatus, setUrineStatus] = useState<LabStatusType>(null);
     const [stoolStatus, setStoolStatus] = useState<LabStatusType>(null);
     const [crUreaStatus, setCrUreaStatus] = useState<LabStatusType>(null);
+    const [selectedCrUreaTest, setSelectedCrUreaTest] = useState<LabTest | null>(null);
 
     const patients = useMemo(() => {
         const map = new Map<
@@ -69,10 +75,12 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                 patientCode: string;
                 name: string;
                 time: string;
+                patientId: string;
                 blood?: string;
                 urine?: string;
                 stool?: string;
                 cr_urea?: string;
+                crUreaTestId?: string;
             }
         >();
         for (const t of recentTests) {
@@ -88,16 +96,28 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                     ),
                     name: t.patientName,
                     time: formatLocalDateTime(lt.testDate || lt.createdAt),
+                    patientId: t.patientId,
                 };
                 map.set(t.patientId, row);
             }
             if (t.testType === "blood") row.blood = t.status;
             if (t.testType === "urine") row.urine = t.status;
             if (t.testType === "stool") row.stool = t.status;
-            if (t.testType === "cr_urea") row.cr_urea = t.status;
+            if (t.testType === "cr_urea") {
+                row.cr_urea = t.status;
+                row.crUreaTestId = t._id;
+            }
         }
         return Array.from(map.values());
     }, [recentTests, adultPatients, pediatricPatients]);
+
+    const handleCrUreaRowClick = (row: { crUreaTestId?: string }) => {
+        if (!canEdit || !row.crUreaTestId) return;
+        const test = recentTests.find((t) => t._id === row.crUreaTestId);
+        if (!test) return;
+        setSelectedCrUreaTest(test);
+        setIsCrUreaDialogOpen(true);
+    };
 
     const patientOptions = useMemo(
         () => [
@@ -236,7 +256,13 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                     <CardAction className="self-center">
                         {canEdit && activeLabSection === "labs-cr_urea" && (
                             <div className="flex gap-2">
-                                <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200" onClick={() => setIsCrUreaDialogOpen(true)}>
+                                <Button
+                                    className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
+                                    onClick={() => {
+                                        setSelectedCrUreaTest(null);
+                                        setIsCrUreaDialogOpen(true);
+                                    }}
+                                >
                                     <Plus className="mr-2 h-4 w-4" /> Add Patient to Cr/Urea
                                 </Button>
                             </div>
@@ -327,20 +353,31 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         <DataTable
                             columns={labColumns}
                             data={filteredPatients}
-                            searchable={false}
+                            searchable
                             manualPagination
                             pageSize={LABS_PAGE_SIZE}
                             currentPage={recentTestsPagination.page || labsPage}
                             totalPages={recentTestsPagination.pages || 1}
                             totalItems={recentTestsPagination.total || filteredPatients.length}
                             onPageChange={(page) => setLabsPage(page)}
+                            searchValue={searchTerm}
+                            onSearchChange={setSearchTerm}
+                            onRowClick={
+                                canEdit && activeLabSection === "labs-cr_urea"
+                                    ? handleCrUreaRowClick
+                                    : undefined
+                            }
                         />
                     )}
                 </CardContent>
             </Card>
             <AddCrUreaPatientDialog
                 isOpen={isCrUreaDialogOpen}
-                onClose={() => setIsCrUreaDialogOpen(false)}
+                onClose={() => {
+                    setIsCrUreaDialogOpen(false);
+                    setSelectedCrUreaTest(null);
+                }}
+                initialTest={selectedCrUreaTest}
                 readOnly={!canEdit}
             />
         </div>

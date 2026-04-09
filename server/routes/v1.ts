@@ -524,22 +524,48 @@ router.get('/labs/recent', async (req: Request, res: Response) => {
   try {
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
-    const { count, rows } = await LabTest.findAndCountAll({
-      order: [['createdAt', 'DESC']],
-      offset: (page - 1) * limit,
-      limit,
-    });
+    const search = String(req.query.search || '').trim().toLowerCase();
+
+    const rows = search
+      ? await LabTest.findAll({
+          order: [['createdAt', 'DESC']],
+        })
+      : (
+          await LabTest.findAndCountAll({
+            order: [['createdAt', 'DESC']],
+            offset: (page - 1) * limit,
+            limit,
+          })
+        ).rows;
+
     const docs = rows.map((r) => r.data as Record<string, unknown>);
     const withNames = await attachResolvedPatientName(docs, (t) => String(t.patientId));
-    const sorted = withNames.sort((a, b) => {
-      const da = new Date(String(b.testDate || b.createdAt)).getTime();
-      const db2 = new Date(String(a.testDate || a.createdAt)).getTime();
-      return da - db2;
-    });
+    const sorted = withNames
+      .sort((a, b) => {
+        const da = new Date(String(b.testDate || b.createdAt)).getTime();
+        const db2 = new Date(String(a.testDate || a.createdAt)).getTime();
+        return da - db2;
+      })
+      .filter((doc) => {
+        if (!search) return true;
+        const haystack = [
+          String(doc.patientName || ''),
+          String(doc.patientCode || ''),
+          String(doc.testType || ''),
+          String(doc.status || ''),
+          JSON.stringify(doc),
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(search);
+      });
+    const total = sorted.length;
+    const paged = sorted.slice((page - 1) * limit, page * limit);
+
     return res.json({
       success: true,
-      data: sorted,
-      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      data: paged,
+      pagination: { total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) },
       message: 'OK',
     });
   } catch (err) {
@@ -657,8 +683,9 @@ async function createStockMovement(params: {
 
 // Medicine Management Endpoints
 
-router.get('/pharmacy/medicines', async (_req: Request, res: Response) => {
+router.get('/pharmacy/medicines', async (req: Request, res: Response) => {
   try {
+    const search = String(req.query.search || '').trim().toLowerCase();
     const medicines = await Medicine.findAll({
       order: [['createdAt', 'DESC']],
       include: [{ model: Kind, as: 'kinds', required: false }],
@@ -670,7 +697,19 @@ router.get('/pharmacy/medicines', async (_req: Request, res: Response) => {
         kinds: Array.isArray(row.kinds) ? row.kinds : [],
       };
     });
-    return ok(res, result);
+    const filtered = result.filter((med) => {
+      if (!search) return true;
+      const kinds = Array.isArray(med.kinds) ? med.kinds : [];
+      const haystack = [
+        String(med.name || ''),
+        String(med.barcode || ''),
+        ...kinds.map((k) => `${String((k as Record<string, unknown>).kindName || '')} ${String((k as Record<string, unknown>).medicineType || '')}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(search);
+    });
+    return ok(res, filtered);
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -729,7 +768,6 @@ router.post('/pharmacy/medicines', async (req: Request, res: Response) => {
               freeSample: kind.freeSample ?? false,
               warningThreshold: kind.warningThreshold ?? null,
               quantity: kind.quantity ?? 0,
-              price: kind.price ?? 0,
               pillsPerStrip: (kind as any).pillsPerStrip ?? null,
               stripsPerBox: (kind as any).stripsPerBox ?? null,
               sachetsPerBox: (kind as any).sachetsPerBox ?? null,
@@ -852,7 +890,6 @@ router.post('/pharmacy/medicines/:medicineId/kinds', async (req: Request, res: R
       freeSample: validation.data.freeSample ?? false,
       warningThreshold: validation.data.warningThreshold ?? null,
       quantity: validation.data.quantity ?? 0,
-      price: validation.data.price ?? 0,
       pillsPerStrip: (validation.data as any).pillsPerStrip ?? null,
       stripsPerBox: (validation.data as any).stripsPerBox ?? null,
       sachetsPerBox: (validation.data as any).sachetsPerBox ?? null,
@@ -892,7 +929,6 @@ router.put('/pharmacy/kinds/:kindId', async (req: Request, res: Response) => {
     if (validation.data.warningThreshold !== undefined)
       kind.warningThreshold = validation.data.warningThreshold ?? null;
     if (validation.data.quantity !== undefined) kind.quantity = validation.data.quantity;
-    if (validation.data.price !== undefined) kind.price = validation.data.price;
     if ((validation.data as any).pillsPerStrip !== undefined)
       kind.pillsPerStrip = (validation.data as any).pillsPerStrip ?? null;
     if ((validation.data as any).stripsPerBox !== undefined)
@@ -1110,22 +1146,46 @@ router.get('/pharmacy/dispensing/history', async (req: Request, res: Response) =
   try {
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
-    const { count, rows } = await Dispensing.findAndCountAll({
-      order: [['createdAt', 'DESC']],
-      offset: (page - 1) * limit,
-      limit,
-    });
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const rows = search
+      ? await Dispensing.findAll({
+          order: [['createdAt', 'DESC']],
+        })
+      : (
+          await Dispensing.findAndCountAll({
+            order: [['createdAt', 'DESC']],
+            offset: (page - 1) * limit,
+            limit,
+          })
+        ).rows;
     const docs = rows.map((r) => r.data as Record<string, unknown>);
     const withNames = await attachResolvedPatientName(docs, (r) => String(r.patientId));
-    const sorted = withNames.sort((a, b) => {
-      const da = new Date(String(b.dispensedAt || b.createdAt)).getTime();
-      const db2 = new Date(String(a.dispensedAt || a.createdAt)).getTime();
-      return da - db2;
-    });
+    const sorted = withNames
+      .sort((a, b) => {
+        const da = new Date(String(b.dispensedAt || b.createdAt)).getTime();
+        const db2 = new Date(String(a.dispensedAt || a.createdAt)).getTime();
+        return da - db2;
+      })
+      .filter((doc) => {
+        if (!search) return true;
+        const haystack = [
+          String(doc.patientName || ''),
+          String(doc.patientCode || ''),
+          String(doc.medicineName || ''),
+          String(doc.kindName || ''),
+          String(doc.notes || ''),
+          JSON.stringify(doc),
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(search);
+      });
+    const total = sorted.length;
+    const paged = sorted.slice((page - 1) * limit, page * limit);
     return res.json({
       success: true,
-      data: sorted,
-      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      data: paged,
+      pagination: { total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) },
       message: 'OK',
     });
   } catch (err) {
@@ -1513,11 +1573,10 @@ router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
     const clinicType = req.params.clinicType;
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
-    const { count, rows } = await ClinicVisit.findAndCountAll({
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const rows = await ClinicVisit.findAll({
       where: { clinicType },
       order: [['createdAt', 'DESC']],
-      offset: (page - 1) * limit,
-      limit,
     });
     let docs = rows.map((r) => r.data as Record<string, unknown>);
 
@@ -1565,10 +1624,29 @@ router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
       docs = [...docs, ...referredDocs];
     }
 
+    const withNames = await attachResolvedPatientName(docs, (v) => String(v.patientId));
+    const filtered = withNames.filter((doc) => {
+      if (!search) return true;
+      const haystack = [
+        String(doc.patientName || ''),
+        String(doc.patientCode || ''),
+        String(doc.status || ''),
+        String(doc.clinicType || ''),
+        Array.isArray(doc.diagnosis) ? doc.diagnosis.join(' ') : '',
+        Array.isArray(doc.treatment) ? doc.treatment.join(' ') : '',
+        JSON.stringify(doc),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(search);
+    });
+    const total = filtered.length;
+    const paged = filtered.slice((page - 1) * limit, page * limit);
+
     return res.json({
       success: true,
-      data: await attachResolvedPatientName(docs, (v) => String(v.patientId)),
-      pagination: { total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)) },
+      data: paged,
+      pagination: { total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) },
       message: 'OK',
     });
   } catch (err) {

@@ -38,8 +38,9 @@ export function AdultsModule() {
   const canEdit = useCanEdit();
   const queryClient = useQueryClient();
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState("");
   const pageSize = 20;
-  const adultPatientsQuery = useAdultPatientsQuery({ page: currentPage, limit: pageSize, search: "" });
+  const adultPatientsQuery = useAdultPatientsQuery({ page: currentPage, limit: pageSize, search: searchTerm });
   const adultPatients = adultPatientsQuery.data?.data ?? [];
   const loading = adultPatientsQuery.isLoading;
   const error = adultPatientsQuery.error
@@ -58,6 +59,10 @@ export function AdultsModule() {
   }, [adultPatients]);
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
+
+  useEffect(() => {
     const totalPages = adultPagination?.pages ?? 0;
     if (totalPages <= 0) return;
 
@@ -65,17 +70,17 @@ export function AdultsModule() {
       const nextPage = currentPage + offset;
       if (nextPage > totalPages) return;
       void queryClient.prefetchQuery({
-        queryKey: queryKeys.patients.adults({ page: nextPage, limit: pageSize, search: "" }),
+        queryKey: queryKeys.patients.adults({ page: nextPage, limit: pageSize, search: searchTerm }),
         queryFn: async () => {
           const res = await apiFetch(
-            `/api/v1/patients/adults?page=${nextPage}&limit=${pageSize}&search=`
+            `/api/v1/patients/adults?page=${nextPage}&limit=${pageSize}&search=${encodeURIComponent(searchTerm)}`
           );
           if (!res.ok) throw new Error("Failed to fetch adult patients");
           return res.json();
         },
       });
     });
-  }, [currentPage, pageSize, adultPagination?.pages, queryClient]);
+  }, [currentPage, pageSize, adultPagination?.pages, queryClient, searchTerm]);
 
   // Build "Clinics Referred To" from real clinic visits.
   // Your embedded DB stores referrals inside clinic visits; `patient.referrals`
@@ -505,6 +510,8 @@ export function AdultsModule() {
               totalPages={adultPagination?.pages || 1}
               totalItems={adultPagination?.total || transformedPatients.length}
               onPageChange={setCurrentPage}
+              searchValue={searchTerm}
+              onSearchChange={setSearchTerm}
               onRowClick={canEdit ? handleRowClick : undefined}
             />
           )}

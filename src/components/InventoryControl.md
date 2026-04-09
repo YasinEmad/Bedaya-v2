@@ -14,7 +14,7 @@ It uses Redux + async thunks in `pharmacySlice` to interact with the backend:
 
 ## Data Model
 - `Medicine`: { _id, barcode, name, kinds[], createdAt, updatedAt }
-- `Kind`: { _id, medicineId, kindName, medicineType, quantity, price, ... }
+- `Kind`: { _id, medicineId, kindName, medicineType, quantity, ... }
 - `MedicineType`: `Pills | Effervescent | Syrup`
 
 ## Features
@@ -35,7 +35,7 @@ It uses Redux + async thunks in `pharmacySlice` to interact with the backend:
   - Add kind row + dynamic type field handling
   - Validation pre-submit
 - Add kind dialog for existing medicine
-- Medicine list display with kind items, stock, price
+- Medicine list display with kind items and stock
 - Concurrent stock updates and deletions optimized through local state and rerender via `fetchMedicines()` on success
 
 ## Notes

@@ -207,7 +207,6 @@ async function seedMedicinesAndKinds(
       const kindId = toUuidFromSeed(kindSeedKey);
       const kindType = medicineTypes[(i + k) % medicineTypes.length];
       const kindName = `${kindType} ${faker.number.int({ min: 50, max: 1000 })}mg`;
-      const price = Number(faker.number.float({ min: 5, max: 220, fractionDigits: 2 }));
       kindRows.push({
         _id: kindId,
         medicineId,
@@ -216,7 +215,6 @@ async function seedMedicinesAndKinds(
         freeSample: false,
         warningThreshold: 10,
         quantity: startStockPerKind,
-        price,
         pillsPerStrip: kindType === 'Pills' ? faker.number.int({ min: 6, max: 14 }) : null,
         stripsPerBox: kindType === 'Pills' ? faker.number.int({ min: 6, max: 14 }) : null,
         sachetsPerBox: kindType === 'Effervescent' ? faker.number.int({ min: 6, max: 24 }) : null,

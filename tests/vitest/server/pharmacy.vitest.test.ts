@@ -34,7 +34,6 @@ describe('Pharmacy Stock Ledger API (Node/Vitest)', () => {
             kindName: 'Tablet 500mg',
             medicineType: 'Pills',
             quantity: 10,
-            price: 5,
             pillsPerStrip: 10,
             stripsPerBox: 10,
           },
