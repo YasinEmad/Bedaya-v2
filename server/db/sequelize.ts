@@ -17,8 +17,8 @@ if (!global.sequelize) {
       dialect: 'postgres',
       logging: false,
       pool: {
-        min: 0,
-        max: 5, // قلل الـ max لتجنب connection slots error
+        min: 25,
+        max: 300, 
         idle: 10000,
         acquire: 30000,
       },
