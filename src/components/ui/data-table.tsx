@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Input } from "./input";
 import { Button } from "./button";
 import { 
@@ -9,7 +9,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Search
+  Search,
+  Loader2,
 } from "lucide-react";
 
 interface Column {
@@ -41,6 +42,8 @@ interface DataTableProps {
   searchPlaceholder?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
+  searchDebounceMs?: number;
+  isLoading?: boolean;
 }
 
 export function DataTable({ 
@@ -63,10 +66,13 @@ export function DataTable({
   searchPlaceholder = "Search all columns...",
   searchValue,
   onSearchChange,
+  searchDebounceMs = 150,
+  isLoading = false,
 }: DataTableProps) {
   const [localCurrentPage, setLocalCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
   const [localSearchTerm, setLocalSearchTerm] = useState("");
+  const [searchInputValue, setSearchInputValue] = useState(searchValue ?? "");
 
   const getDisplayValue = (value: unknown): string => {
     if (Array.isArray(value)) return value.join(", ");
@@ -74,7 +80,22 @@ export function DataTable({
     return String(value);
   };
 
-  const searchTerm = searchValue ?? localSearchTerm;
+  const searchTerm = onSearchChange ? searchInputValue : localSearchTerm;
+
+  useEffect(() => {
+    if (onSearchChange && typeof searchValue === "string" && searchValue !== searchInputValue) {
+      setSearchInputValue(searchValue);
+    }
+  }, [onSearchChange, searchValue, searchInputValue]);
+
+  useEffect(() => {
+    if (!onSearchChange) return;
+    if (searchInputValue === (searchValue ?? "")) return;
+    const timer = setTimeout(() => {
+      onSearchChange(searchInputValue);
+    }, searchDebounceMs);
+    return () => clearTimeout(timer);
+  }, [onSearchChange, searchInputValue, searchDebounceMs, searchValue]);
 
   // Filter and search data
   const filteredData = useMemo(() => {
@@ -157,7 +178,7 @@ export function DataTable({
               onChange={(e) => {
                 const value = e.target.value;
                 if (onSearchChange) {
-                  onSearchChange(value);
+                  setSearchInputValue(value);
                 } else {
                   setLocalSearchTerm(value);
                 }
@@ -169,6 +190,12 @@ export function DataTable({
         )}
         
         <div className="flex items-center gap-2">
+          {isLoading ? (
+            <div className="text-xs text-slate-500 inline-flex items-center gap-1">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Loading...
+            </div>
+          ) : null}
           <div className="text-xs text-slate-500">
             {sortedData.length} of {totalItems} items
           </div>
@@ -176,7 +203,10 @@ export function DataTable({
       </div>
 
       {/* Table */}
-      <div className="border border-slate-200 rounded-lg overflow-hidden">
+      <div className="border border-slate-200 rounded-lg overflow-hidden relative">
+        {isLoading ? (
+          <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 pointer-events-none z-10" />
+        ) : null}
         <div className="overflow-x-auto">
           <table className={`w-full ${tableLayout === "auto" ? "table-auto" : "table-fixed"}`}>
             <thead className="bg-slate-50 border-b border-slate-200">

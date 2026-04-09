@@ -701,11 +701,7 @@ export function InventoryControl() {
           )}
         </CardHeader>
         <CardContent className="p-6">
-          {loading && medicines.length === 0 ? (
-            <div className="flex justify-center py-12 text-slate-500">
-              <Loader2 className="w-8 h-8 animate-spin" />
-            </div>
-          ) : medicines.length === 0 ? (
+          {medicines.length === 0 && !loading ? (
             <p className="text-center text-slate-400 py-8">No medicines in inventory</p>
           ) : (
             <DataTable
@@ -716,6 +712,7 @@ export function InventoryControl() {
               searchPlaceholder="Search medicines, barcode, and kinds..."
               searchValue={searchTerm}
               onSearchChange={setSearchTerm}
+              isLoading={loading}
               onToggleRowExpanded={toggleMedicineExpand}
               isRowExpanded={(row) => expandedMedicineIds.has(row._id)}
               renderSubRow={(medicine: Medicine) =>

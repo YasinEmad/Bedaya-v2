@@ -706,19 +706,14 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
         </CardAction>
       </CardHeader>
       <CardContent className="p-0">
-        {labsLoading && filteredPatients.length === 0 ? (
-          <div className="flex justify-center py-12 text-slate-500">
-            <Loader2 className="w-8 h-8 animate-spin" />
-          </div>
-        ) : (
-          <DataTable
-            columns={labColumns}
-            data={filteredPatients}
-            searchValue={searchTerm}
-            onSearchChange={setSearchTerm}
-            onRowClick={canEdit ? handleRowClick : undefined}
-          />
-        )}
+        <DataTable
+          columns={labColumns}
+          data={filteredPatients}
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          isLoading={labsLoading}
+          onRowClick={canEdit ? handleRowClick : undefined}
+        />
       </CardContent>
     </Card>
     </div>

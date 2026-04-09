@@ -494,27 +494,21 @@ export function AdultsModule() {
           <CardTitle className="text-lg font-bold text-slate-900">All Patients Database</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          {loading ? (
-            <div className="flex items-center justify-center p-8">
-              <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
-              <span className="ml-2 text-slate-500">Loading patients...</span>
-            </div>
-          ) : (
-            <DataTable 
-              data={transformedPatients} 
-              columns={patientColumns}
-              pageSize={pageSize}
-              tableLayout="auto"
-              manualPagination
-              currentPage={adultPagination?.page || currentPage}
-              totalPages={adultPagination?.pages || 1}
-              totalItems={adultPagination?.total || transformedPatients.length}
-              onPageChange={setCurrentPage}
-              searchValue={searchTerm}
-              onSearchChange={setSearchTerm}
-              onRowClick={canEdit ? handleRowClick : undefined}
-            />
-          )}
+          <DataTable 
+            data={transformedPatients} 
+            columns={patientColumns}
+            pageSize={pageSize}
+            tableLayout="auto"
+            manualPagination
+            currentPage={adultPagination?.page || currentPage}
+            totalPages={adultPagination?.pages || 1}
+            totalItems={adultPagination?.total || transformedPatients.length}
+            onPageChange={setCurrentPage}
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            isLoading={loading}
+            onRowClick={canEdit ? handleRowClick : undefined}
+          />
         </CardContent>
       </Card>
     </div>

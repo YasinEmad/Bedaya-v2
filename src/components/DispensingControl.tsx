@@ -797,25 +797,20 @@ export function DispensingControl() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          {loading && dispensingHistory.length === 0 ? (
-            <div className="flex justify-center py-12 text-slate-500">
-              <Loader2 className="w-8 h-8 animate-spin" />
-            </div>
-          ) : (
-            <DataTable
-              columns={dispensingColumns}
-              data={tableRows}
-              pageSize={DISPENSING_PAGE_SIZE}
-              searchable
-              manualPagination
-              currentPage={dispensingPagination.page || historyPage}
-              totalPages={dispensingPagination.pages || 1}
-              totalItems={dispensingPagination.total || tableRows.length}
-              onPageChange={(page) => setHistoryPage(page)}
-              searchValue={searchTerm}
-              onSearchChange={setSearchTerm}
-            />
-          )}
+          <DataTable
+            columns={dispensingColumns}
+            data={tableRows}
+            pageSize={DISPENSING_PAGE_SIZE}
+            searchable
+            manualPagination
+            currentPage={dispensingPagination.page || historyPage}
+            totalPages={dispensingPagination.pages || 1}
+            totalItems={dispensingPagination.total || tableRows.length}
+            onPageChange={(page) => setHistoryPage(page)}
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            isLoading={loading}
+          />
         </CardContent>
       </Card>
     </div>

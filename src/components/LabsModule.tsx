@@ -345,30 +345,25 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                     </CardAction>
                 </CardHeader>
                 <CardContent className="p-0">
-                    {labsLoading && filteredPatients.length === 0 ? (
-                        <div className="flex justify-center py-12 text-slate-500">
-                            <Loader2 className="w-8 h-8 animate-spin" />
-                        </div>
-                    ) : (
-                        <DataTable
-                            columns={labColumns}
-                            data={filteredPatients}
-                            searchable
-                            manualPagination
-                            pageSize={LABS_PAGE_SIZE}
-                            currentPage={recentTestsPagination.page || labsPage}
-                            totalPages={recentTestsPagination.pages || 1}
-                            totalItems={recentTestsPagination.total || filteredPatients.length}
-                            onPageChange={(page) => setLabsPage(page)}
-                            searchValue={searchTerm}
-                            onSearchChange={setSearchTerm}
-                            onRowClick={
-                                canEdit && activeLabSection === "labs-cr_urea"
-                                    ? handleCrUreaRowClick
-                                    : undefined
-                            }
-                        />
-                    )}
+                    <DataTable
+                        columns={labColumns}
+                        data={filteredPatients}
+                        searchable
+                        manualPagination
+                        pageSize={LABS_PAGE_SIZE}
+                        currentPage={recentTestsPagination.page || labsPage}
+                        totalPages={recentTestsPagination.pages || 1}
+                        totalItems={recentTestsPagination.total || filteredPatients.length}
+                        onPageChange={(page) => setLabsPage(page)}
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        isLoading={labsLoading}
+                        onRowClick={
+                            canEdit && activeLabSection === "labs-cr_urea"
+                                ? handleCrUreaRowClick
+                                : undefined
+                        }
+                    />
                 </CardContent>
             </Card>
             <AddCrUreaPatientDialog

@@ -487,47 +487,42 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
             </p>
           </CardHeader>
           <CardContent className="p-0">
-            {loading && visitRows.length === 0 ? (
-              <div className="flex justify-center py-12 text-slate-500">
-                <Loader2 className="w-8 h-8 animate-spin" />
-              </div>
-            ) : (
-              <DataTable
-                columns={patientColumns}
-                data={visitRows}
-                searchable
-                manualPagination
-                pageSize={CLINIC_PAGE_SIZE}
-                currentPage={clinicVisitsPagination.page || clinicPage}
-                totalPages={clinicVisitsPagination.pages || 1}
-                totalItems={clinicVisitsPagination.total || visitRows.length}
-                onPageChange={(page) => setClinicPage(page)}
-                searchValue={searchTerm}
-                onSearchChange={setSearchTerm}
-                onRowClick={canEdit ? handleVisitRowClick : undefined}
-                rowKey="visitId"
-                isRowExpanded={(row) => expandedVisitIds.has(row.visitId)}
-                renderSubRow={(row) => (
-                  <div className="py-1">
-                    {Array.isArray(row.treatment) && row.treatment.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {row.treatment.map((treatment: string, idx: number) => (
-                          <Badge
-                            key={`${row.visitId}-${idx}`}
-                            variant="outline"
-                            className="text-xs bg-green-50 text-green-700 border-green-200"
-                          >
-                            {treatment}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-sm text-slate-500">No treatments listed</span>
-                    )}
-                  </div>
-                )}
-              />
-            )}
+            <DataTable
+              columns={patientColumns}
+              data={visitRows}
+              searchable
+              manualPagination
+              pageSize={CLINIC_PAGE_SIZE}
+              currentPage={clinicVisitsPagination.page || clinicPage}
+              totalPages={clinicVisitsPagination.pages || 1}
+              totalItems={clinicVisitsPagination.total || visitRows.length}
+              onPageChange={(page) => setClinicPage(page)}
+              searchValue={searchTerm}
+              onSearchChange={setSearchTerm}
+              isLoading={loading}
+              onRowClick={canEdit ? handleVisitRowClick : undefined}
+              rowKey="visitId"
+              isRowExpanded={(row) => expandedVisitIds.has(row.visitId)}
+              renderSubRow={(row) => (
+                <div className="py-1">
+                  {Array.isArray(row.treatment) && row.treatment.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {row.treatment.map((treatment: string, idx: number) => (
+                        <Badge
+                          key={`${row.visitId}-${idx}`}
+                          variant="outline"
+                          className="text-xs bg-green-50 text-green-700 border-green-200"
+                        >
+                          {treatment}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-sm text-slate-500">No treatments listed</span>
+                  )}
+                </div>
+              )}
+            />
           </CardContent>
         </Card>
 
