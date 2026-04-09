@@ -713,6 +713,7 @@ export function InventoryControl() {
               searchValue={searchTerm}
               onSearchChange={setSearchTerm}
               isLoading={loading}
+              expandToggleColumnKey="expand"
               onToggleRowExpanded={toggleMedicineExpand}
               isRowExpanded={(row) => expandedMedicineIds.has(row._id)}
               renderSubRow={(medicine: Medicine) =>

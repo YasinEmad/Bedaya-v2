@@ -209,29 +209,12 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       sortable: false,
       filterable: false,
       width: "w-10",
-      render: (_value: unknown, row: { visitId: string }) => (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-6 w-6 p-0"
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpandedVisitIds((prev) => {
-              const next = new Set(prev);
-              if (next.has(row.visitId)) next.delete(row.visitId);
-              else next.add(row.visitId);
-              return next;
-            });
-          }}
-        >
-          {expandedVisitIds.has(row.visitId) ? (
-            <ChevronDown className="w-4 h-4" />
-          ) : (
-            <ChevronRight className="w-4 h-4" />
-          )}
-        </Button>
-      ),
+      render: (_value: unknown, row: { visitId: string }) =>
+        expandedVisitIds.has(row.visitId) ? (
+          <ChevronDown className="w-4 h-4 text-slate-600" />
+        ) : (
+          <ChevronRight className="w-4 h-4 text-slate-600" />
+        ),
     },
     {
       key: "patientCode",
@@ -400,6 +383,15 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     }
   };
 
+  const toggleVisitExpand = (row: { visitId: string }) => {
+    setExpandedVisitIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(row.visitId)) next.delete(row.visitId);
+      else next.add(row.visitId);
+      return next;
+    });
+  };
+
   const handleDeleteVisit = async (visitId: string, patientName: string) => {
     if (!canEdit) return;
     if (!confirm(`Permanently delete clinic visit for ${patientName}?`)) return;
@@ -500,6 +492,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               searchValue={searchTerm}
               onSearchChange={setSearchTerm}
               isLoading={loading}
+              expandToggleColumnKey="expand"
+              onToggleRowExpanded={toggleVisitExpand}
               onRowClick={canEdit ? handleVisitRowClick : undefined}
               rowKey="visitId"
               isRowExpanded={(row) => expandedVisitIds.has(row.visitId)}

@@ -44,6 +44,7 @@ interface DataTableProps {
   onSearchChange?: (value: string) => void;
   searchDebounceMs?: number;
   isLoading?: boolean;
+  expandToggleColumnKey?: string;
 }
 
 export function DataTable({ 
@@ -68,6 +69,7 @@ export function DataTable({
   onSearchChange,
   searchDebounceMs = 150,
   isLoading = false,
+  expandToggleColumnKey,
 }: DataTableProps) {
   const [localCurrentPage, setLocalCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
@@ -138,6 +140,8 @@ export function DataTable({
   const currentPage = manualPagination ? controlledPage : localCurrentPage;
   const totalPages = manualPagination ? controlledTotalPages : Math.ceil(sortedData.length / pageSize);
   const totalItems = manualPagination ? (controlledTotalItems ?? sortedData.length) : sortedData.length;
+  const pageStart = totalItems === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+  const pageEnd = totalItems === 0 ? 0 : Math.min(((currentPage - 1) * pageSize) + paginatedData.length, totalItems);
 
   const changePage = (nextPage: number) => {
     if (manualPagination) {
@@ -197,7 +201,7 @@ export function DataTable({
             </div>
           ) : null}
           <div className="text-xs text-slate-500">
-            {sortedData.length} of {totalItems} items
+            {pageStart}-{pageEnd} of {totalItems} items
           </div>
         </div>
       </div>
@@ -245,14 +249,25 @@ export function DataTable({
                 return (
                   <React.Fragment key={resolvedRowKey}>
                     <tr
-                      className={`hover:bg-slate-50 ${(onRowClick || onToggleRowExpanded) ? 'cursor-pointer' : ''}`}
+                      className={`hover:bg-slate-50 ${onRowClick ? 'cursor-pointer' : ''}`}
                       onClick={() => {
-                        onToggleRowExpanded?.(row);
                         onRowClick?.(row);
                       }}
                     >
                       {columns.map((column) => (
-                        <td key={column.key} className="px-3 py-2 text-xs text-slate-900">
+                        <td
+                          key={column.key}
+                          className="px-3 py-2 text-xs text-slate-900"
+                          onClick={(event) => {
+                            if (
+                              expandToggleColumnKey &&
+                              column.key === expandToggleColumnKey
+                            ) {
+                              event.stopPropagation();
+                              onToggleRowExpanded?.(row);
+                            }
+                          }}
+                        >
                           {column.render 
                             ? column.render(row[column.key], row)
                             : row[column.key]
