@@ -178,6 +178,7 @@ export function PediatricsModule() {
           heightForAge: formData.heightForAge,
           weightForHeight: formData.weightForHeight,
           deformity: formData.deformity,
+          deformityDetails: formData.deformityDetails || undefined,
         },
         
         // Local Examination
@@ -195,10 +196,11 @@ export function PediatricsModule() {
           dermatology: formData.referralDerma || false,
           dental: formData.referralDental || false,
           surgery: formData.referralSurgery || false,
-          gynecology: formData.referralGyn || false,
+          obstetricGynecology: formData.referralGyn || false,
           pharmacy: formData.referralPharmacy || false,
           goHome: formData.referralGoHome || false,
           other: formData.referralOther || false,
+          pediatrics: true,
         },
       };
 
@@ -285,7 +287,8 @@ export function PediatricsModule() {
       dermatology: "Dermatology",
       orthopedics: "Orthopedics",
       dental: "Dental",
-      goHome: "Go Home"
+      goHome: "Go Home",
+      pediatrics: "Pediatrics",
     };
 
     return Object.entries(referrals)

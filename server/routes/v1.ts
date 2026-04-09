@@ -1519,7 +1519,52 @@ router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
       offset: (page - 1) * limit,
       limit,
     });
-    const docs = rows.map((r) => r.data as Record<string, unknown>);
+    let docs = rows.map((r) => r.data as Record<string, unknown>);
+
+    // Include referred patients
+    const referralKey = getClinicReferralKey(clinicType);
+    if (referralKey) {
+      // Get patient IDs that already have visits
+      const existingPatientIds = new Set(rows.map((r) => String((r.data as Record<string, unknown>).patientId)));
+
+      // Get referred patients without visits
+      const referredAdults = await AdultPatient.findAll({
+        where: sequelize.where(
+          sequelize.literal(`data -> 'referrals' ->> '${referralKey}'`),
+          'true'
+        ),
+      });
+      const referredPediatrics = await PediatricPatient.findAll({
+        where: sequelize.where(
+          sequelize.literal(`data -> 'referrals' ->> '${referralKey}'`),
+          'true'
+        ),
+      });
+
+      const referredPatients = [
+        ...referredAdults.map((p) => ({ ...(p.data as Record<string, unknown>), _id: p._id, patientCode: p.patientCode, patientName: p.patientName, isAdult: true })),
+        ...referredPediatrics.map((p) => ({ ...(p.data as Record<string, unknown>), _id: p._id, patientCode: p.patientCode, patientName: p.patientName, isAdult: false })),
+      ].filter((p) => !existingPatientIds.has(String(p._id)));
+
+      // Create pseudo visits for referred patients
+      const referredDocs = referredPatients.map((p) => ({
+        _id: `referred-${p._id}`,
+        patientId: p._id,
+        patientCode: p.patientCode,
+        patientName: p.patientName,
+        clinicType,
+        status: 'referred',
+        diagnosis: [],
+        treatment: [],
+        doctorName: '—',
+        visitDate: null,
+        createdAt: (p as any).createdAt,
+        updatedAt: (p as any).updatedAt,
+      }));
+
+      docs = [...docs, ...referredDocs];
+    }
+
     return res.json({
       success: true,
       data: await attachResolvedPatientName(docs, (v) => String(v.patientId)),
@@ -1570,34 +1615,20 @@ router.get('/clinics/visit/:visitId', async (req: Request, res: Response) => {
   }
 });
 
-function getClinicReferralField(clinicType: string, isAdult: boolean): string | null {
-  if (isAdult) {
-    const adultMapping: Record<string, string> = {
-      'internal-medicine': 'referralIM',
-      cardiology: 'referralCardio',
-      surgery: 'referralSurgery',
-      ophthalmology: 'referralOphth',
-      'obstetrics-gynecology': 'referralObsGyn',
-      ent: 'referralENT',
-      dermatology: 'referralDerma',
-      orthopedics: 'referralOrtho',
-      dental: 'referralDental',
-    };
-    return adultMapping[clinicType] || null;
-  } else {
-    const pediatricMapping: Record<string, string> = {
-      cardiology: 'referralCardio',
-      surgery: 'referralSurgery',
-      ophthalmology: 'referralOphthalmology',
-      ent: 'referralENT',
-      dermatology: 'referralDerma',
-      orthopedics: 'referralOrtho',
-      dental: 'referralDental',
-      'obstetrics-gynecology': 'referralGyn',
-      'internal-medicine': 'referralIM',
-    };
-    return pediatricMapping[clinicType] || null;
-  }
+function getClinicReferralKey(clinicType: string): string | null {
+  const mapping: Record<string, string> = {
+    'internal-medicine': 'internalMedicine',
+    cardiology: 'cardiology',
+    surgery: 'surgery',
+    ophthalmology: 'ophthalmology',
+    'obstetrics-gynecology': 'obstetricGynecology',
+    dermatology: 'dermatology',
+    orthopedics: 'orthopedics',
+    dental: 'dental',
+    ent: 'ENT',
+    'pediatrics-clinic': 'pediatrics',
+  };
+  return mapping[clinicType] || null;
 }
 
 router.post('/clinics/visit', async (req: Request, res: Response) => {
@@ -1620,21 +1651,20 @@ router.post('/clinics/visit', async (req: Request, res: Response) => {
     });
 
     if (patientId && clinicType) {
-      const adult = await AdultPatient.findOne({ where: byIdOrCode(patientId) });
-      if (adult) {
-        const referralField = getClinicReferralField(clinicType, true);
-        if (referralField) {
+      const referralKey = getClinicReferralKey(clinicType);
+      if (referralKey) {
+        const adult = await AdultPatient.findOne({ where: byIdOrCode(patientId) });
+        if (adult) {
           const adata = adult.data as Record<string, unknown>;
-          adult.data = { ...adata, [referralField]: true, updatedAt: ts };
+          const referrals = (adata.referrals as Record<string, boolean>) || {};
+          adult.data = { ...adata, referrals: { ...referrals, [referralKey]: true }, updatedAt: ts };
           await adult.save();
-        }
-      } else {
-        const pediatric = await PediatricPatient.findOne({ where: byIdOrCode(patientId) });
-        if (pediatric) {
-          const referralField = getClinicReferralField(clinicType, false);
-          if (referralField) {
+        } else {
+          const pediatric = await PediatricPatient.findOne({ where: byIdOrCode(patientId) });
+          if (pediatric) {
             const pdata = pediatric.data as Record<string, unknown>;
-            pediatric.data = { ...pdata, [referralField]: true, updatedAt: ts };
+            const referrals = (pdata.referrals as Record<string, boolean>) || {};
+            pediatric.data = { ...pdata, referrals: { ...referrals, [referralKey]: true }, updatedAt: ts };
             await pediatric.save();
           }
         }

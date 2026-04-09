@@ -88,6 +88,8 @@ interface PediatricFormData {
   vitalHR: string;
   vitalRR: string;
   vitalBP: string;
+  vitalBPSystolic: string;
+  vitalBPDiastolic: string;
   vitalTemp: string;
   vitalCRT: string;
   vitalRBS: string;
@@ -109,6 +111,7 @@ interface PediatricFormData {
   heightForAge: string;
   weightForHeight: string;
   deformity: boolean;
+  deformityDetails: string;
   // Local Examination
   cardiacExamination: string;
   chestExamination: string;
@@ -126,6 +129,7 @@ interface PediatricFormData {
   referralPharmacy: boolean;
   referralGoHome: boolean;
   referralOther: boolean;
+  referralPediatrics: boolean;
 }
 
 interface AddPediatricPatientFormProps {
@@ -198,6 +202,8 @@ const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
   vitalHR: "",
   vitalRR: "",
   vitalBP: "",
+  vitalBPSystolic: "",
+  vitalBPDiastolic: "",
   vitalTemp: "",
   vitalCRT: "",
   vitalRBS: "",
@@ -216,6 +222,7 @@ const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
   heightForAge: "",
   weightForHeight: "",
   deformity: false,
+  deformityDetails: "",
   cardiacExamination: "",
   chestExamination: "",
   abdominalExamination: "",
@@ -231,6 +238,7 @@ const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
   referralPharmacy: false,
   referralGoHome: false,
   referralOther: false,
+  referralPediatrics: true,
 };
 
 export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false, initialData }: AddPediatricPatientFormProps) {
@@ -295,6 +303,14 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
         vitalHR: vitals.HR ? String(vitals.HR) : '',
         vitalRR: vitals.RR ? String(vitals.RR) : '',
         vitalBP: vitals.BP || '',
+        vitalBPSystolic: (() => {
+          const bpValue = String(vitals.BP || '');
+          return bpValue.split('/')[0]?.trim() || '';
+        })(),
+        vitalBPDiastolic: (() => {
+          const bpValue = String(vitals.BP || '');
+          return bpValue.split('/')[1]?.trim() || '';
+        })(),
         vitalTemp: vitals.temperature ? String(vitals.temperature) : '',
         vitalCRT: vitals.CRT ? String(vitals.CRT) : '',
         vitalRBS: vitals.RBS ? String(vitals.RBS) : '',
@@ -307,6 +323,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
         heightForAge: anthropometry.heightForAge || '',
         weightForHeight: anthropometry.weightForHeight || '',
         deformity: anthropometry.deformity || false,
+        deformityDetails: anthropometry.deformityDetails || (initialData as any).deformityDetails || '',
         // Map referrals from nested object to individual boolean fields
         referralENT: referrals.ENT || false,
         referralCardio: referrals.cardiology || false,
@@ -314,10 +331,11 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
         referralDerma: referrals.dermatology || false,
         referralDental: referrals.dental || false,
         referralSurgery: referrals.surgery || false,
-        referralGyn: referrals.gynecology || false,
+        referralGyn: referrals.obstetricGynecology || referrals.gynecology || false,
         referralPharmacy: referrals.pharmacy || false,
         referralGoHome: referrals.goHome || false,
         referralOther: referrals.other || false,
+        referralPediatrics: true,
         neonatalNICUReason: (initialData as any).neonatalNICUReason || "",
       };
       setFormData(mappedData);
@@ -350,10 +368,22 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   };
 
   const handleInputChange = (field: keyof PediatricFormData, value: any) => {
-    const nextValue =
-      field === "code" || field === "mobileNumber"
-        ? String(value).replace(/\D/g, "")
-        : value;
+    const numericFields = new Set<keyof PediatricFormData>([
+      "code",
+      "mobileNumber",
+      "vitalHR",
+      "vitalRR",
+      "vitalTemp",
+      "vitalCRT",
+      "vitalRBS",
+      "vitalHb",
+      "spo2",
+      "vitalBPSystolic",
+      "vitalBPDiastolic",
+    ]);
+    const nextValue = numericFields.has(field)
+      ? String(value).replace(/\D/g, "")
+      : value;
     setFormData(prev => ({ ...prev, [field]: nextValue }));
     if (field in requiredFieldErrors) {
       setRequiredFieldErrors((prev) => ({ ...prev, [field]: false }));
@@ -517,7 +547,14 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
       return;
     }
 
-    onSubmit(formData);
+    const submitData = {
+      ...formData,
+      vitalBP: formData.vitalBPSystolic && formData.vitalBPDiastolic
+        ? `${formData.vitalBPSystolic}/${formData.vitalBPDiastolic}`
+        : formData.vitalBP,
+    };
+
+    onSubmit(submitData);
   };
 
   return (
@@ -756,14 +793,23 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                 )}
               </div>
 
-              <div className="flex items-center gap-3">
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Consanguinity:</Label>
-                <Input 
-                  value={formData.consanguinity}
-                  onChange={(e) => handleInputChange("consanguinity", e.target.value)}
-                  className="h-8 text-sm max-w-[20%]"
-                />
-                <label className="flex items-center space-x-2 cursor-pointer ml-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                  <Label htmlFor="consanguinity-select" className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                    Consanguinity:
+                  </Label>
+                  <select
+                    id="consanguinity-select"
+                    value={formData.consanguinity}
+                    onChange={(e) => handleInputChange("consanguinity", e.target.value)}
+                    className="h-9 text-xs text-slate-900 w-40 rounded-md border border-slate-300 bg-white px-3 outline-none transition focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                  >
+                    <option value="">Select</option>
+                    <option value="First">First</option>
+                    <option value="Second">Second</option>
+                  </select>
+                </div>
+                <label className="flex items-center space-x-2 cursor-pointer ml-0">
                   <Checkbox 
                     checked={Boolean(formData.nicuAdmission)}
                     onCheckedChange={(checked) => handleCheckboxChange("nicuAdmission", checked)}
@@ -1260,17 +1306,35 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
                         <Label className="text-xs text-slate-600 whitespace-nowrap">BP:</Label>
-                        <Input 
-                          value={formData.vitalBP}
-                          onChange={(e) => handleInputChange("vitalBP", e.target.value)}
-                          className="h-7 text-sm flex-1"
-                        />
+                        <div className="flex items-center gap-2 flex-1">
+                          <Input
+                            value={formData.vitalBPSystolic}
+                            onChange={(e) => handleInputChange("vitalBPSystolic", e.target.value)}
+                            inputMode="numeric"
+                            type="tel"
+                            maxLength={3}
+                            placeholder="SYS"
+                            className="h-7 text-sm w-20 rounded-md border border-slate-300 bg-white px-2 text-slate-900"
+                          />
+                          <span className="text-xs text-slate-600">/</span>
+                          <Input
+                            value={formData.vitalBPDiastolic}
+                            onChange={(e) => handleInputChange("vitalBPDiastolic", e.target.value)}
+                            inputMode="numeric"
+                            type="tel"
+                            maxLength={3}
+                            placeholder="DIA"
+                            className="h-7 text-sm w-20 rounded-md border border-slate-300 bg-white px-2 text-slate-900"
+                          />
+                        </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <Label className="text-xs text-slate-600 whitespace-nowrap">RBS:</Label>
                         <Input 
                           value={formData.vitalRBS}
                           onChange={(e) => handleInputChange("vitalRBS", e.target.value)}
+                          inputMode="numeric"
+                          type="tel"
                           className="h-7 text-sm flex-1"
                         />
                       </div>
@@ -1400,6 +1464,17 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                         <span className="text-sm font-medium">Deformity</span>
                       </label>
                     </div>
+                    {formData.deformity && (
+                      <div className="flex items-center gap-2">
+                        <Label className="text-xs text-slate-600 whitespace-nowrap">Details:</Label>
+                        <Input
+                          value={formData.deformityDetails}
+                          onChange={(e) => handleInputChange("deformityDetails", e.target.value)}
+                          className="h-7 text-sm flex-1"
+                          placeholder="Describe deformity..."
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
