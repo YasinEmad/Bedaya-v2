@@ -83,10 +83,10 @@ export function DataTable({
   const searchTerm = onSearchChange ? searchInputValue : localSearchTerm;
 
   useEffect(() => {
-    if (onSearchChange && typeof searchValue === "string" && searchValue !== searchInputValue) {
-      setSearchInputValue(searchValue);
-    }
-  }, [onSearchChange, searchValue, searchInputValue]);
+    if (!onSearchChange) return;
+    if (typeof searchValue !== "string") return;
+    setSearchInputValue(searchValue);
+  }, [onSearchChange, searchValue]);
 
   useEffect(() => {
     if (!onSearchChange) return;
