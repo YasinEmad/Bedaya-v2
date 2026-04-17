@@ -5,6 +5,7 @@ export * from './AddCrUreaPatientDialog';
 export * from './AddPatientToClinicForm';
 export * from './AddPediatricPatientForm';
 export * from './BloodLabsModule';
+export * from './ClinicCatalogEditor';
 export * from './ClinicsModule';
 export * from './Dashboard';
 export * from './DispensingControl';

@@ -6,6 +6,7 @@ import {
   AddPatientToClinicForm,
   type ClinicQueueSubmitPayload,
 } from "./AddPatientToClinicForm";
+import { ClinicCatalogEditor } from "./ClinicCatalogEditor";
 import {
   Heart,
   Bone,
@@ -17,10 +18,10 @@ import {
   Users,
   Plus,
   Clock,
-  Loader2,
   Trash2,
   ChevronDown,
   ChevronRight,
+  Settings2,
 } from "lucide-react";
 import { Button } from "@ui/button";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -136,6 +137,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const [editingVisit, setEditingVisit] = useState<ClinicVisit | null>(null);
   const [formSeed, setFormSeed] = useState<ClinicVisitFormSeed | null>(null);
   const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(new Set());
+  const [isCatalogEditorOpen, setIsCatalogEditorOpen] = useState(false);
   const CLINIC_PAGE_SIZE = 10;
 
   useEffect(() => {
@@ -458,18 +460,29 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
             </div>
           </div>
           {canEdit && (
-            <Button
-              onClick={() => {
-                setEditingVisit(null);
-                setFormSeed(null);
-                setIsAddPatientFormOpen(true);
-              }}
-              disabled={isMutating}
-              className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add visit
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCatalogEditorOpen(true)}
+                disabled={isMutating}
+              >
+                <Settings2 className="w-4 h-4 mr-2" />
+                Edit diagnosis list
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditingVisit(null);
+                  setFormSeed(null);
+                  setIsAddPatientFormOpen(true);
+                }}
+                disabled={isMutating}
+                className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Add visit
+              </Button>
+            </div>
           )}
         </div>
 
@@ -529,6 +542,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           onOpenChange={handleVisitFormOpenChange}
           onSubmit={handleAddPatientSubmit}
           clinicName={selectedClinic.name}
+          clinicType={selectedClinic.id}
           isSubmitting={isMutating}
           mode={editingVisit ? "edit" : "add"}
           initialData={
@@ -542,6 +556,12 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               : formSeed ?? undefined
           }
           allowedPatientIds={editingVisit ? undefined : eligibleFlaggedPatientIds}
+        />
+        <ClinicCatalogEditor
+          open={isCatalogEditorOpen}
+          onOpenChange={setIsCatalogEditorOpen}
+          clinicType={selectedClinic.id}
+          clinicName={selectedClinic.name}
         />
       </div>
     );

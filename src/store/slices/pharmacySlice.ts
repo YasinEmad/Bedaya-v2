@@ -96,6 +96,10 @@ export interface CreateKindData {
   sachetsPerBox?: number;
 }
 
+export interface CreateMedicineByNameData {
+  name: string;
+}
+
 export interface DispenseMedicineData {
   patientId: string;
   patientName: string;
@@ -194,6 +198,19 @@ export const addMedicine = createAsyncThunk(
       body: JSON.stringify(medicineData),
     });
     if (!response.ok) throw new Error('Failed to add medicine');
+    return response.json();
+  }
+);
+
+export const createMedicineByName = createAsyncThunk(
+  'pharmacy/createMedicineByName',
+  async (payload: CreateMedicineByNameData) => {
+    const response = await apiFetch('/api/v1/pharmacy/medicines/by-name', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error('Failed to create medicine by name');
     return response.json();
   }
 );
@@ -332,6 +349,35 @@ const pharmacySlice = createSlice({
       state.statistics = null;
       state.filters = { search: '' };
     },
+    addMedicineOptimistic: (
+      state,
+      action: PayloadAction<{ _id: string; name: string; barcode?: string }>
+    ) => {
+      const { _id, name, barcode } = action.payload;
+      const exists = state.medicines.some((m) => m._id === _id);
+      if (exists) return;
+      state.medicines.unshift({
+        _id,
+        name,
+        barcode: barcode ?? '',
+        kinds: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    replaceOptimisticMedicine: (
+      state,
+      action: PayloadAction<{ tempId: string; medicine: Medicine }>
+    ) => {
+      const idx = state.medicines.findIndex((m) => m._id === action.payload.tempId);
+      if (idx === -1) {
+        if (!state.medicines.some((m) => m._id === action.payload.medicine._id)) {
+          state.medicines.unshift(action.payload.medicine);
+        }
+        return;
+      }
+      state.medicines[idx] = action.payload.medicine;
+    },
   },
   extraReducers: (builder) => {
     // Fetch Medicines
@@ -413,6 +459,21 @@ const pharmacySlice = createSlice({
       .addCase(addMedicine.rejected, (state, action) => {
         state.loading = false;
         state.error = action.error.message || 'Failed to add medicine';
+      })
+      .addCase(createMedicineByName.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(createMedicineByName.fulfilled, (state, action) => {
+        state.loading = false;
+        const created = action.payload.data as Medicine;
+        if (!state.medicines.some((m) => m._id === created._id)) {
+          state.medicines.unshift(created);
+        }
+      })
+      .addCase(createMedicineByName.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message || 'Failed to create medicine by name';
       })
 
       // Add Kind
@@ -593,5 +654,7 @@ export const {
   setPharmacyFilters,
   clearPharmacyError,
   resetPharmacy,
+  addMedicineOptimistic,
+  replaceOptimisticMedicine,
 } = pharmacySlice.actions;
 export default pharmacySlice.reducer;

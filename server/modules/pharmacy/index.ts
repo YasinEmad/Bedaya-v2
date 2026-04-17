@@ -75,6 +75,55 @@ export function createPharmacyRouter() {
     }
   });
 
+  router.post('/pharmacy/medicines/by-name', async (req: Request, res: Response) => {
+    try {
+      const name = String(req.body?.name ?? '').trim();
+      if (!name) return fail(res, 400, 'Medicine name is required');
+
+      const existing = await Medicine.findOne({
+        where: {
+          name: { [Op.iLike]: name },
+        },
+        include: [{ model: Kind, as: 'kinds', required: false }],
+      });
+      if (existing) {
+        const row = existing.toJSON() as Record<string, unknown>;
+        return ok(res, {
+          ...row,
+          kinds: Array.isArray(row.kinds) ? row.kinds : [],
+        });
+      }
+
+      const ts = nowIso();
+      const medicineId = randomUUID();
+      const generatedBarcode = `PENDING-${randomUUID()}`;
+      const created = await Medicine.create({
+        _id: medicineId,
+        barcode: generatedBarcode,
+        name,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+
+      pushAuditLog({
+        domain: 'pharmacy',
+        action: 'create',
+        entity: 'medicine',
+        entityId: medicineId,
+        actor: req.authUser,
+        subjectLabel: name,
+      }).catch((err) => console.error('Audit log error:', err));
+
+      return res.status(201).json({
+        success: true,
+        data: { ...created.toJSON(), kinds: [] },
+        message: 'Medicine created successfully',
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
+  });
+
   router.get('/pharmacy/medicines/:medicineId', async (req: Request, res: Response) => {
     try {
       const medicine = await Medicine.findByPk(req.params.medicineId);

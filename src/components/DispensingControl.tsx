@@ -15,7 +15,7 @@ import {
   DrawerDescription,
   DrawerFooter,
 } from "@ui/drawer";
-import { Pill, Search, Plus, Loader2, X, Pencil, Trash2 } from "lucide-react";
+import { Search, Plus, Loader2, X, Pencil, Trash2 } from "lucide-react";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import { toast } from "sonner";
@@ -543,21 +543,26 @@ export function DispensingControl() {
               </DrawerTrigger>
               <DrawerContent fullscreen className="p-0 gap-0">
                 <div className="bg-white dark:bg-slate-900 w-full h-full overflow-hidden flex flex-col">
-                  <DrawerHeader className="px-8 py-6 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-                    <div className="w-full flex justify-end">
-                      <Button variant="ghost" size="icon" onClick={() => setIsDispenseDialogOpen(false)}>
+                  <DrawerHeader className="px-8 py-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <div className="flex w-full items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <DrawerTitle className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                          Dispense medicine
+                        </DrawerTitle>
+                        <DrawerDescription className="text-left text-slate-500 dark:text-slate-400">
+                          Select patient, medicine, and kind from inventory.
+                        </DrawerDescription>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="shrink-0"
+                        onClick={() => setIsDispenseDialogOpen(false)}
+                      >
                         <X className="w-5 h-5" />
                       </Button>
                     </div>
-                    <div className="p-3 bg-green-50 dark:bg-emerald-500/15 rounded-full mb-2">
-                      <Pill className="w-6 h-6 text-primary" />
-                    </div>
-                    <DrawerTitle className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-                      Dispense medicine
-                    </DrawerTitle>
-                    <DrawerDescription className="text-center text-slate-500 dark:text-slate-400">
-                      Select patient, medicine, and kind from inventory.
-                    </DrawerDescription>
                   </DrawerHeader>
 
                   <form
@@ -584,20 +589,9 @@ export function DispensingControl() {
                     </div>
 
                     <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                          Lines
-                        </h3>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleAddMedicationField}
-                          disabled={isMutating}
-                        >
-                          <Plus className="w-4 h-4 mr-1" /> Add line
-                        </Button>
-                      </div>
+                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        Lines
+                      </h3>
 
                       {medsToDispense.map((medItem, index) => (
                         <div
@@ -665,6 +659,16 @@ export function DispensingControl() {
                           </div>
                         </div>
                       ))}
+
+                      <Button
+                        type="button"
+                        className="w-full h-11 bg-primary hover:bg-primary/90 text-white font-semibold shadow-md shadow-green-200/80 dark:shadow-emerald-950/40"
+                        onClick={handleAddMedicationField}
+                        disabled={isMutating}
+                      >
+                        <Plus className="w-4 h-4 mr-2 shrink-0" />
+                        Add line
+                      </Button>
                     </div>
                   </form>
 

@@ -4,26 +4,12 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
+import { focusFirstFieldInOverlayContent } from "./focus-autofocus";
 import { cn } from "./utils";
 
-function Dialog({
-  onOpenChange,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
+function Dialog({ onOpenChange, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return (
-    <DialogPrimitive.Root
-      data-slot="dialog"
-      onOpenChange={(open) => {
-        if (open && typeof document !== "undefined") {
-          const active = document.activeElement;
-          if (active instanceof HTMLElement) {
-            active.blur();
-          }
-        }
-        onOpenChange?.(open);
-      }}
-      {...props}
-    />
+    <DialogPrimitive.Root data-slot="dialog" onOpenChange={onOpenChange} {...props} />
   );
 }
 
@@ -45,26 +31,27 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+const DialogOverlay = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Overlay>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
+>(({ className, ...props }, ref) => (
+  <DialogPrimitive.Overlay
+    ref={ref}
+    data-slot="dialog-overlay"
+    className={cn(
+      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50",
+      className,
+    )}
+    {...props}
+  />
+));
+DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 function DialogContent({
   className,
   children,
   variant = 'default',
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { variant?: 'default' | 'fullscreen' }) {
   return (
@@ -78,6 +65,12 @@ function DialogContent({
           variant === 'fullscreen' && "fixed inset-0 z-50 flex h-full w-full flex-col gap-8 border-0 px-16 py-6 shadow-none rounded-none",
           className
         )}
+        onOpenAutoFocus={(e) => {
+          onOpenAutoFocus?.(e);
+          if (e.defaultPrevented) return;
+          e.preventDefault();
+          focusFirstFieldInOverlayContent(e.currentTarget);
+        }}
         {...props}
       >
         {children}

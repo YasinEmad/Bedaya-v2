@@ -3,26 +3,12 @@
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
+import { focusFirstFieldInOverlayContent } from "./focus-autofocus";
 import { cn } from "./utils";
 
-function Drawer({
-  onOpenChange,
-  ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) {
+function Drawer({ onOpenChange, ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
   return (
-    <DrawerPrimitive.Root
-      data-slot="drawer"
-      onOpenChange={(open) => {
-        if (open && typeof document !== "undefined") {
-          const active = document.activeElement;
-          if (active instanceof HTMLElement) {
-            active.blur();
-          }
-        }
-        onOpenChange?.(open);
-      }}
-      {...props}
-    />
+    <DrawerPrimitive.Root data-slot="drawer" onOpenChange={onOpenChange} {...props} />
   );
 }
 
@@ -63,7 +49,7 @@ DrawerOverlay.displayName = 'DrawerOverlay';
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content> & { fullscreen?: boolean }
->(({ className, children, fullscreen, ...props }, ref) => (
+>(({ className, children, fullscreen, onOpenAutoFocus, ...props }, ref) => (
   <DrawerPortal data-slot="drawer-portal">
     <DrawerOverlay />
     <DrawerPrimitive.Content
@@ -83,6 +69,12 @@ const DrawerContent = React.forwardRef<
             ],
         className,
       )}
+      onOpenAutoFocus={(e) => {
+        onOpenAutoFocus?.(e);
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        focusFirstFieldInOverlayContent(e.currentTarget);
+      }}
       {...props}
     >
       {!fullscreen && (

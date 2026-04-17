@@ -6,12 +6,26 @@ import {
   fetchAdultPatients,
   fetchPediatricPatients,
 } from "../store/slices/patientsSlice";
+import {
+  addMedicineOptimistic,
+  createMedicineByName,
+  fetchMedicines,
+  replaceOptimisticMedicine,
+  type Medicine,
+} from "../store/slices/pharmacySlice";
+import type { ClinicVisit } from "../store/slices/clinicsSlice";
+import {
+  addDiagnosisOptimistic,
+  fetchClinicDiagnoses,
+  saveClinicDiagnosis,
+} from "../store/slices/clinicCatalogSlice";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
 import { Checkbox } from "@ui/checkbox";
 import { X, Upload, File } from "lucide-react";
+import { DEFAULT_CLINIC_DIAGNOSES } from "@shared/constants/clinicCatalogDefaults";
 import {
     Drawer,
     DrawerContent,
@@ -20,17 +34,6 @@ import {
     DrawerHeader,
     DrawerTitle,
 } from "@ui/drawer";
-
-// Common diagnoses for the tag system
-const COMMON_DIAGNOSES = [
-    "Hypertension", "Type 2 Diabetes", "Upper Respiratory Infection", "Acute Bronchitis", "Asthma", "COPD", "Gastritis", "GERD", "Peptic Ulcer", "Urinary Tract Infection", "Pneumonia", "Migraine", "Tension Headache", "Osteoarthritis", "Rheumatoid Arthritis", "Allergic Rhinitis", "Sinusitis", "Conjunctivitis", "Dermatitis", "Eczema", "Psoriasis", "Anemia", "Hyperlipidemia", "Hypothyroidism", "Hyperthyroidism", "Depression", "Anxiety Disorder", "Back Pain", "Sciatica", "Cellulitis", "Acute Pharyngitis", "Tonsillitis", "Otitis Media"
-];
-
-// Common treatments for the tag system
-const COMMON_TREATMENTS = [
-    "Antibiotics", "Anti-inflammatory drugs", "Pain relief medication", "Antihypertensives", "Insulin therapy", "Oral hypoglycemics", "Bronchodilators", "Corticosteroids", "Antacids", "Proton pump inhibitors", "Antihistamines", "Analgesics", "Physical therapy", "Rest and hydration", "Dietary modifications", "Blood sugar monitoring", "Blood pressure monitoring", "Inhalers", "Topical steroids", "Antibiotic cream", "Eye drops", "Nasal spray", "Vitamin supplements", "Iron supplements", "Thyroid medication", "Antidepressants", "Anti-anxiety medication", "Wound care", "Follow-up required", "Referral to specialist", "Laboratory tests ordered"
-];
-
 
 export interface ClinicQueueSubmitPayload {
   patientId: string;
@@ -44,6 +47,7 @@ interface AddPatientToClinicFormProps {
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: ClinicQueueSubmitPayload) => void;
   clinicName: string;
+  clinicType: ClinicVisit["clinicType"];
   isSubmitting?: boolean;
   initialData?: Partial<ClinicQueueSubmitPayload>;
   mode?: "add" | "edit";
@@ -55,6 +59,7 @@ export function AddPatientToClinicForm({
     onOpenChange,
     onSubmit,
     clinicName,
+    clinicType,
     isSubmitting = false,
     initialData,
     mode = "add",
@@ -62,13 +67,17 @@ export function AddPatientToClinicForm({
 }: AddPatientToClinicFormProps) {
     const dispatch = useAppDispatch();
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+    const { diagnosesByClinic } = useAppSelector((s) => s.clinicCatalog);
+    const { medicines } = useAppSelector((s) => s.pharmacy);
 
     useEffect(() => {
         if (open) {
             dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
             dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
+            dispatch(fetchMedicines({ search: "" }));
+            dispatch(fetchClinicDiagnoses(clinicType));
         }
-    }, [open, dispatch]);
+    }, [open, dispatch, clinicType]);
 
     const patientOptions = useMemo(() => {
         const all = [
@@ -160,9 +169,19 @@ export function AddPatientToClinicForm({
         });
     };
 
-    // Helper functions for tag system
+    const availableDiagnoses =
+        diagnosesByClinic[clinicType] && diagnosesByClinic[clinicType].length > 0
+            ? diagnosesByClinic[clinicType]
+            : DEFAULT_CLINIC_DIAGNOSES;
+    const availableTreatments = useMemo(() => {
+        const names = medicines
+            .map((medicine) => String(medicine.name || "").trim())
+            .filter(Boolean);
+        return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
+    }, [medicines]);
+
     const addDiagnosis = (diagnosis: string) => {
-        if (!selectedDiagnoses.includes(diagnosis)) {
+        if (!selectedDiagnoses.some((item) => item.toLowerCase() === diagnosis.toLowerCase())) {
             setSelectedDiagnoses(prev => [...prev, diagnosis]);
         }
         setDiagnosisSearch("");
@@ -174,7 +193,7 @@ export function AddPatientToClinicForm({
     };
 
     const addTreatment = (treatment: string) => {
-        if (!selectedTreatments.includes(treatment)) {
+        if (!selectedTreatments.some((item) => item.toLowerCase() === treatment.toLowerCase())) {
             setSelectedTreatments(prev => [...prev, treatment]);
         }
         setTreatmentSearch("");
@@ -185,15 +204,99 @@ export function AddPatientToClinicForm({
         setSelectedTreatments(prev => prev.filter(t => t !== treatment));
     };
 
-    const filteredDiagnoses = COMMON_DIAGNOSES.filter(d =>
-        d.toLowerCase().includes(diagnosisSearch.toLowerCase()) &&
-        !selectedDiagnoses.includes(d)
+    const normalizedDiagnosisSearch = diagnosisSearch.trim();
+    const exactMatchedDiagnosis = availableDiagnoses.find(
+        (d) => d.toLowerCase() === normalizedDiagnosisSearch.toLowerCase(),
+    );
+    const diagnosisAlreadySelected = selectedDiagnoses.some(
+        (d) => d.toLowerCase() === normalizedDiagnosisSearch.toLowerCase(),
+    );
+    const canAddCustomDiagnosis =
+        normalizedDiagnosisSearch.length > 0 &&
+        !exactMatchedDiagnosis &&
+        !diagnosisAlreadySelected;
+
+    const normalizedTreatmentSearch = treatmentSearch.trim();
+    const exactMatchedTreatment = availableTreatments.find(
+        (t) => t.toLowerCase() === normalizedTreatmentSearch.toLowerCase(),
+    );
+    const treatmentAlreadySelected = selectedTreatments.some(
+        (t) => t.toLowerCase() === normalizedTreatmentSearch.toLowerCase(),
     );
 
-    const filteredTreatments = COMMON_TREATMENTS.filter(t =>
-        t.toLowerCase().includes(treatmentSearch.toLowerCase()) &&
-        !selectedTreatments.includes(t)
+    const filteredDiagnoses = availableDiagnoses.filter(d =>
+        d.toLowerCase().includes(diagnosisSearch.toLowerCase()) &&
+        !selectedDiagnoses.some((item) => item.toLowerCase() === d.toLowerCase())
     );
+
+    const filteredTreatments = availableTreatments.filter(t =>
+        t.toLowerCase().includes(treatmentSearch.toLowerCase()) &&
+        !selectedTreatments.some((item) => item.toLowerCase() === t.toLowerCase())
+    );
+
+    const persistAndAddDiagnosis = (value: string) => {
+        const normalized = value.trim();
+        if (!normalized) return;
+        addDiagnosis(normalized);
+        dispatch(addDiagnosisOptimistic({ clinicType, value: normalized }));
+        void dispatch(saveClinicDiagnosis({ clinicType, value: normalized }))
+            .unwrap()
+            .then(() => {
+                dispatch(fetchClinicDiagnoses(clinicType));
+            })
+            .catch(() => {
+                toast.error("Failed to save diagnosis");
+            });
+    };
+
+    const persistAndAddTreatment = (value: string) => {
+        const normalized = value.trim();
+        if (!normalized) return;
+        addTreatment(normalized);
+        const tempId = `temp-medicine-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        dispatch(addMedicineOptimistic({ _id: tempId, name: normalized, barcode: "" }));
+        void dispatch(createMedicineByName({ name: normalized }))
+            .unwrap()
+            .then((response: { data: Medicine }) => {
+                dispatch(
+                    replaceOptimisticMedicine({
+                        tempId,
+                        medicine: response.data,
+                    }),
+                );
+                dispatch(fetchMedicines({ search: "" }));
+            })
+            .catch(() => {
+                toast.error("Failed to create medicine");
+            });
+    };
+
+    const canAddCustomTreatment =
+        normalizedTreatmentSearch.length > 0 &&
+        !exactMatchedTreatment &&
+        !treatmentAlreadySelected;
+
+    const handleDiagnosisInputConfirm = () => {
+        if (!normalizedDiagnosisSearch) return;
+        if (exactMatchedDiagnosis && !diagnosisAlreadySelected) {
+            addDiagnosis(exactMatchedDiagnosis);
+            return;
+        }
+        if (canAddCustomDiagnosis) {
+            persistAndAddDiagnosis(normalizedDiagnosisSearch);
+        }
+    };
+
+    const handleTreatmentInputConfirm = () => {
+        if (!normalizedTreatmentSearch) return;
+        if (exactMatchedTreatment && !treatmentAlreadySelected) {
+            addTreatment(exactMatchedTreatment);
+            return;
+        }
+        if (canAddCustomTreatment) {
+            persistAndAddTreatment(normalizedTreatmentSearch);
+        }
+    };
 
     return (
         <Drawer open={open} onOpenChange={onOpenChange}>
@@ -247,11 +350,17 @@ export function AddPatientToClinicForm({
                                         setShowDiagnosisDropdown(true);
                                     }}
                                     onFocus={() => setShowDiagnosisDropdown(true)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            void handleDiagnosisInputConfirm();
+                                        }
+                                    }}
                                     className="h-10 text-sm"
                                     placeholder="Search and select diagnoses..."
                                 />
 
-                                {showDiagnosisDropdown && filteredDiagnoses.length > 0 && (
+                                {showDiagnosisDropdown && (filteredDiagnoses.length > 0 || canAddCustomDiagnosis) && (
                                     <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-auto">
                                         {filteredDiagnoses.map(diagnosis => (
                                             <div
@@ -262,6 +371,17 @@ export function AddPatientToClinicForm({
                                                 {diagnosis}
                                             </div>
                                         ))}
+                                        {canAddCustomDiagnosis && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    void persistAndAddDiagnosis(normalizedDiagnosisSearch);
+                                                }}
+                                                className="w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer text-sm border-t border-slate-100 text-primary"
+                                            >
+                                                Add {normalizedDiagnosisSearch}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -300,12 +420,18 @@ export function AddPatientToClinicForm({
                                         setShowTreatmentDropdown(true);
                                     }}
                                     onFocus={() => setShowTreatmentDropdown(true)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            void handleTreatmentInputConfirm();
+                                        }
+                                    }}
                                     className="h-10 text-sm"
                                     placeholder="Search and select treatments..."
                                     autoComplete="off"
                                 />
 
-                                {showTreatmentDropdown && filteredTreatments.length > 0 && (
+                                {showTreatmentDropdown && (filteredTreatments.length > 0 || canAddCustomTreatment) && (
                                     <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-auto">
                                         {filteredTreatments.map(treatment => (
                                             <div
@@ -316,6 +442,17 @@ export function AddPatientToClinicForm({
                                                 {treatment}
                                             </div>
                                         ))}
+                                        {canAddCustomTreatment && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    persistAndAddTreatment(normalizedTreatmentSearch);
+                                                }}
+                                                className="w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer text-sm border-t border-slate-100 text-primary"
+                                            >
+                                                Add {normalizedTreatmentSearch}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>

@@ -16,6 +16,9 @@ import { cn } from "./utils";
 
 export type PatientSelectOption = { id: string; label: string };
 
+const DEFAULT_INITIAL_VISIBLE = 25;
+const DEFAULT_MAX_SEARCH_RESULTS = 200;
+
 export interface PatientSelectComboboxProps {
   value: string;
   onValueChange: (patientId: string) => void;
@@ -24,10 +27,44 @@ export interface PatientSelectComboboxProps {
   placeholder?: string;
   searchPlaceholder?: string;
   emptyMessage?: string;
+  /** When search is empty, only this many rows render (full list may still be fetched elsewhere). */
+  initialVisibleLimit?: number;
+  maxSearchResults?: number;
   id?: string;
   triggerClassName?: string;
   popoverContentClassName?: string;
   align?: "start" | "center" | "end";
+}
+
+function filterPatientOptions(options: PatientSelectOption[], q: string) {
+  const trimmed = q.trim().toLowerCase();
+  if (!trimmed) return options;
+  return options.filter((o) => o.label.toLowerCase().includes(trimmed));
+}
+
+function visiblePatientOptions(
+  options: PatientSelectOption[],
+  value: string,
+  query: string,
+  initialLimit: number,
+  searchCap: number,
+): PatientSelectOption[] {
+  const selected = value ? options.find((o) => o.id === value) : undefined;
+  const q = query.trim();
+
+  if (!q) {
+    const slice = options.slice(0, initialLimit);
+    if (selected && !slice.some((o) => o.id === selected.id)) {
+      return [selected, ...slice.filter((o) => o.id !== selected.id)].slice(0, initialLimit);
+    }
+    return slice;
+  }
+
+  const filtered = filterPatientOptions(options, q).slice(0, searchCap);
+  if (selected && !filtered.some((o) => o.id === selected.id)) {
+    return [selected, ...filtered.filter((o) => o.id !== selected.id)].slice(0, searchCap);
+  }
+  return filtered;
 }
 
 export function PatientSelectCombobox({
@@ -38,12 +75,15 @@ export function PatientSelectCombobox({
   placeholder = "Select patient",
   searchPlaceholder = "Search patient…",
   emptyMessage = "No patient found.",
+  initialVisibleLimit = DEFAULT_INITIAL_VISIBLE,
+  maxSearchResults = DEFAULT_MAX_SEARCH_RESULTS,
   id,
   triggerClassName,
   popoverContentClassName,
   align = "start",
 }: PatientSelectComboboxProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -54,8 +94,24 @@ export function PatientSelectCombobox({
     return options.find((o) => o.id === value)?.label ?? null;
   }, [value, options]);
 
+  const displayedOptions = useMemo(
+    () => visiblePatientOptions(options, value, query, initialVisibleLimit, maxSearchResults),
+    [options, value, query, initialVisibleLimit, maxSearchResults],
+  );
+
+  const showSearchHint = options.length > initialVisibleLimit && !query.trim();
+
   return (
-    <Popover modal={false} open={open && !disabled} onOpenChange={(o) => !disabled && setOpen(o)}>
+    <Popover
+      modal={false}
+      open={open && !disabled}
+      onOpenChange={(o) => {
+        if (!disabled) {
+          setOpen(o);
+          if (!o) setQuery("");
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           id={id}
@@ -86,19 +142,30 @@ export function PatientSelectCombobox({
           popoverContentClassName,
         )}
       >
-        <Command>
-          <CommandInput placeholder={searchPlaceholder} />
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder={searchPlaceholder}
+            value={query}
+            onValueChange={setQuery}
+          />
+          {showSearchHint && (
+            <p className="border-b px-3 py-2 text-xs text-muted-foreground">
+              Type to search — showing {Math.min(initialVisibleLimit, options.length)} of{" "}
+              {options.length}
+            </p>
+          )}
           <CommandList>
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>
-              {options.map((opt) => (
+              {displayedOptions.map((opt, index) => (
                 <CommandItem
-                  key={opt.id}
+                  key={opt.id ? `patient-${opt.id}` : `patient-fallback-${index}-${opt.label}`}
                   value={opt.id}
                   keywords={[opt.label]}
                   onSelect={() => {
                     onValueChange(opt.id);
                     setOpen(false);
+                    setQuery("");
                   }}
                 >
                   <Check

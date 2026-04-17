@@ -22,6 +22,9 @@ export interface MedicineSelectListItem {
   kinds?: unknown[] | null;
 }
 
+const DEFAULT_INITIAL_VISIBLE = 25;
+const DEFAULT_MAX_SEARCH_RESULTS = 200;
+
 export interface MedicineSelectComboboxProps {
   value: string;
   onValueChange: (medicineId: string) => void;
@@ -30,10 +33,48 @@ export interface MedicineSelectComboboxProps {
   placeholder?: string;
   searchPlaceholder?: string;
   emptyMessage?: string;
+  /** When search is empty, only this many rows render (full list still loads; filter is UI-only). */
+  initialVisibleLimit?: number;
+  /** Cap matches when the user types (avoids huge DOM). */
+  maxSearchResults?: number;
   id?: string;
   triggerClassName?: string;
   popoverContentClassName?: string;
   align?: "start" | "center" | "end";
+}
+
+function filterMedicines(items: MedicineSelectListItem[], q: string) {
+  const trimmed = q.trim().toLowerCase();
+  if (!trimmed) return items;
+  return items.filter(
+    (m) =>
+      m.name.toLowerCase().includes(trimmed) || m.barcode.toLowerCase().includes(trimmed),
+  );
+}
+
+function visibleMedicines(
+  medicines: MedicineSelectListItem[],
+  value: string,
+  query: string,
+  initialLimit: number,
+  searchCap: number,
+): MedicineSelectListItem[] {
+  const selected = value ? medicines.find((m) => m._id === value) : undefined;
+  const q = query.trim();
+
+  if (!q) {
+    const slice = medicines.slice(0, initialLimit);
+    if (selected && !slice.some((m) => m._id === selected._id)) {
+      return [selected, ...slice.filter((m) => m._id !== selected._id)].slice(0, initialLimit);
+    }
+    return slice;
+  }
+
+  const filtered = filterMedicines(medicines, q).slice(0, searchCap);
+  if (selected && !filtered.some((m) => m._id === selected._id)) {
+    return [selected, ...filtered.filter((m) => m._id !== selected._id)].slice(0, searchCap);
+  }
+  return filtered;
 }
 
 export function MedicineSelectCombobox({
@@ -44,12 +85,15 @@ export function MedicineSelectCombobox({
   placeholder = "Select medicine",
   searchPlaceholder = "Search name or barcode…",
   emptyMessage = "No medicine found.",
+  initialVisibleLimit = DEFAULT_INITIAL_VISIBLE,
+  maxSearchResults = DEFAULT_MAX_SEARCH_RESULTS,
   id,
   triggerClassName,
   popoverContentClassName,
   align = "start",
 }: MedicineSelectComboboxProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -60,8 +104,25 @@ export function MedicineSelectCombobox({
     return medicines.find((m) => m._id === value)?.name ?? null;
   }, [value, medicines]);
 
+  const displayedMedicines = useMemo(
+    () => visibleMedicines(medicines, value, query, initialVisibleLimit, maxSearchResults),
+    [medicines, value, query, initialVisibleLimit, maxSearchResults],
+  );
+
+  const showSearchHint =
+    medicines.length > initialVisibleLimit && !query.trim();
+
   return (
-    <Popover modal={false} open={open && !disabled} onOpenChange={(o) => !disabled && setOpen(o)}>
+    <Popover
+      modal={false}
+      open={open && !disabled}
+      onOpenChange={(o) => {
+        if (!disabled) {
+          setOpen(o);
+          if (!o) setQuery("");
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           id={id}
@@ -92,12 +153,22 @@ export function MedicineSelectCombobox({
           popoverContentClassName,
         )}
       >
-        <Command>
-          <CommandInput placeholder={searchPlaceholder} />
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder={searchPlaceholder}
+            value={query}
+            onValueChange={setQuery}
+          />
+          {showSearchHint && (
+            <p className="border-b px-3 py-2 text-xs text-muted-foreground">
+              Type to search — showing {Math.min(initialVisibleLimit, medicines.length)} of{" "}
+              {medicines.length}
+            </p>
+          )}
           <CommandList>
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>
-              {medicines.map((med) => (
+              {displayedMedicines.map((med) => (
                 <CommandItem
                   key={med._id}
                   value={med._id}
@@ -105,6 +176,7 @@ export function MedicineSelectCombobox({
                   onSelect={() => {
                     onValueChange(med._id);
                     setOpen(false);
+                    setQuery("");
                   }}
                   className="items-start py-2.5"
                 >

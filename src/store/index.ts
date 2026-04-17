@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { patientsSlice, labsSlice, pharmacySlice, clinicsSlice, uiSlice, commonSlice, authSlice } from './slices';
+import { patientsSlice, labsSlice, pharmacySlice, clinicsSlice, uiSlice, commonSlice, authSlice, clinicCatalogSlice } from './slices';
 
 export const store = configureStore({
   reducer: {
@@ -10,6 +10,7 @@ export const store = configureStore({
     clinics: clinicsSlice,
     ui: uiSlice,
     common: commonSlice,
+    clinicCatalog: clinicCatalogSlice,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

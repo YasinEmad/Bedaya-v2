@@ -177,49 +177,66 @@ export function Dashboard() {
         })}
       </div>
 
-      <Card className="border-amber-100 shadow-sm bg-white overflow-hidden">
-        <CardHeader className="border-b border-amber-100 pb-3">
+      <Card className="border-amber-100 shadow-sm bg-white overflow-hidden dark:bg-slate-900 dark:border-amber-900/40">
+        <CardHeader className="border-b border-amber-100 pb-3 dark:border-amber-900/40">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-amber-600" />
-            <CardTitle className="text-lg font-semibold text-slate-900">
+            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+            <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               Pharmacy Threshold Monitor
             </CardTitle>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Kinds with active threshold where quantity is below or equal to threshold.
           </p>
         </CardHeader>
         <CardContent className="p-0">
           {pharmacyLoading ? (
-            <div className="px-6 py-8 text-sm text-slate-500 inline-flex items-center gap-2">
+            <div className="px-6 py-8 text-sm text-slate-500 dark:text-slate-400 inline-flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
               Loading pharmacy monitor...
             </div>
           ) : breachedThresholdRows.length === 0 ? (
-            <div className="px-6 py-8 text-sm text-slate-500 inline-flex items-center gap-2">
+            <div className="px-6 py-8 text-sm text-slate-500 dark:text-slate-400 inline-flex items-center gap-2">
               <Package className="w-4 h-4" />
               No threshold breaches right now.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-amber-50 border-b border-amber-100">
+                <thead className="bg-amber-50 border-b border-amber-100 dark:bg-amber-950/60 dark:border-amber-800/60">
                   <tr>
-                    <th className="text-left px-4 py-2.5 font-semibold text-slate-700">Medicine</th>
-                    <th className="text-left px-4 py-2.5 font-semibold text-slate-700">Kind</th>
-                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700">Quantity</th>
-                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700">Threshold</th>
-                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700">Shortage</th>
+                    <th className="text-left px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      Medicine
+                    </th>
+                    <th className="text-left px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      Kind
+                    </th>
+                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      Quantity
+                    </th>
+                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      Threshold
+                    </th>
+                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      Shortage
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {breachedThresholdRows.map((row, idx) => (
-                    <tr key={`${row.medicineName}-${row.kindName}-${row.threshold}-${idx}`} className="border-b border-slate-100 last:border-b-0">
-                      <td className="px-4 py-2.5 text-slate-900 font-medium">{row.medicineName}</td>
-                      <td className="px-4 py-2.5 text-slate-700">{row.kindName}</td>
-                      <td className="px-4 py-2.5 text-right text-slate-900">{row.quantity}</td>
-                      <td className="px-4 py-2.5 text-right text-slate-700">{row.threshold}</td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-amber-700">{row.shortage}</td>
+                    <tr
+                      key={`${row.medicineName}-${row.kindName}-${row.threshold}-${idx}`}
+                      className="border-b border-slate-100 last:border-b-0 dark:border-slate-700/80"
+                    >
+                      <td className="px-4 py-2.5 text-slate-900 font-medium dark:text-slate-100">
+                        {row.medicineName}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-300">{row.kindName}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-900 dark:text-slate-100">{row.quantity}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-700 dark:text-slate-300">{row.threshold}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-amber-700 dark:text-amber-400">
+                        {row.shortage}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
