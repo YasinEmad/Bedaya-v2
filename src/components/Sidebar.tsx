@@ -70,7 +70,9 @@ export function Sidebar({
     const pedTotal = pediatricPatientsQuery.data?.pagination.total;
     const clinicTotal = clinicStatsQuery.data?.data.totalVisits;
     const labTotal = labStatsQuery.data?.data.totalTests;
-    const medCount = medicinesQuery.data?.data.length;
+    const medicines = medicinesQuery.data?.data ?? [];
+    const medCount = medicines.length;
+    const pendingMedicineCount = medicines.filter((m) => String(m.barcode || "").startsWith("PENDING-")).length;
     const patientsLoading = adultPatientsQuery.isLoading || pediatricPatientsQuery.isLoading;
     const clinicsLoading = clinicStatsQuery.isLoading;
     const labsLoading = labStatsQuery.isLoading;
@@ -98,6 +100,7 @@ export function Sidebar({
             label: string;
             icon: typeof LayoutDashboard;
             badge: string | null;
+            badgeTone?: "default" | "alert";
             subItems?: { id: string; name: string }[];
         }> = [
             {
@@ -150,10 +153,12 @@ export function Sidebar({
                 id: "pharmacy",
                 label: "Pharmacy",
                 icon: Pill,
-                badge: badgeStr(medCount, pharmacyLoading),
+                badge: pendingMedicineCount > 0 ? String(pendingMedicineCount) : badgeStr(medCount, pharmacyLoading),
+                badgeTone: pendingMedicineCount > 0 ? "alert" : "default",
                 subItems: [
                     { id: "pharmacy-inventory", name: "Inventory Control" },
                     { id: "pharmacy-dispensing", name: "Dispensing Operations" },
+                    { id: "pharmacy-requests", name: "Unlisted Medicines" },
                 ],
             },
             {
@@ -174,6 +179,7 @@ export function Sidebar({
         clinicTotal,
         labTotal,
         medCount,
+        pendingMedicineCount,
         patientsLoading,
         clinicsLoading,
         labsLoading,
@@ -272,7 +278,13 @@ export function Sidebar({
                                     </div>
                                     <div className={`flex items-center gap-2 ${isCollapsed ? "hidden" : ""}`}>
                                         {item.badge && !showSubMenu && (
-                                            <span className="bg-green-100 text-green-700 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                                            <span
+                                                className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                                                    item.badgeTone === "alert"
+                                                        ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                                                        : "bg-green-100 text-green-700"
+                                                }`}
+                                            >
                                                 {item.badge}
                                             </span>
                                         )}
@@ -296,7 +308,12 @@ export function Sidebar({
                                                     : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
                                                     }`}
                                             >
-                                                {subItem.name}
+                                                <span>{subItem.name}</span>
+                                                {subItem.id === "pharmacy-requests" && pendingMedicineCount > 0 ? (
+                                                    <span className="ml-2 inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900/40 dark:text-red-300">
+                                                        {pendingMedicineCount}
+                                                    </span>
+                                                ) : null}
                                             </button>
                                         ))}
                                     </div>

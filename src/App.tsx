@@ -68,6 +68,7 @@ const routeToModuleMap: Record<string, string> = {
   "/pharmacy": "pharmacy",
   "/pharmacy/inventory": "pharmacy-inventory",
   "/pharmacy/dispensing": "pharmacy-dispensing",
+  "/pharmacy/unlisted-medicines": "pharmacy-requests",
   "/admin/logs": "logs",
   "/admin/users": "users",
 };
@@ -86,6 +87,7 @@ const moduleToRouteMap: Record<string, string> = {
   pharmacy: "/pharmacy",
   "pharmacy-inventory": "/pharmacy/inventory",
   "pharmacy-dispensing": "/pharmacy/dispensing",
+  "pharmacy-requests": "/pharmacy/unlisted-medicines",
   admin: "/admin/logs",
   logs: "/admin/logs",
   users: "/admin/users",
@@ -157,6 +159,7 @@ export default function App() {
       case "pharmacy":
       case "pharmacy-inventory":
       case "pharmacy-dispensing":
+      case "pharmacy-requests":
         return <PharmacyModule activePharmacySection={activeModule} />;
       case "logs":
         return <LogsModule />;
