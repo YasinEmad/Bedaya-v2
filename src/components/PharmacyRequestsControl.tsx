@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui/select";
-import { Plus, Pencil, PackageCheck, X } from "lucide-react";
+import { Plus, PackageCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -56,14 +56,10 @@ export function PharmacyRequestsControl() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [requestName, setRequestName] = useState("");
 
-  const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
-  const [editName, setEditName] = useState("");
-
   const [movingMedicine, setMovingMedicine] = useState<Medicine | null>(null);
   const [moveName, setMoveName] = useState("");
   const [moveBarcode, setMoveBarcode] = useState("");
 
-  const [kindTarget, setKindTarget] = useState<Medicine | null>(null);
   const [kindForm, setKindForm] = useState<CreateKindData>({
     kindName: "",
     medicineType: "Pills",
@@ -93,8 +89,11 @@ export function PharmacyRequestsControl() {
     });
   }, [medicines, searchTerm]);
 
-  const refreshMedicines = () => {
-    dispatch(fetchMedicines({ search: "", page: 1, limit: REQUESTS_FETCH_LIMIT }));
+  const refreshMedicines = async (): Promise<Medicine[]> => {
+    const payload = await dispatch(
+      fetchMedicines({ search: "", page: 1, limit: REQUESTS_FETCH_LIMIT })
+    ).unwrap();
+    return Array.isArray(payload?.data) ? (payload.data as Medicine[]) : [];
   };
 
   const handleCreateRequest = async (e: React.FormEvent) => {
@@ -113,52 +112,7 @@ export function PharmacyRequestsControl() {
       });
       setRequestName("");
       setIsCreateOpen(false);
-      refreshMedicines();
-    } catch {
-      // toast handled in helper
-    } finally {
-      setIsMutating(false);
-    }
-  };
-
-  const openEditDrawer = (medicine: Medicine) => {
-    setEditingMedicine(medicine);
-    setEditName(medicine.name || "");
-  };
-
-  const handleSaveName = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingMedicine) return;
-    const normalized = editName.trim();
-    if (!normalized) {
-      toast.error("Medicine name is required");
-      return;
-    }
-    setIsMutating(true);
-    try {
-      await runWithToast(
-        async () => {
-          const response = await apiFetch(`/api/v1/pharmacy/medicines/${editingMedicine._id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: normalized,
-              barcode: editingMedicine.barcode,
-            }),
-          });
-          if (!response.ok) {
-            const payload = await response.json().catch(() => ({}));
-            throw new Error(payload?.message || "Failed to update medicine");
-          }
-        },
-        {
-          loading: "Saving medicine name...",
-          success: "Medicine name updated",
-          error: (err) => (err instanceof Error ? err.message : "Failed to update medicine"),
-        },
-      );
-      setEditingMedicine(null);
-      refreshMedicines();
+      void refreshMedicines();
     } catch {
       // toast handled in helper
     } finally {
@@ -170,6 +124,7 @@ export function PharmacyRequestsControl() {
     setMovingMedicine(medicine);
     setMoveName(medicine.name || "");
     setMoveBarcode("");
+    resetKindForm();
   };
 
   const handleMoveToInventory = async (e: React.FormEvent) => {
@@ -209,7 +164,7 @@ export function PharmacyRequestsControl() {
         },
       );
       setMovingMedicine(null);
-      refreshMedicines();
+      void refreshMedicines();
     } catch {
       // toast handled in helper
     } finally {
@@ -228,9 +183,8 @@ export function PharmacyRequestsControl() {
     });
   };
 
-  const handleAddKind = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!kindTarget) return;
+  const handleAddKind = async () => {
+    if (!movingMedicine) return;
     if (!kindForm.kindName.trim()) {
       toast.error("Kind name is required");
       return;
@@ -268,16 +222,17 @@ export function PharmacyRequestsControl() {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(addKind({ medicineId: kindTarget._id, kindData: kindForm })).unwrap(),
+        () => dispatch(addKind({ medicineId: movingMedicine._id, kindData: kindForm })).unwrap(),
         {
           loading: "Adding kind...",
           success: "Kind added successfully",
           error: "Failed to add kind",
         },
       );
-      setKindTarget(null);
       resetKindForm();
-      refreshMedicines();
+      const latest = await refreshMedicines();
+      const updated = latest.find((medicine) => medicine._id === movingMedicine._id);
+      if (updated) setMovingMedicine(updated);
     } catch {
       // toast handled in helper
     } finally {
@@ -318,28 +273,9 @@ export function PharmacyRequestsControl() {
             header: "Actions",
             sortable: false,
             filterable: false,
-            width: "w-[320px]",
+            width: "w-[220px]",
             render: (_value: unknown, row: Medicine) => (
               <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openEditDrawer(row)}
-                  disabled={isMutating}
-                >
-                  <Pencil className="mr-1 h-3.5 w-3.5" />
-                  Edit Name
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setKindTarget(row)}
-                  disabled={isMutating}
-                >
-                  Add Kind
-                </Button>
                 <Button
                   type="button"
                   size="sm"
@@ -348,7 +284,7 @@ export function PharmacyRequestsControl() {
                   className="bg-emerald-600 text-white hover:bg-emerald-700"
                 >
                   <PackageCheck className="mr-1 h-3.5 w-3.5" />
-                  Move To Inventory
+                  Manage + Move
                 </Button>
               </div>
             ),
@@ -434,55 +370,15 @@ export function PharmacyRequestsControl() {
       </Card>
 
       {canEdit ? (
-        <Drawer direction="bottom" open={!!editingMedicine} onOpenChange={(open) => !open && setEditingMedicine(null)}>
-          <DrawerContent fullscreen className="p-0 gap-0 bg-white dark:bg-slate-900">
-            <div className="w-full h-full overflow-hidden flex flex-col bg-white dark:bg-slate-900">
-              <DrawerHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <DrawerTitle>Edit Medicine Name</DrawerTitle>
-                    <DrawerDescription>Fix typo or rename this unlisted medicine.</DrawerDescription>
-                  </div>
-                  <Button variant="ghost" size="icon" onClick={() => setEditingMedicine(null)}>
-                    <X className="h-5 w-5" />
-                  </Button>
-                </div>
-              </DrawerHeader>
-              <form onSubmit={handleSaveName} className="flex flex-1 min-h-0 flex-col">
-                <div className="p-4 md:p-6 overflow-y-auto flex-1 space-y-4">
-                  <div>
-                    <Label className="mb-2 block">Medicine Name</Label>
-                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} required />
-                  </div>
-                  <div>
-                    <Label className="mb-2 block">Request Token</Label>
-                    <Input value={editingMedicine?.barcode || ""} disabled />
-                  </div>
-                </div>
-                <DrawerFooter className="gap-2 sm:justify-end">
-                  <Button type="button" variant="outline" onClick={() => setEditingMedicine(null)} disabled={isMutating}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isMutating}>
-                    Save
-                  </Button>
-                </DrawerFooter>
-              </form>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      ) : null}
-
-      {canEdit ? (
         <Drawer direction="bottom" open={!!movingMedicine} onOpenChange={(open) => !open && setMovingMedicine(null)}>
           <DrawerContent fullscreen className="p-0 gap-0 bg-white dark:bg-slate-900">
             <div className="w-full h-full overflow-hidden flex flex-col bg-white dark:bg-slate-900">
               <DrawerHeader>
                 <div className="flex items-center justify-between">
                   <div>
-                    <DrawerTitle>Move To Inventory</DrawerTitle>
+                    <DrawerTitle>Manage + Move To Inventory</DrawerTitle>
                     <DrawerDescription>
-                      Set a real barcode to convert this medicine from unlisted to inventory.
+                      Edit medicine details, manage kinds, then set a real barcode to move into inventory.
                     </DrawerDescription>
                   </div>
                   <Button variant="ghost" size="icon" onClick={() => setMovingMedicine(null)}>
@@ -492,6 +388,10 @@ export function PharmacyRequestsControl() {
               </DrawerHeader>
               <form onSubmit={handleMoveToInventory} className="flex flex-1 min-h-0 flex-col">
                 <div className="p-4 md:p-6 overflow-y-auto flex-1 space-y-4">
+                  <div>
+                    <Label className="mb-2 block">Request Token</Label>
+                    <Input value={movingMedicine?.barcode || ""} disabled />
+                  </div>
                   <div>
                     <Label className="mb-2 block">Medicine Name</Label>
                     <Input value={moveName} onChange={(e) => setMoveName(e.target.value)} required />
@@ -505,6 +405,170 @@ export function PharmacyRequestsControl() {
                       required
                     />
                   </div>
+
+                  <div className="border-t pt-4">
+                    <div className="mb-3">
+                      <Label className="block">Existing Kinds</Label>
+                    </div>
+                    {movingMedicine?.kinds && movingMedicine.kinds.length > 0 ? (
+                      <div className="space-y-2">
+                        {movingMedicine.kinds.map((kind) => (
+                          <div
+                            key={kind._id}
+                            className="rounded-md border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <p className="font-medium text-slate-900 dark:text-slate-100">
+                                  {kind.kindName}
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  {kind.medicineType} · Exp: {kind.expirationDate || "—"}
+                                </p>
+                              </div>
+                              <Badge variant="secondary">Stock: {kind.quantity}</Badge>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-slate-500">No kinds added yet</p>
+                    )}
+                  </div>
+
+                  <div className="border-t pt-4 space-y-4">
+                    <h4 className="font-semibold text-sm">Add Kind</h4>
+                    <div>
+                      <Label className="mb-2 block">Kind Name</Label>
+                      <Input
+                        value={kindForm.kindName}
+                        onChange={(e) => setKindForm({ ...kindForm, kindName: e.target.value })}
+                        placeholder="e.g., 500mg"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block">Type</Label>
+                      <Select
+                        value={kindForm.medicineType}
+                        onValueChange={(value) =>
+                          setKindForm({ ...kindForm, medicineType: value as MedicineType })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Pills">Pills</SelectItem>
+                          <SelectItem value="Effervescent">Effervescent</SelectItem>
+                          <SelectItem value="Syrup">Syrup</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="mb-2 block">Initial quantity</Label>
+                      <Input
+                        type="number"
+                        value={kindForm.quantity}
+                        onChange={(e) => setKindForm({ ...kindForm, quantity: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block">Expiration date</Label>
+                      <DatePickerInput
+                        value={kindForm.expirationDate}
+                        onChange={(value) => setKindForm({ ...kindForm, expirationDate: value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          id="request-threshold-active"
+                          checked={kindForm.warningThreshold !== -1}
+                          onCheckedChange={(checked) =>
+                            setKindForm({
+                              ...kindForm,
+                              warningThreshold: checked ? undefined : -1,
+                            })
+                          }
+                        />
+                        <Label htmlFor="request-threshold-active">Threshold active</Label>
+                      </div>
+                      <div>
+                        <Label className="mb-2 block">Warning Threshold</Label>
+                        <Input
+                          type="number"
+                          value={kindForm.warningThreshold === -1 ? "" : kindForm.warningThreshold ?? ""}
+                          onChange={(e) =>
+                            setKindForm({
+                              ...kindForm,
+                              warningThreshold:
+                                e.target.value.trim() === "" ? undefined : Number(e.target.value),
+                            })
+                          }
+                          disabled={kindForm.warningThreshold === -1}
+                          placeholder={kindForm.warningThreshold === -1 ? "Disabled" : "Enter threshold"}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="request-free-sample"
+                        checked={!!kindForm.freeSample}
+                        onCheckedChange={(checked) =>
+                          setKindForm({ ...kindForm, freeSample: Boolean(checked) })
+                        }
+                      />
+                      <Label htmlFor="request-free-sample">Free sample</Label>
+                    </div>
+                    {kindForm.medicineType === "Pills" ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="mb-2 block">Pills per Strip</Label>
+                          <Input
+                            type="number"
+                            value={kindForm.pillsPerStrip || ""}
+                            onChange={(e) =>
+                              setKindForm({
+                                ...kindForm,
+                                pillsPerStrip: Number(e.target.value) || undefined,
+                              })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-2 block">Strips per Box</Label>
+                          <Input
+                            type="number"
+                            value={kindForm.stripsPerBox || ""}
+                            onChange={(e) =>
+                              setKindForm({
+                                ...kindForm,
+                                stripsPerBox: Number(e.target.value) || undefined,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                    {kindForm.medicineType === "Effervescent" ? (
+                      <div>
+                        <Label className="mb-2 block">Sachets per Box</Label>
+                        <Input
+                          type="number"
+                          value={kindForm.sachetsPerBox || ""}
+                          onChange={(e) =>
+                            setKindForm({
+                              ...kindForm,
+                              sachetsPerBox: Number(e.target.value) || undefined,
+                            })
+                          }
+                        />
+                      </div>
+                    ) : null}
+                    <Button type="button" variant="outline" onClick={() => void handleAddKind()} disabled={isMutating}>
+                      Add Kind
+                    </Button>
+                  </div>
                 </div>
                 <DrawerFooter className="gap-2 sm:justify-end">
                   <Button type="button" variant="outline" onClick={() => setMovingMedicine(null)} disabled={isMutating}>
@@ -512,167 +576,6 @@ export function PharmacyRequestsControl() {
                   </Button>
                   <Button type="submit" disabled={isMutating}>
                     Move
-                  </Button>
-                </DrawerFooter>
-              </form>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      ) : null}
-
-      {canEdit ? (
-        <Drawer direction="bottom" open={!!kindTarget} onOpenChange={(open) => !open && setKindTarget(null)}>
-          <DrawerContent fullscreen className="p-0 gap-0 bg-white dark:bg-slate-900">
-            <div className="w-full h-full overflow-hidden flex flex-col bg-white dark:bg-slate-900">
-              <DrawerHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <DrawerTitle>Add Kind</DrawerTitle>
-                    <DrawerDescription>
-                      {kindTarget ? `Add kind details for ${kindTarget.name}` : "Add kind details"}
-                    </DrawerDescription>
-                  </div>
-                  <Button variant="ghost" size="icon" onClick={() => setKindTarget(null)}>
-                    <X className="h-5 w-5" />
-                  </Button>
-                </div>
-              </DrawerHeader>
-              <form onSubmit={handleAddKind} className="flex flex-1 min-h-0 flex-col">
-                <div className="space-y-4 p-4 md:p-6 overflow-y-auto flex-1">
-                  <div>
-                    <Label className="mb-2 block">Kind Name</Label>
-                    <Input
-                      value={kindForm.kindName}
-                      onChange={(e) => setKindForm({ ...kindForm, kindName: e.target.value })}
-                      placeholder="e.g., 500mg"
-                    />
-                  </div>
-                  <div>
-                    <Label className="mb-2 block">Type</Label>
-                    <Select
-                      value={kindForm.medicineType}
-                      onValueChange={(value) =>
-                        setKindForm({ ...kindForm, medicineType: value as MedicineType })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Pills">Pills</SelectItem>
-                        <SelectItem value="Effervescent">Effervescent</SelectItem>
-                        <SelectItem value="Syrup">Syrup</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label className="mb-2 block">Initial quantity</Label>
-                    <Input
-                      type="number"
-                      value={kindForm.quantity}
-                      onChange={(e) => setKindForm({ ...kindForm, quantity: Number(e.target.value) })}
-                    />
-                  </div>
-                  <div>
-                    <Label className="mb-2 block">Expiration date</Label>
-                    <DatePickerInput
-                      value={kindForm.expirationDate}
-                      onChange={(value) => setKindForm({ ...kindForm, expirationDate: value })}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id="request-threshold-active"
-                        checked={kindForm.warningThreshold !== -1}
-                        onCheckedChange={(checked) =>
-                          setKindForm({
-                            ...kindForm,
-                            warningThreshold: checked ? undefined : -1,
-                          })
-                        }
-                      />
-                      <Label htmlFor="request-threshold-active">Threshold active</Label>
-                    </div>
-                    <div>
-                      <Label className="mb-2 block">Warning Threshold</Label>
-                      <Input
-                        type="number"
-                        value={kindForm.warningThreshold === -1 ? "" : kindForm.warningThreshold ?? ""}
-                        onChange={(e) =>
-                          setKindForm({
-                            ...kindForm,
-                            warningThreshold:
-                              e.target.value.trim() === "" ? undefined : Number(e.target.value),
-                          })
-                        }
-                        disabled={kindForm.warningThreshold === -1}
-                        placeholder={kindForm.warningThreshold === -1 ? "Disabled" : "Enter threshold"}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="request-free-sample"
-                      checked={!!kindForm.freeSample}
-                      onCheckedChange={(checked) =>
-                        setKindForm({ ...kindForm, freeSample: Boolean(checked) })
-                      }
-                    />
-                    <Label htmlFor="request-free-sample">Free sample</Label>
-                  </div>
-                  {kindForm.medicineType === "Pills" ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <Label className="mb-2 block">Pills per Strip</Label>
-                        <Input
-                          type="number"
-                          value={kindForm.pillsPerStrip || ""}
-                          onChange={(e) =>
-                            setKindForm({
-                              ...kindForm,
-                              pillsPerStrip: Number(e.target.value) || undefined,
-                            })
-                          }
-                        />
-                      </div>
-                      <div>
-                        <Label className="mb-2 block">Strips per Box</Label>
-                        <Input
-                          type="number"
-                          value={kindForm.stripsPerBox || ""}
-                          onChange={(e) =>
-                            setKindForm({
-                              ...kindForm,
-                              stripsPerBox: Number(e.target.value) || undefined,
-                            })
-                          }
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-                  {kindForm.medicineType === "Effervescent" ? (
-                    <div>
-                      <Label className="mb-2 block">Sachets per Box</Label>
-                      <Input
-                        type="number"
-                        value={kindForm.sachetsPerBox || ""}
-                        onChange={(e) =>
-                          setKindForm({
-                            ...kindForm,
-                            sachetsPerBox: Number(e.target.value) || undefined,
-                          })
-                        }
-                      />
-                    </div>
-                  ) : null}
-                </div>
-                <DrawerFooter className="gap-2 sm:justify-end">
-                  <Button type="button" variant="outline" onClick={() => setKindTarget(null)} disabled={isMutating}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isMutating}>
-                    Add Kind
                   </Button>
                 </DrawerFooter>
               </form>

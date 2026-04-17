@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
@@ -46,6 +46,7 @@ import {
 
 /** Max page size allowed by GET /pharmacy/medicines; list is filtered in the combobox only (no server search). */
 const MEDICINE_PICKER_FETCH_LIMIT = 200;
+const REQUEST_BARCODE_PREFIX = "PENDING-";
 
 async function fetchMedicinesForPicker(): Promise<Medicine[]> {
   const params = new URLSearchParams();
@@ -118,6 +119,11 @@ export function InventoryControl() {
     patientCode?: string;
   }>>([]);
   const [kindMovementsLoading, setKindMovementsLoading] = useState(false);
+
+  const listedMedicines = useMemo(
+    () => medicines.filter((medicine) => !String(medicine.barcode || "").startsWith(REQUEST_BARCODE_PREFIX)),
+    [medicines]
+  );
 
   const [medicineForm, setMedicineForm] = useState<CreateMedicineData>({
     barcode: "",
@@ -1113,13 +1119,13 @@ export function InventoryControl() {
         </CardHeader>
         <CardContent className="p-6">
             <DataTable
-              data={medicines}
+              data={listedMedicines}
               columns={inventoryColumns}
               pageSize={pageSize}
               manualPagination
               currentPage={medicinesPagination.page || currentPage}
               totalPages={medicinesPagination.pages || 1}
-              totalItems={medicinesPagination.total || medicines.length}
+              totalItems={medicinesPagination.total || listedMedicines.length}
               onPageChange={setCurrentPage}
               rowKey="_id"
               searchPlaceholder="Search medicines, barcode, and kinds..."
