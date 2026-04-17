@@ -136,13 +136,17 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const [editingVisit, setEditingVisit] = useState<ClinicVisit | null>(null);
   const [formSeed, setFormSeed] = useState<ClinicVisitFormSeed | null>(null);
   const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(new Set());
-  const CLINIC_PAGE_SIZE = 50;
+  const CLINIC_PAGE_SIZE = 10;
 
   useEffect(() => {
     dispatch(fetchClinicStatistics());
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (!isAddPatientFormOpen) return;
     dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
     dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-  }, [dispatch]);
+  }, [dispatch, isAddPatientFormOpen]);
 
   useEffect(() => {
     setClinicPage(1);
@@ -221,7 +225,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       header: "Patient code",
       width: "w-40",
       render: (value: string) => (
-        <span className="font-mono text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded font-medium whitespace-nowrap">
+        <span className="font-mono text-sm font-medium whitespace-nowrap">
           {value}
         </span>
       ),

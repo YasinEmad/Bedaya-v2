@@ -64,8 +64,6 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     useEffect(() => {
         dispatch(fetchRecentLabTests({ search: searchTerm }));
         dispatch(fetchLabStatistics());
-        dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-        dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
     }, [dispatch, searchTerm]);
 
     const patientOptions = useMemo(
@@ -108,6 +106,12 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
 
     // Stool Test Dialog States
     const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
+    useEffect(() => {
+        if (!isStoolDialogOpen) return;
+        dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
+        dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
+    }, [dispatch, isStoolDialogOpen]);
+
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingTestId, setEditingTestId] = useState<string | null>(null);
     const [stoolPatientId, setStoolPatientId] = useState("");
@@ -270,7 +274,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                 header: 'Patient code',
                 width: 'w-40',
                 render: (value: string) => (
-                    <span className="font-mono text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded font-medium whitespace-nowrap">{value}</span>
+                    <span className="font-mono text-xs font-medium whitespace-nowrap">{value}</span>
                 )
             },
             {

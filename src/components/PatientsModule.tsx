@@ -344,7 +344,7 @@ export function AdultsModule() {
       header: 'Patient code',
       width: 'w-56',
       render: (value: string) => (
-        <span className="font-mono text-sm bg-bedaya-green/10 text-bedaya-green px-2 py-1 rounded-lg font-medium whitespace-nowrap">{value}</span>
+        <span className="font-mono text-sm font-medium whitespace-nowrap">{value}</span>
       )
     },
     {

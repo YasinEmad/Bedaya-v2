@@ -3,7 +3,18 @@ import * as React from "react";
 import { cn } from "./utils";
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
-  ({ className, type, ...props }, ref) => {
+  ({ className, type, onFocus, onClick, ...props }, ref) => {
+    const openNativeDatePicker = (target: EventTarget | null) => {
+      if (type !== "date") return;
+      const input = target as HTMLInputElement | null;
+      if (!input || input.disabled || input.readOnly) return;
+      const maybeShowPicker = (input as HTMLInputElement & { showPicker?: () => void }).showPicker;
+      if (typeof maybeShowPicker === "function") {
+        // Helps browsers/environments where clicking the date icon doesn't always open picker.
+        requestAnimationFrame(() => maybeShowPicker.call(input));
+      }
+    };
+
     return (
       <input
         ref={ref}
@@ -15,6 +26,14 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
           "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
           className,
         )}
+        onClick={(event) => {
+          openNativeDatePicker(event.currentTarget);
+          onClick?.(event);
+        }}
+        onFocus={(event) => {
+          openNativeDatePicker(event.currentTarget);
+          onFocus?.(event);
+        }}
         {...props}
       />
     );

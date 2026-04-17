@@ -8,6 +8,7 @@ export interface KindDoc {
   medicineId: string;
   kindName: string;
   medicineType: MedicineType;
+  expirationDate?: string;
   freeSample: boolean;
   warningThreshold?: number;
   quantity: number;
@@ -23,6 +24,7 @@ export class Kind extends Model {
   declare medicineId: string;
   declare kindName: string;
   declare medicineType: MedicineType;
+  declare expirationDate: string | null;
   declare freeSample: boolean;
   declare warningThreshold: number | null;
   declare quantity: number;
@@ -47,6 +49,7 @@ export function initKind(sequelize: Sequelize) {
         type: DataTypes.ENUM('Pills', 'Effervescent', 'Syrup'),
         allowNull: false,
       },
+      expirationDate: { type: DataTypes.DATEONLY, allowNull: true },
       freeSample: { type: DataTypes.BOOLEAN, defaultValue: false },
       warningThreshold: { type: DataTypes.INTEGER, allowNull: true },
       quantity: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
@@ -60,7 +63,7 @@ export function initKind(sequelize: Sequelize) {
       sequelize,
       tableName: 'kinds',
       timestamps: false,
-      indexes: [{ fields: ['medicineId'] }],
+      indexes: [{ fields: ['medicineId'] }, { fields: ['expirationDate'] }],
     },
   );
 

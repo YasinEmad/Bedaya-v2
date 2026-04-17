@@ -9,6 +9,7 @@ export interface Kind {
   medicineId: string;
   kindName: string;
   medicineType: MedicineType;
+  expirationDate?: string;
   freeSample: boolean;
   warningThreshold?: number;
   quantity: number;
@@ -73,6 +74,7 @@ export interface CreateMedicineData {
   kinds: Array<{
     kindName: string;
     medicineType: MedicineType;
+    expirationDate: string;
     freeSample?: boolean;
     warningThreshold?: number;
     quantity?: number;
@@ -85,6 +87,7 @@ export interface CreateMedicineData {
 export interface CreateKindData {
   kindName: string;
   medicineType: MedicineType;
+  expirationDate: string;
   freeSample?: boolean;
   warningThreshold?: number;
   quantity?: number;
@@ -112,6 +115,7 @@ export interface UpdateDispensingData {
 
 interface PharmacyState {
   medicines: Medicine[];
+  medicinesPagination: PaginationMeta;
   dispensingHistory: DispensingRecord[];
   dispensingPagination: PaginationMeta;
   selectedMedicine: Medicine | null;
@@ -128,12 +132,27 @@ interface PharmacyState {
 // Async thunks
 export const fetchMedicines = createAsyncThunk(
   'pharmacy/fetchMedicines',
-  async ({ search = '' }: { search?: string } = {}) => {
+  async (
+    { search = '', page, limit }: { search?: string; page?: number; limit?: number } = {}
+  ) => {
+    const params = new URLSearchParams();
+    params.set('search', search);
+    if (typeof page === 'number') params.set('page', String(page));
+    if (typeof limit === 'number') params.set('limit', String(limit));
     const response = await apiFetch(
-      `/api/v1/pharmacy/medicines?search=${encodeURIComponent(search)}`,
+      `/api/v1/pharmacy/medicines?${params.toString()}`,
     );
     if (!response.ok) throw new Error('Failed to fetch medicines');
-    return response.json();
+    const payload = await response.json();
+    if (Array.isArray(payload.data)) return payload;
+    if (Array.isArray(payload?.data?.data)) {
+      return {
+        ...payload,
+        data: payload.data.data,
+        pagination: payload.data.pagination,
+      };
+    }
+    return payload;
   }
 );
 
@@ -148,7 +167,7 @@ export const fetchLowStockMedicines = createAsyncThunk(
 
 export const fetchDispensingHistory = createAsyncThunk(
   'pharmacy/fetchDispensingHistory',
-  async ({ page = 1, limit = 50, search = '' }: { page?: number; limit?: number; search?: string } = {}) => {
+  async ({ page = 1, limit = 10, search = '' }: { page?: number; limit?: number; search?: string } = {}) => {
     const response = await apiFetch(
       `/api/v1/pharmacy/dispensing/history?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
     );
@@ -279,8 +298,9 @@ export const deleteMedicine = createAsyncThunk(
 
 const initialState: PharmacyState = {
   medicines: [],
+  medicinesPagination: { total: 0, page: 1, limit: 10, pages: 1 },
   dispensingHistory: [],
-  dispensingPagination: { total: 0, page: 1, limit: 50, pages: 1 },
+  dispensingPagination: { total: 0, page: 1, limit: 10, pages: 1 },
   selectedMedicine: null,
   statistics: null,
   loading: false,
@@ -305,8 +325,9 @@ const pharmacySlice = createSlice({
     },
     resetPharmacy: (state) => {
       state.medicines = [];
+      state.medicinesPagination = { total: 0, page: 1, limit: 10, pages: 1 };
       state.dispensingHistory = [];
-      state.dispensingPagination = { total: 0, page: 1, limit: 50, pages: 1 };
+      state.dispensingPagination = { total: 0, page: 1, limit: 10, pages: 1 };
       state.selectedMedicine = null;
       state.statistics = null;
       state.filters = { search: '' };
@@ -322,6 +343,13 @@ const pharmacySlice = createSlice({
       .addCase(fetchMedicines.fulfilled, (state, action) => {
         state.loading = false;
         state.medicines = action.payload.data;
+        state.medicinesPagination =
+          action.payload.pagination || {
+            total: action.payload.data?.length || 0,
+            page: 1,
+            limit: action.payload.data?.length || 10,
+            pages: 1,
+          };
       })
       .addCase(fetchMedicines.rejected, (state, action) => {
         state.loading = false;

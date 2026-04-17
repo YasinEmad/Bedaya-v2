@@ -150,7 +150,7 @@ export const fetchLabTestsByPatient = createAsyncThunk(
 
 export const fetchRecentLabTests = createAsyncThunk(
   'labs/fetchRecentLabTests',
-  async ({ page = 1, limit = 50, search = '' }: { page?: number; limit?: number; search?: string } = {}) => {
+  async ({ page = 1, limit = 10, search = '' }: { page?: number; limit?: number; search?: string } = {}) => {
     const response = await apiFetch(
       `/api/v1/labs/recent?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
     );
@@ -208,7 +208,7 @@ export const deleteLabTest = createAsyncThunk(
 const initialState: LabsState = {
   labTests: [],
   recentTests: [],
-  recentTestsPagination: { total: 0, page: 1, limit: 50, pages: 1 },
+  recentTestsPagination: { total: 0, page: 1, limit: 10, pages: 1 },
   selectedTest: null,
   statistics: null,
   loading: false,
@@ -232,7 +232,7 @@ const labsSlice = createSlice({
     resetLabs: (state) => {
       state.labTests = [];
       state.recentTests = [];
-      state.recentTestsPagination = { total: 0, page: 1, limit: 50, pages: 1 };
+      state.recentTestsPagination = { total: 0, page: 1, limit: 10, pages: 1 };
       state.selectedTest = null;
       state.statistics = null;
       state.filters = {};

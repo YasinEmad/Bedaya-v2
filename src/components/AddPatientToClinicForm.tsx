@@ -130,16 +130,31 @@ export function AddPatientToClinicForm({
         setUploadedFile(null);
     }, [open, initialData]);
 
+    const patientOptionsWithInitial = useMemo(() => {
+        if (!selectedPatientId) return patientOptions;
+        const hasSelected = patientOptions.some((opt) => opt.id === selectedPatientId);
+        if (hasSelected) return patientOptions;
+        if (!initialData?.patientName) return patientOptions;
+        return [
+            {
+                id: selectedPatientId,
+                label: `${initialData.patientName}`,
+                name: initialData.patientName,
+            },
+            ...patientOptions,
+        ];
+    }, [patientOptions, selectedPatientId, initialData?.patientName]);
+
     const handleSubmit = (e?: React.FormEvent) => {
         e?.preventDefault();
         if (!selectedPatientId) {
             toast.error("Select a patient");
             return;
         }
-        const opt = patientOptions.find((o) => o.id === selectedPatientId);
+        const opt = patientOptionsWithInitial.find((o) => o.id === selectedPatientId);
         onSubmit({
             patientId: selectedPatientId,
-            patientName: opt?.name ?? "",
+            patientName: opt?.name ?? initialData?.patientName ?? "",
             selectedDiagnoses,
             selectedTreatments,
         });
@@ -212,7 +227,7 @@ export function AddPatientToClinicForm({
                             <PatientSelectCombobox
                                 value={selectedPatientId}
                                 onValueChange={setSelectedPatientId}
-                                options={patientOptions}
+                                options={patientOptionsWithInitial}
                                 disabled={mode === "edit"}
                                 placeholder="Select patient"
                                 triggerClassName="h-11"

@@ -17,6 +17,7 @@ import {
 } from "@ui/drawer";
 import { Pill, Search, Plus, Loader2, X, Pencil, Trash2 } from "lucide-react";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
+import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -39,119 +40,13 @@ type MedLine = {
   medicineId: string;
   kindId: string;
   quantity: string;
-  medicineNameInput: string;
   kindNameInput: string;
-  showMedicineSuggestions: boolean;
   showKindSuggestions: boolean;
 };
 
-function DispensingMedicineField({
-  index,
-  medItem,
-  medicines,
-  onMedicineChange,
-}: {
-  index: number;
-  medItem: MedLine;
-  medicines: Medicine[];
-  onMedicineChange: (index: number, updates: Partial<MedLine>) => void;
-}) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const listOpen = medItem.showMedicineSuggestions;
-  useDismissOnPointerOutside(listOpen, rootRef, () =>
-    onMedicineChange(index, { showMedicineSuggestions: false })
-  );
-
-  const filteredMedicines = useMemo(() => {
-    const query = medItem.medicineNameInput.trim().toLowerCase();
-    return medicines.filter((med) => {
-      if (!query) return true;
-      return (
-        (med.name?.toLowerCase() || "").includes(query) ||
-        (med.barcode?.toLowerCase() || "").includes(query)
-      );
-    });
-  }, [medicines, medItem.medicineNameInput]);
-
-  return (
-    <div className="col-span-1 md:col-span-2 relative" ref={rootRef}>
-      <Label className="text-xs font-semibold text-slate-500 mb-1.5 block">
-        Medicine
-      </Label>
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-        <Input
-          type="text"
-          placeholder="Search name…"
-          value={medItem.medicineNameInput}
-          onChange={(e) => {
-            const nextValue = e.target.value;
-            onMedicineChange(index, { medicineNameInput: nextValue, showMedicineSuggestions: true });
-
-            const exactMatch = medicines.find(
-              (m) => (m.name?.toLowerCase() || "") === nextValue.trim().toLowerCase()
-            );
-
-            if (exactMatch) {
-              onMedicineChange(index, {
-                medicineId: exactMatch._id,
-                kindId: "",
-                kindNameInput: "",
-              });
-            } else {
-              onMedicineChange(index, {
-                medicineId: "",
-                kindId: "",
-                kindNameInput: "",
-              });
-            }
-          }}
-          onFocus={() => onMedicineChange(index, { showMedicineSuggestions: true })}
-          className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
-          autoComplete="off"
-        />
-      </div>
-      {listOpen && (
-        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-          {medicines
-            .filter(
-              (med) =>
-                med.name
-                  .toLowerCase()
-                  .includes(medItem.medicineNameInput.toLowerCase()) ||
-                med.barcode
-                  .toLowerCase()
-                  .includes(medItem.medicineNameInput.toLowerCase())
-            )
-            .map((med) => (
-              <div
-                key={med._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onMedicineChange(index, {
-                    medicineId: med._id,
-                    medicineNameInput: med.name,
-                    showMedicineSuggestions: false,
-                    kindId: "",
-                    kindNameInput: "",
-                  });
-                }}
-              >
-                <div className="flex justify-between items-center">
-                  <div>
-                    <span className="font-medium text-slate-900 dark:text-slate-100">{med.name}</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{med.barcode}</p>
-                  </div>
-                  <Badge variant="secondary">{med.kinds?.length || 0} kinds</Badge>
-                </div>
-              </div>
-            ))}
-        </div>
-      )}
-    </div>
-  );
+function formatKindOptionLabel(kind: { kindName: string; medicineType: string; expirationDate?: string }) {
+  const expiry = kind.expirationDate ? `Exp: ${kind.expirationDate}` : "Exp: —";
+  return `${kind.kindName} • ${kind.medicineType} • ${expiry}`;
 }
 
 function DispensingKindField({
@@ -176,9 +71,14 @@ function DispensingKindField({
   const filteredKinds = useMemo(() => {
     const query = medItem.kindNameInput.trim().toLowerCase();
     if (!query) return kinds;
-    return kinds.filter((kind) =>
-      (kind.kindName?.toLowerCase() || "").includes(query)
-    );
+    return kinds.filter((kind) => {
+      const label = formatKindOptionLabel({
+        kindName: kind.kindName,
+        medicineType: kind.medicineType,
+        expirationDate: kind.expirationDate,
+      }).toLowerCase();
+      return label.includes(query);
+    });
   }, [kinds, medItem.kindNameInput]);
 
   return (
@@ -195,16 +95,7 @@ function DispensingKindField({
           onChange={(e) => {
             const nextValue = e.target.value;
             onMedicineChange(index, { kindNameInput: nextValue, showKindSuggestions: true });
-
-            const exactKind = kinds.find(
-              (k) => (k.kindName?.toLowerCase() || "") === nextValue.trim().toLowerCase()
-            );
-
-            if (exactKind) {
-              onMedicineChange(index, { kindId: exactKind._id });
-            } else {
-              onMedicineChange(index, { kindId: "" });
-            }
+            onMedicineChange(index, { kindId: "" });
           }}
           onFocus={() => onMedicineChange(index, { showKindSuggestions: true })}
           className="pl-9 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
@@ -214,13 +105,7 @@ function DispensingKindField({
       </div>
       {listOpen && kinds.length > 0 && (
         <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-          {kinds
-            .filter((kind) =>
-              kind.kindName
-                .toLowerCase()
-                .includes(medItem.kindNameInput.toLowerCase())
-            )
-            .map((kind) => (
+          {filteredKinds.map((kind) => (
               <div
                 key={kind._id}
                 className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
@@ -229,7 +114,11 @@ function DispensingKindField({
                   e.stopPropagation();
                   onMedicineChange(index, {
                     kindId: kind._id,
-                    kindNameInput: kind.kindName,
+                    kindNameInput: formatKindOptionLabel({
+                      kindName: kind.kindName,
+                      medicineType: kind.medicineType,
+                      expirationDate: kind.expirationDate,
+                    }),
                     showKindSuggestions: false,
                   });
                 }}
@@ -237,7 +126,9 @@ function DispensingKindField({
                 <div className="flex justify-between items-center">
                   <div>
                     <span className="font-medium text-slate-900 dark:text-slate-100">{kind.kindName}</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{kind.medicineType}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {kind.medicineType} • Exp: {kind.expirationDate || "—"}
+                    </p>
                   </div>
                   <Badge variant="secondary">Stock: {kind.quantity}</Badge>
                 </div>
@@ -269,14 +160,12 @@ export function DispensingControl() {
       medicineId: "",
       kindId: "",
       quantity: "",
-      medicineNameInput: "",
       kindNameInput: "",
-      showMedicineSuggestions: false,
       showKindSuggestions: false,
     },
   ]);
 
-  const DISPENSING_PAGE_SIZE = 50;
+  const DISPENSING_PAGE_SIZE = 10;
 
   useEffect(() => {
     dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }));
@@ -288,14 +177,18 @@ export function DispensingControl() {
 
   useEffect(() => {
     dispatch(fetchMedicines());
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (!isDispenseDialogOpen) return;
     dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
     dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-  }, [dispatch]);
+  }, [dispatch, isDispenseDialogOpen]);
 
   useEffect(() => {
     if (!isDispenseDialogOpen) {
       setMedsToDispense((rows) =>
-        rows.map((r) => ({ ...r, showMedicineSuggestions: false, showKindSuggestions: false }))
+        rows.map((r) => ({ ...r, showKindSuggestions: false }))
       );
     }
   }, [isDispenseDialogOpen]);
@@ -335,9 +228,7 @@ export function DispensingControl() {
         medicineId: "",
         kindId: "",
         quantity: "",
-        medicineNameInput: "",
         kindNameInput: "",
-        showMedicineSuggestions: false,
         showKindSuggestions: false,
       },
     ]);
@@ -378,7 +269,7 @@ export function DispensingControl() {
         return {
           kindId: line.kindId,
           quantity: qty,
-          notes: `Dispensed from ${medicine?.name} - ${kind?.kindName}`,
+          notes: `Dispensed from ${medicine?.name} - ${kind?.kindName}${kind?.expirationDate ? ` (Exp: ${kind.expirationDate})` : ""}`,
         };
       });
       await runWithToast(async () => {
@@ -393,7 +284,7 @@ export function DispensingControl() {
       }, {
         loading: "Dispensing medicines...",
         success: "Dispensed",
-        error: "Dispense failed — check stock",
+        error: "Dispense failed — please try again",
       });
       setIsDispenseDialogOpen(false);
       setSelectedPatientId("");
@@ -402,9 +293,7 @@ export function DispensingControl() {
           medicineId: "",
           kindId: "",
           quantity: "",
-          medicineNameInput: "",
           kindNameInput: "",
-          showMedicineSuggestions: false,
           showKindSuggestions: false,
         },
       ]);
@@ -732,12 +621,22 @@ export function DispensingControl() {
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="md:col-span-2">
-                              <DispensingMedicineField
-                                index={index}
-                                medItem={medItem}
+                            <div className="flex flex-col gap-1.5 md:col-span-2">
+                              <Label className="text-xs font-semibold text-slate-500">Medicine</Label>
+                              <MedicineSelectCombobox
+                                value={medItem.medicineId}
+                                onValueChange={(id) =>
+                                  handleMedicationChange(index, {
+                                    medicineId: id,
+                                    kindId: "",
+                                    kindNameInput: "",
+                                  })
+                                }
                                 medicines={medicines}
-                                onMedicineChange={handleMedicationChange}
+                                disabled={isMutating}
+                                placeholder="Select medicine…"
+                                searchPlaceholder="Search name or barcode…"
+                                triggerClassName="h-12 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
                               />
                             </div>
 

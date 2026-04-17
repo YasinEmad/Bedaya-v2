@@ -109,7 +109,7 @@ export const fetchClinicVisitsByType = createAsyncThunk(
   ) => {
     const clinicType = typeof args === 'string' ? args : args.clinicType;
     const page = typeof args === 'string' ? 1 : (args.page ?? 1);
-    const limit = typeof args === 'string' ? 50 : (args.limit ?? 50);
+    const limit = typeof args === 'string' ? 10 : (args.limit ?? 10);
     const search = typeof args === 'string' ? '' : (args.search ?? '');
     const response = await apiFetch(
       `/api/v1/clinics/type/${clinicType}?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
@@ -176,7 +176,7 @@ export const deleteClinicVisit = createAsyncThunk(
 
 const initialState: ClinicsState = {
   clinicVisits: [],
-  clinicVisitsPagination: { total: 0, page: 1, limit: 50, pages: 1 },
+  clinicVisitsPagination: { total: 0, page: 1, limit: 10, pages: 1 },
   patientClinicVisits: [],
   selectedVisit: null,
   statistics: null,
@@ -200,7 +200,7 @@ const clinicsSlice = createSlice({
     },
     resetClinics: (state) => {
       state.clinicVisits = [];
-      state.clinicVisitsPagination = { total: 0, page: 1, limit: 50, pages: 1 };
+      state.clinicVisitsPagination = { total: 0, page: 1, limit: 10, pages: 1 };
       state.patientClinicVisits = [];
       state.selectedVisit = null;
       state.statistics = null;

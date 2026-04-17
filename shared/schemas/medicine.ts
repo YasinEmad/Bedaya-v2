@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 const medicineTypeEnum = z.enum(['Pills', 'Effervescent', 'Syrup']);
 const stockDirectionEnum = z.enum(['IN', 'OUT', 'ADJUSTMENT']);
+const warningThresholdSchema = z.union([
+  z.literal(-1),
+  z.number().int().positive('Warning threshold must be greater than 0 or -1 to disable'),
+]);
 
 export type MedicineType = z.infer<typeof medicineTypeEnum>;
 export type StockDirection = z.infer<typeof stockDirectionEnum>;
@@ -10,8 +14,9 @@ export type StockDirection = z.infer<typeof stockDirectionEnum>;
 const baseKindSchema = z.object({
   kindName: z.string().min(1, 'Kind name is required'),
   medicineType: medicineTypeEnum,
+  expirationDate: z.string().date('Expiration date is required'),
   freeSample: z.boolean().default(false),
-  warningThreshold: z.number().int().positive().optional(),
+  warningThreshold: warningThresholdSchema.optional(),
   quantity: z.number().nonnegative().default(0),
 });
 
@@ -68,8 +73,9 @@ const updateSyrupKindSchema = baseKindSchema.partial().extend({
 export const updateKindSchema = z.object({
   kindName: z.string().min(1).optional(),
   medicineType: medicineTypeEnum.optional(),
+  expirationDate: z.string().date().optional(),
   freeSample: z.boolean().optional(),
-  warningThreshold: z.number().int().positive().optional().nullable(),
+  warningThreshold: warningThresholdSchema.optional().nullable(),
   quantity: z.number().nonnegative().optional(),
   pillsPerStrip: z.number().int().positive().optional().nullable(),
   stripsPerBox: z.number().int().positive().optional().nullable(),

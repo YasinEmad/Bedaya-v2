@@ -309,7 +309,7 @@ export function PediatricsModule() {
       header: 'Patient code',
       width: 'w-56',
       render: (value: string) => (
-        <span className="font-mono text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded font-medium whitespace-nowrap">{value}</span>
+        <span className="font-mono text-sm font-medium whitespace-nowrap">{value}</span>
       )
     },
     {

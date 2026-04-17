@@ -1,11 +1,12 @@
 import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
-import { Users, Stethoscope, TestTube, Activity, Loader2 } from "lucide-react";
+import { Users, Stethoscope, TestTube, Activity, Loader2, AlertTriangle, Package } from "lucide-react";
 import {
   useAdultPatientsQuery,
   useClinicStatisticsQuery,
   useLabStatisticsQuery,
   usePediatricPatientsQuery,
+  useMedicinesQuery,
 } from "../lib/queries";
 
 /** Show placeholder while metrics are loading or missing. */
@@ -20,6 +21,7 @@ export function Dashboard() {
   const pediatricPatientsQuery = usePediatricPatientsQuery({ page: 1, limit: 1 });
   const labStatsQuery = useLabStatisticsQuery();
   const clinicStatsQuery = useClinicStatisticsQuery();
+  const medicinesQuery = useMedicinesQuery();
 
   const adultPagination = adultPatientsQuery.data?.pagination;
   const pediatricPagination = pediatricPatientsQuery.data?.pagination;
@@ -29,8 +31,9 @@ export function Dashboard() {
     adultPatientsQuery.isLoading || pediatricPatientsQuery.isLoading;
   const labsLoading = labStatsQuery.isLoading;
   const clinicsLoading = clinicStatsQuery.isLoading;
+  const pharmacyLoading = medicinesQuery.isLoading;
 
-  const metricsLoading = patientsLoading || labsLoading || clinicsLoading;
+  const metricsLoading = patientsLoading || labsLoading || clinicsLoading || pharmacyLoading;
 
   const clinicReferrals = useMemo(() => {
     const v = clinicStats?.visitsByClinic ?? {};
@@ -71,6 +74,38 @@ export function Dashboard() {
 
   const totalClinicReferrals = clinicStats?.totalVisits ?? 0;
   const totalLabSamples = labStats?.totalTests ?? 0;
+  const medicines = medicinesQuery.data?.data ?? [];
+
+  const breachedThresholdRows = useMemo(() => {
+    const rows: Array<{
+      medicineName: string;
+      kindName: string;
+      quantity: number;
+      threshold: number;
+      shortage: number;
+    }> = [];
+
+    for (const med of medicines) {
+      for (const kind of med.kinds ?? []) {
+        const threshold = kind.warningThreshold;
+        if (threshold === undefined || threshold === null || threshold < 0) continue;
+        if (kind.quantity <= threshold) {
+          rows.push({
+            medicineName: med.name,
+            kindName: kind.kindName,
+            quantity: kind.quantity,
+            threshold,
+            shortage: Math.max(0, threshold - kind.quantity),
+          });
+        }
+      }
+    }
+
+    return rows.sort((a, b) => {
+      if (a.shortage !== b.shortage) return b.shortage - a.shortage;
+      return a.quantity - b.quantity;
+    });
+  }, [medicines]);
 
   const stats = [
     {
@@ -141,6 +176,58 @@ export function Dashboard() {
           );
         })}
       </div>
+
+      <Card className="border-amber-100 shadow-sm bg-white overflow-hidden">
+        <CardHeader className="border-b border-amber-100 pb-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-amber-600" />
+            <CardTitle className="text-lg font-semibold text-slate-900">
+              Pharmacy Threshold Monitor
+            </CardTitle>
+          </div>
+          <p className="text-xs text-slate-500">
+            Kinds with active threshold where quantity is below or equal to threshold.
+          </p>
+        </CardHeader>
+        <CardContent className="p-0">
+          {pharmacyLoading ? (
+            <div className="px-6 py-8 text-sm text-slate-500 inline-flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Loading pharmacy monitor...
+            </div>
+          ) : breachedThresholdRows.length === 0 ? (
+            <div className="px-6 py-8 text-sm text-slate-500 inline-flex items-center gap-2">
+              <Package className="w-4 h-4" />
+              No threshold breaches right now.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-amber-50 border-b border-amber-100">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold text-slate-700">Medicine</th>
+                    <th className="text-left px-4 py-2.5 font-semibold text-slate-700">Kind</th>
+                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700">Quantity</th>
+                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700">Threshold</th>
+                    <th className="text-right px-4 py-2.5 font-semibold text-slate-700">Shortage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {breachedThresholdRows.map((row, idx) => (
+                    <tr key={`${row.medicineName}-${row.kindName}-${row.threshold}-${idx}`} className="border-b border-slate-100 last:border-b-0">
+                      <td className="px-4 py-2.5 text-slate-900 font-medium">{row.medicineName}</td>
+                      <td className="px-4 py-2.5 text-slate-700">{row.kindName}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-900">{row.quantity}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-700">{row.threshold}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-amber-700">{row.shortage}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="space-y-4">
         <div className="flex items-center gap-2 px-1">

@@ -43,7 +43,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
     const [labsPage, setLabsPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState("");
-    const LABS_PAGE_SIZE = 50;
+    const LABS_PAGE_SIZE = 10;
 
     useEffect(() => {
         dispatch(fetchRecentLabTests({ page: labsPage, limit: LABS_PAGE_SIZE, search: searchTerm }));

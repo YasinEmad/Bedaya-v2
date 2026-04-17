@@ -1,3 +1,100 @@
+import { Router, type Request, type Response } from 'express';
+import { buildOpenApiDocument } from '../../shared/openapi.js';
+import { denyGuestWrite, requireAdmin, skipAuthOrAuthenticate } from '../middleware/auth.js';
+import { createAuditRouter } from '../modules/audit/index.js';
+import { createAuthRouter } from '../modules/auth/index.js';
+import { createClinicsRouter } from '../modules/clinics/index.js';
+import { createCommonRouter } from '../modules/common/index.js';
+import { createLabsRouter } from '../modules/labs/index.js';
+import { createPatientsRouter } from '../modules/patients/index.js';
+import { createPharmacyRouter } from '../modules/pharmacy/index.js';
+import { createAdminUsersRouter } from '../modules/users/index.js';
+
+export function createV1Router() {
+  const router = Router();
+
+  router.get('/openapi.json', (_req: Request, res: Response) => {
+    res.json(buildOpenApiDocument());
+  });
+
+  router.use(skipAuthOrAuthenticate);
+  router.use(denyGuestWrite);
+  router.use(createAuthRouter());
+  router.use('/users', requireAdmin, createAdminUsersRouter());
+  router.use(createAuditRouter());
+  router.use(createCommonRouter());
+  router.use(createPatientsRouter());
+  router.use(createLabsRouter());
+  router.use(createPharmacyRouter());
+  router.use(createClinicsRouter());
+
+  return router;
+}
+/*
+import { Router, type Request, type Response } from 'express';
+import { buildOpenApiDocument } from '../../shared/openapi.js';
+import { denyGuestWrite, requireAdmin, skipAuthOrAuthenticate } from '../middleware/auth.js';
+import { createAuditRouter } from '../modules/audit/index.js';
+import { createAuthRouter } from '../modules/auth/index.js';
+import { createClinicsRouter } from '../modules/clinics/index.js';
+import { createCommonRouter } from '../modules/common/index.js';
+import { createLabsRouter } from '../modules/labs/index.js';
+import { createPatientsRouter } from '../modules/patients/index.js';
+import { createPharmacyRouter } from '../modules/pharmacy/index.js';
+import { createAdminUsersRouter } from '../modules/users/index.js';
+
+export function createV1Router() {
+  const router = Router();
+
+  router.get('/openapi.json', (_req: Request, res: Response) => {
+    res.json(buildOpenApiDocument());
+  });
+
+  router.use(skipAuthOrAuthenticate);
+  router.use(denyGuestWrite);
+  router.use(createAuthRouter());
+  router.use('/users', requireAdmin, createAdminUsersRouter());
+  router.use(createAuditRouter());
+  router.use(createCommonRouter());
+  router.use(createPatientsRouter());
+  router.use(createLabsRouter());
+  router.use(createPharmacyRouter());
+  router.use(createClinicsRouter());
+
+  return router;
+}
+import { Router, type Request, type Response } from 'express';
+import { buildOpenApiDocument } from '../../shared/openapi.js';
+import { denyGuestWrite, requireAdmin, skipAuthOrAuthenticate } from '../middleware/auth.js';
+import { createAuditRouter } from '../modules/audit/index.js';
+import { createAuthRouter } from '../modules/auth/index.js';
+import { createClinicsRouter } from '../modules/clinics/index.js';
+import { createCommonRouter } from '../modules/common/index.js';
+import { createLabsRouter } from '../modules/labs/index.js';
+import { createPatientsRouter } from '../modules/patients/index.js';
+import { createPharmacyRouter } from '../modules/pharmacy/index.js';
+import { createAdminUsersRouter } from '../modules/users/index.js';
+
+export function createV1Router() {
+  const router = Router();
+
+  router.get('/openapi.json', (_req: Request, res: Response) => {
+    res.json(buildOpenApiDocument());
+  });
+
+  router.use(skipAuthOrAuthenticate);
+  router.use(denyGuestWrite);
+  router.use(createAuthRouter());
+  router.use('/users', requireAdmin, createAdminUsersRouter());
+  router.use(createAuditRouter());
+  router.use(createCommonRouter());
+  router.use(createPatientsRouter());
+  router.use(createLabsRouter());
+  router.use(createPharmacyRouter());
+  router.use(createClinicsRouter());
+
+  return router;
+}
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { Op, type Transaction } from 'sequelize';
@@ -523,7 +620,7 @@ router.get('/labs/patient/:patientId', async (req: Request, res: Response) => {
 router.get('/labs/recent', async (req: Request, res: Response) => {
   try {
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
     const search = String(req.query.search || '').trim().toLowerCase();
 
     const rows = search
@@ -652,6 +749,10 @@ function signedMovementQuantity(direction: string, quantity: number): number {
   return Math.abs(quantity);
 }
 
+function isThresholdActive(threshold: number | null | undefined): threshold is number {
+  return typeof threshold === 'number' && Number.isFinite(threshold) && threshold >= 0;
+}
+
 async function createStockMovement(params: {
   kindId: string;
   medicineId: string;
@@ -686,6 +787,11 @@ async function createStockMovement(params: {
 router.get('/pharmacy/medicines', async (req: Request, res: Response) => {
   try {
     const search = String(req.query.search || '').trim().toLowerCase();
+    const rawPage = req.query.page;
+    const rawLimit = req.query.limit;
+    const hasPagination = rawPage !== undefined || rawLimit !== undefined;
+    const page = Math.max(1, parseInt(String(rawPage || '1'), 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(String(rawLimit || '10'), 10) || 10));
     const medicines = await Medicine.findAll({
       order: [['createdAt', 'DESC']],
       include: [{ model: Kind, as: 'kinds', required: false }],
@@ -699,17 +805,31 @@ router.get('/pharmacy/medicines', async (req: Request, res: Response) => {
     });
     const filtered = result.filter((med) => {
       if (!search) return true;
+      const medRow = med as Record<string, unknown>;
       const kinds = Array.isArray(med.kinds) ? med.kinds : [];
       const haystack = [
-        String(med.name || ''),
-        String(med.barcode || ''),
-        ...kinds.map((k) => `${String((k as Record<string, unknown>).kindName || '')} ${String((k as Record<string, unknown>).medicineType || '')}`),
+        String(medRow.name || ''),
+        String(medRow.barcode || ''),
+        ...kinds.map(
+          (k) =>
+            `${String((k as Record<string, unknown>).kindName || '')} ${String((k as Record<string, unknown>).medicineType || '')} ${String((k as Record<string, unknown>).expirationDate || '')}`,
+        ),
       ]
         .join(' ')
         .toLowerCase();
       return haystack.includes(search);
     });
-    return ok(res, filtered);
+    if (!hasPagination) {
+      return ok(res, filtered);
+    }
+    const total = filtered.length;
+    const paged = filtered.slice((page - 1) * limit, page * limit);
+    return res.json({
+      success: true,
+      data: paged,
+      pagination: { total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) },
+      message: 'OK',
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -719,6 +839,22 @@ router.get('/pharmacy/medicines/:medicineId', async (req: Request, res: Response
   try {
     const medicine = await Medicine.findByPk(req.params.medicineId);
     if (!medicine) return fail(res, 404, 'Medicine not found');
+
+    const duplicateKind = await Kind.findOne({
+      where: {
+        medicineId: medicine._id,
+        kindName: validation.data.kindName,
+        medicineType: validation.data.medicineType,
+        expirationDate: validation.data.expirationDate,
+      },
+    });
+    if (duplicateKind) {
+      return fail(
+        res,
+        409,
+        `Kind "${validation.data.kindName}" (${validation.data.medicineType}) with expiration ${validation.data.expirationDate} already exists`,
+      );
+    }
     const kinds = await Kind.findAll({ where: { medicineId: medicine._id } });
     return ok(res, { ...medicine.toJSON(), kinds });
   } catch (err) {
@@ -734,6 +870,19 @@ router.post('/pharmacy/medicines', async (req: Request, res: Response) => {
     }
 
     const { barcode, name, kinds } = validation.data;
+
+    const kindUniquenessKeys = new Set<string>();
+    for (const kind of kinds) {
+      const key = `${kind.kindName.trim().toLowerCase()}|${kind.medicineType}|${kind.expirationDate}`;
+      if (kindUniquenessKeys.has(key)) {
+        return fail(
+          res,
+          409,
+          `Duplicate kind entry for "${kind.kindName}" (${kind.medicineType}) with expiration ${kind.expirationDate}`,
+        );
+      }
+      kindUniquenessKeys.add(key);
+    }
 
     // Check if barcode already exists
     const existing = await Medicine.findOne({ where: { barcode } });
@@ -765,6 +914,7 @@ router.post('/pharmacy/medicines', async (req: Request, res: Response) => {
               medicineId,
               kindName: kind.kindName,
               medicineType: kind.medicineType,
+              expirationDate: kind.expirationDate,
               freeSample: kind.freeSample ?? false,
               warningThreshold: kind.warningThreshold ?? null,
               quantity: kind.quantity ?? 0,
@@ -887,6 +1037,7 @@ router.post('/pharmacy/medicines/:medicineId/kinds', async (req: Request, res: R
       medicineId: medicine._id,
       kindName: validation.data.kindName,
       medicineType: validation.data.medicineType,
+      expirationDate: validation.data.expirationDate,
       freeSample: validation.data.freeSample ?? false,
       warningThreshold: validation.data.warningThreshold ?? null,
       quantity: validation.data.quantity ?? 0,
@@ -922,9 +1073,31 @@ router.put('/pharmacy/kinds/:kindId', async (req: Request, res: Response) => {
     if (!kind) return fail(res, 404, 'Kind not found');
 
     const ts = nowIso();
+    const nextKindName = validation.data.kindName ?? kind.kindName;
+    const nextMedicineType = validation.data.medicineType ?? kind.medicineType;
+    const nextExpirationDate = validation.data.expirationDate ?? kind.expirationDate;
+
+    const duplicateKind = await Kind.findOne({
+      where: {
+        medicineId: kind.medicineId,
+        kindName: nextKindName,
+        medicineType: nextMedicineType,
+        expirationDate: nextExpirationDate,
+        _id: { [Op.ne]: kind._id },
+      },
+    });
+    if (duplicateKind) {
+      return fail(
+        res,
+        409,
+        `Kind "${nextKindName}" (${nextMedicineType}) with expiration ${nextExpirationDate} already exists`,
+      );
+    }
 
     // Update all provided fields
     if (validation.data.kindName !== undefined) kind.kindName = validation.data.kindName;
+    if (validation.data.medicineType !== undefined) kind.medicineType = validation.data.medicineType;
+    if (validation.data.expirationDate !== undefined) kind.expirationDate = validation.data.expirationDate;
     if (validation.data.freeSample !== undefined) kind.freeSample = validation.data.freeSample;
     if (validation.data.warningThreshold !== undefined)
       kind.warningThreshold = validation.data.warningThreshold ?? null;
@@ -980,7 +1153,7 @@ router.get('/pharmacy/kinds/:kindId/low-stock', async (req: Request, res: Respon
     if (!kind) return fail(res, 404, 'Kind not found');
 
     const isLowStock =
-      kind.warningThreshold && kind.quantity <= kind.warningThreshold ? true : false;
+      isThresholdActive(kind.warningThreshold) && kind.quantity <= kind.warningThreshold;
     return ok(res, {
       kindId: kind._id,
       quantity: kind.quantity,
@@ -1046,7 +1219,54 @@ router.get('/pharmacy/stock/movements', async (req: Request, res: Response) => {
       order: [['createdAt', 'DESC']],
       limit: limit ?? 100,
     });
-    return ok(res, rows.map((r) => r.toJSON()));
+    const movements = rows.map((r) => r.toJSON() as Record<string, unknown>);
+    const kindIds = Array.from(
+      new Set(movements.map((m) => String(m.kindId || '')).filter(Boolean))
+    );
+    const dispensingRefIds = Array.from(
+      new Set(
+        movements
+          .filter((m) => {
+            const rt = String(m.referenceType || '');
+            return (rt === 'dispensing' || rt === 'dispensing-edit' || rt === 'dispensing-delete') && Boolean(m.referenceId);
+          })
+          .map((m) => String(m.referenceId))
+      )
+    );
+
+    const patientByDispensingId = new Map<string, { patientName?: string; patientCode?: string }>();
+    if (dispensingRefIds.length > 0) {
+      const dispensingRows = await Dispensing.findAll({
+        where: { _id: { [Op.in]: dispensingRefIds } },
+      });
+      dispensingRows.forEach((d) => {
+        const doc = d.data as Record<string, unknown>;
+        patientByDispensingId.set(String(d._id), {
+          patientName: typeof doc.patientName === 'string' ? doc.patientName : undefined,
+          patientCode: typeof doc.patientCode === 'string' ? doc.patientCode : undefined,
+        });
+      });
+    }
+
+    const kindNameById = new Map<string, string>();
+    if (kindIds.length > 0) {
+      const kinds = await Kind.findAll({
+        where: { _id: { [Op.in]: kindIds } },
+      });
+      kinds.forEach((k) => kindNameById.set(String(k._id), String(k.kindName || '')));
+    }
+
+    const enriched = movements.map((m) => {
+      const refId = String(m.referenceId || '');
+      const patient = refId ? patientByDispensingId.get(refId) : undefined;
+      return {
+        ...m,
+        kindName: kindNameById.get(String(m.kindId || '')) || undefined,
+        patientName: patient?.patientName,
+        patientCode: patient?.patientCode,
+      };
+    });
+    return ok(res, enriched);
   } catch (err) {
     return res.status(500).json({ success: false, message: String(err) });
   }
@@ -1145,7 +1365,7 @@ function parseDispensingLine(data: Record<string, unknown>) {
 router.get('/pharmacy/dispensing/history', async (req: Request, res: Response) => {
   try {
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
     const search = String(req.query.search || '').trim().toLowerCase();
     const rows = search
       ? await Dispensing.findAll({
@@ -1215,7 +1435,7 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
         return fail(res, 400, 'Invalid kind IDs');
       }
 
-      // Check all stock first
+      // Validate kinds and line quantities first.
       const kinds = await Kind.findAll({
         where: { _id: kindIds },
         transaction: t,
@@ -1235,9 +1455,9 @@ router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
           return fail(res, 400, 'Invalid quantity');
         }
         const kind = kindMap.get(kindId);
-        if (!kind || kind.quantity < qty) {
+        if (!kind) {
           await t.rollback();
-          return fail(res, 400, 'Insufficient stock');
+          return fail(res, 404, 'Kind not found');
         }
       }
 
@@ -1352,12 +1572,6 @@ router.put('/pharmacy/dispensing/:dispensingId', async (req: Request, res: Respo
       if (!medicine) {
         await t.rollback();
         return fail(res, 404, 'Medicine not found');
-      }
-
-      const maxAvailableAfterRevert = Number(kind.quantity) + parsed.quantity;
-      if (nextQty > maxAvailableAfterRevert) {
-        await t.rollback();
-        return fail(res, 400, 'Insufficient stock');
       }
 
       const ts = nowIso();
@@ -1478,7 +1692,7 @@ router.get('/pharmacy/statistics', async (_req: Request, res: Response) => {
 
     let lowStockKinds = 0;
     for (const kind of kinds) {
-      if (kind.warningThreshold && kind.quantity <= kind.warningThreshold) {
+      if (isThresholdActive(kind.warningThreshold) && kind.quantity <= kind.warningThreshold) {
         lowStockKinds++;
       }
     }
@@ -1572,7 +1786,7 @@ router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
   try {
     const clinicType = req.params.clinicType;
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
     const search = String(req.query.search || '').trim().toLowerCase();
     const rows = await ClinicVisit.findAll({
       where: { clinicType },
@@ -1794,3 +2008,4 @@ router.delete('/clinics/visit/:visitId', async (req: Request, res: Response) => 
 export function createV1Router() {
   return router;
 }
+*/
