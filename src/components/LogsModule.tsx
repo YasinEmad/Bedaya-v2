@@ -41,7 +41,7 @@ export function LogsModule() {
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-slate-50 border-b border-slate-100">
                   <tr className="text-left text-slate-600">
-                    <th className="px-4 py-3 font-medium w-48">Time</th>
+                    <th className="px-4 py-3 font-medium w-48">Created At</th>
                     <th className="px-4 py-3 font-medium w-28">Domain</th>
                     <th className="px-4 py-3 font-medium w-28">Action</th>
                     <th className="px-4 py-3 font-medium w-40">Entity</th>

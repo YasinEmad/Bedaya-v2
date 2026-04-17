@@ -321,6 +321,16 @@ export function PediatricsModule() {
       )
     },
     {
+      key: 'createdAt',
+      header: 'Created At',
+      width: 'w-52',
+      render: (value: string) => (
+        <span className="text-xs text-slate-600">
+          {value ? new Date(value).toLocaleString() : "—"}
+        </span>
+      )
+    },
+    {
       key: 'clinics',
       header: 'Clinics Referred To',
       width: 'flex-1',

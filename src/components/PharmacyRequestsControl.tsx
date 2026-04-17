@@ -243,27 +243,13 @@ export function PharmacyRequestsControl() {
   const requestColumns = [
     { key: "name", header: "Medicine Name", width: "w-80" },
     {
-      key: "barcode",
-      header: "Request Token",
-      width: "w-64",
+      key: "createdAt",
+      header: "Created At",
+      width: "w-52",
       render: (value: string) => (
-        <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{value}</span>
-      ),
-    },
-    {
-      key: "kindsCount",
-      header: "Kinds",
-      width: "w-28",
-      render: (_value: unknown, row: Medicine) => row.kinds?.length ?? 0,
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: "w-36",
-      render: () => (
-        <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
-          Unlisted
-        </Badge>
+        <span className="text-xs text-slate-600 dark:text-slate-300">
+          {value ? new Date(value).toLocaleString() : "—"}
+        </span>
       ),
     },
     ...(canEdit
@@ -389,10 +375,6 @@ export function PharmacyRequestsControl() {
               <form onSubmit={handleMoveToInventory} className="flex flex-1 min-h-0 flex-col">
                 <div className="p-4 md:p-6 overflow-y-auto flex-1 space-y-4">
                   <div>
-                    <Label className="mb-2 block">Request Token</Label>
-                    <Input value={movingMedicine?.barcode || ""} disabled />
-                  </div>
-                  <div>
                     <Label className="mb-2 block">Medicine Name</Label>
                     <Input value={moveName} onChange={(e) => setMoveName(e.target.value)} required />
                   </div>
@@ -401,7 +383,7 @@ export function PharmacyRequestsControl() {
                     <Input
                       value={moveBarcode}
                       onChange={(e) => setMoveBarcode(e.target.value)}
-                      placeholder="Enter real barcode"
+                      placeholder="Enter barcode"
                       required
                     />
                   </div>

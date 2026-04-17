@@ -220,7 +220,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                 { key: "cr_urea", header: "Cr/Urea", render: statusRender },
                 {
                     key: "time",
-                    header: "Time",
+                    header: "Created At",
                     width: "w-48",
                     render: (v: string) => <span className="text-xs text-slate-600 whitespace-nowrap">{v}</span>,
                 },
@@ -231,7 +231,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                 { key: "cr_urea", header: "Status", render: statusRender },
                 {
                     key: "time",
-                    header: "Time",
+                    header: "Created At",
                     width: "w-48",
                     render: (v: string) => <span className="text-xs text-slate-600 whitespace-nowrap">{v}</span>,
                 },

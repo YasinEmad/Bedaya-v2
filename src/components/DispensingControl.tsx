@@ -508,7 +508,7 @@ export function DispensingControl() {
     },
     {
       key: "dispensedAt",
-      header: "When",
+      header: "Created At",
       render: (v: string) => (
         <span className="text-sm text-slate-500">
           {v ? new Date(v).toLocaleString() : "—"}

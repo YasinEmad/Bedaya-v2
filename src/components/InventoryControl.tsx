@@ -1306,7 +1306,7 @@ export function InventoryControl() {
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>
-                          <th className="px-3 py-2 text-left">Time</th>
+                          <th className="px-3 py-2 text-left">Created At</th>
                           <th className="px-3 py-2 text-left">Kind</th>
                           <th className="px-3 py-2 text-left">Patient</th>
                           <th className="px-3 py-2 text-left">Direction</th>
@@ -1458,7 +1458,7 @@ export function InventoryControl() {
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>
-                          <th className="px-3 py-2 text-left">Time</th>
+                          <th className="px-3 py-2 text-left">Created At</th>
                           <th className="px-3 py-2 text-left">Patient</th>
                           <th className="px-3 py-2 text-left">Direction</th>
                           <th className="px-3 py-2 text-left">Quantity</th>

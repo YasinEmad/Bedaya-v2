@@ -259,7 +259,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     },
     {
       key: "time",
-      header: "Time",
+      header: "Created At",
       width: "w-48",
       render: (value: string) => (
         <span className="text-xs text-slate-600 whitespace-nowrap">{value}</span>
