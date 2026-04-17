@@ -5,6 +5,7 @@ import {
     useClinicStatisticsQuery,
     useLabStatisticsQuery,
     useMedicinesQuery,
+    usePharmacyStatisticsQuery,
     usePediatricPatientsQuery,
 } from "../lib/queries";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -65,6 +66,7 @@ export function Sidebar({
     const clinicStatsQuery = useClinicStatisticsQuery();
     const labStatsQuery = useLabStatisticsQuery();
     const medicinesQuery = useMedicinesQuery();
+    const pharmacyStatsQuery = usePharmacyStatisticsQuery();
 
     const adultTotal = adultPatientsQuery.data?.pagination.total;
     const pedTotal = pediatricPatientsQuery.data?.pagination.total;
@@ -73,10 +75,13 @@ export function Sidebar({
     const medicines = medicinesQuery.data?.data ?? [];
     const medCount = medicines.length;
     const pendingMedicineCount = medicines.filter((m) => String(m.barcode || "").startsWith("PENDING-")).length;
+    const listedMedicineCount = Math.max(0, medCount - pendingMedicineCount);
+    const dispensingCount = pharmacyStatsQuery.data?.data.totalDispensing;
     const patientsLoading = adultPatientsQuery.isLoading || pediatricPatientsQuery.isLoading;
     const clinicsLoading = clinicStatsQuery.isLoading;
     const labsLoading = labStatsQuery.isLoading;
     const pharmacyLoading = medicinesQuery.isLoading;
+    const pharmacyStatsLoading = pharmacyStatsQuery.isLoading;
 
     const [isClinicsOpen, setIsClinicsOpen] = useState(false);
     const [isLabsOpen, setIsLabsOpen] = useState(false);
@@ -101,7 +106,7 @@ export function Sidebar({
             icon: typeof LayoutDashboard;
             badge: string | null;
             badgeTone?: "default" | "alert";
-            subItems?: { id: string; name: string }[];
+            subItems?: { id: string; name: string; badge?: string | null; badgeTone?: "default" | "alert" }[];
         }> = [
             {
                 id: "dashboard",
@@ -156,9 +161,22 @@ export function Sidebar({
                 badge: pendingMedicineCount > 0 ? String(pendingMedicineCount) : badgeStr(medCount, pharmacyLoading),
                 badgeTone: pendingMedicineCount > 0 ? "alert" : "default",
                 subItems: [
-                    { id: "pharmacy-inventory", name: "Inventory Control" },
-                    { id: "pharmacy-dispensing", name: "Dispensing Operations" },
-                    { id: "pharmacy-requests", name: "Unlisted Medicines" },
+                    {
+                        id: "pharmacy-inventory",
+                        name: "Inventory Control",
+                        badge: badgeStr(listedMedicineCount, pharmacyLoading),
+                    },
+                    {
+                        id: "pharmacy-dispensing",
+                        name: "Dispensing Operations",
+                        badge: badgeStr(dispensingCount, pharmacyStatsLoading),
+                    },
+                    {
+                        id: "pharmacy-requests",
+                        name: "Unlisted Medicines",
+                        badge: badgeStr(pendingMedicineCount, pharmacyLoading),
+                        badgeTone: pendingMedicineCount > 0 ? "alert" : "default",
+                    },
                 ],
             },
             {
@@ -180,10 +198,13 @@ export function Sidebar({
         labTotal,
         medCount,
         pendingMedicineCount,
+        listedMedicineCount,
+        dispensingCount,
         patientsLoading,
         clinicsLoading,
         labsLoading,
         pharmacyLoading,
+        pharmacyStatsLoading,
     ]);
 
     const initials = useMemo(() => {
@@ -309,9 +330,15 @@ export function Sidebar({
                                                     }`}
                                             >
                                                 <span>{subItem.name}</span>
-                                                {subItem.id === "pharmacy-requests" && pendingMedicineCount > 0 ? (
-                                                    <span className="ml-2 inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900/40 dark:text-red-300">
-                                                        {pendingMedicineCount}
+                                                {subItem.badge ? (
+                                                    <span
+                                                        className={`ml-2 inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                                            subItem.badgeTone === "alert"
+                                                                ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                                                                : "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
+                                                        }`}
+                                                    >
+                                                        {subItem.badge}
                                                     </span>
                                                 ) : null}
                                             </button>

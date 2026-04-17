@@ -3,7 +3,7 @@ import { apiFetchJson } from './api';
 import type { AdultPatient, PediatricPatient } from '../store/slices/patientsSlice';
 import type { ClinicStatistics, ClinicVisit } from '../store/slices/clinicsSlice';
 import type { LabStatistics } from '../store/slices/labsSlice';
-import type { Medicine } from '../store/slices/pharmacySlice';
+import type { Medicine, PharmacyStatistics } from '../store/slices/pharmacySlice';
 
 export type AuditLog = {
   id: string;
@@ -62,6 +62,7 @@ export const queryKeys = {
   pharmacy: {
     all: ['pharmacy'] as const,
     medicines: ['pharmacy', 'medicines'] as const,
+    statistics: ['pharmacy', 'statistics'] as const,
   },
   logs: {
     all: ['logs'] as const,
@@ -129,6 +130,13 @@ export function useMedicinesQuery() {
   return useQuery({
     queryKey: queryKeys.pharmacy.medicines,
     queryFn: () => fetchJson<ApiDataResponse<Medicine[]>>('/api/v1/pharmacy/medicines'),
+  });
+}
+
+export function usePharmacyStatisticsQuery() {
+  return useQuery({
+    queryKey: queryKeys.pharmacy.statistics,
+    queryFn: () => fetchJson<ApiDataResponse<PharmacyStatistics>>('/api/v1/pharmacy/statistics'),
   });
 }
 
