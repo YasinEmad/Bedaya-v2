@@ -172,7 +172,10 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     limit: CLINIC_PAGE_SIZE,
     pages: 1,
   };
-  const loading = visitsQuery.isLoading || visitsQuery.isFetching;
+  /** Initial load only — keep table rows visible while changing page (see `placeholderData` on clinic visits query). */
+  const visitsTableLoading = visitsQuery.isLoading;
+  const visitsTableRefreshing =
+    visitsQuery.isFetching && !visitsQuery.isLoading && Boolean(visitsQuery.data);
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
@@ -484,13 +487,14 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               searchable
               manualPagination
               pageSize={CLINIC_PAGE_SIZE}
-              currentPage={clinicVisitsPagination.page || clinicPage}
+              currentPage={clinicPage}
               totalPages={clinicVisitsPagination.pages || 1}
               totalItems={clinicVisitsPagination.total || visitRows.length}
               onPageChange={(page) => setClinicPage(page)}
               searchValue={searchTerm}
               onSearchChange={setSearchTerm}
-              isLoading={loading}
+              isLoading={visitsTableLoading}
+              isRefreshing={visitsTableRefreshing}
               expandToggleColumnKey="expand"
               onToggleRowExpanded={toggleVisitExpand}
               onRowClick={canEdit ? handleVisitRowClick : undefined}

@@ -39,7 +39,9 @@ export function AdultsModule() {
   const pageSize = 20;
   const adultPatientsQuery = useAdultPatientsQuery({ page: currentPage, limit: pageSize, search: searchTerm });
   const adultPatients = adultPatientsQuery.data?.data ?? [];
-  const loading = adultPatientsQuery.isLoading;
+  const patientsTableLoading = adultPatientsQuery.isLoading;
+  const patientsTableRefreshing =
+    adultPatientsQuery.isFetching && !adultPatientsQuery.isLoading && Boolean(adultPatientsQuery.data);
   const error = adultPatientsQuery.error
     ? (adultPatientsQuery.error as Error).message
     : null;
@@ -456,7 +458,7 @@ export function AdultsModule() {
              <div>
                <p className="text-sm font-medium text-slate-500">Total Patients</p>
                <p className="text-3xl font-bold text-slate-900 mt-1">
-                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : adultPagination?.total ?? 0}
+                 {patientsTableLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : adultPagination?.total ?? 0}
                </p>
              </div>
              <div className="p-3 bg-green-50 rounded-xl">
@@ -469,7 +471,7 @@ export function AdultsModule() {
              <div>
                <p className="text-sm font-medium text-slate-500">Active Patients</p>
                <p className="text-3xl font-bold text-slate-900 mt-1">
-                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : adultPatients.filter(p => !p.referrals?.goHome).length}
+                 {patientsTableLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : adultPatients.filter(p => !p.referrals?.goHome).length}
                </p>
              </div>
              <div className="p-3 bg-blue-50 rounded-xl">
@@ -482,7 +484,7 @@ export function AdultsModule() {
              <div>
                <p className="text-sm font-medium text-slate-500">Referred to Clinics</p>
                <p className="text-3xl font-bold text-slate-900 mt-1">
-                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : adultPatients.filter(p => Object.values(p.referrals || {}).some(v => v)).length}
+                 {patientsTableLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : adultPatients.filter(p => Object.values(p.referrals || {}).some(v => v)).length}
                </p>
              </div>
              <div className="p-3 bg-orange-50 rounded-xl">
@@ -513,13 +515,14 @@ export function AdultsModule() {
             pageSize={pageSize}
             tableLayout="auto"
             manualPagination
-            currentPage={adultPagination?.page || currentPage}
+            currentPage={currentPage}
             totalPages={adultPagination?.pages || 1}
             totalItems={adultPagination?.total || transformedPatients.length}
             onPageChange={setCurrentPage}
             searchValue={searchTerm}
             onSearchChange={setSearchTerm}
-            isLoading={loading}
+            isLoading={patientsTableLoading}
+            isRefreshing={patientsTableRefreshing}
             onRowClick={canEdit ? handleRowClick : undefined}
           />
         </CardContent>

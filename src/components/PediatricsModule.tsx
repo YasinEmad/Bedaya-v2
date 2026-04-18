@@ -27,7 +27,9 @@ export function PediatricsModule() {
   const pediatricPatientsQuery = usePediatricPatientsQuery({ page: currentPage, limit: pageSize, search: searchTerm });
   const pediatricPatients = pediatricPatientsQuery.data?.data ?? [];
   const pediatricPagination = pediatricPatientsQuery.data?.pagination;
-  const loading = pediatricPatientsQuery.isLoading;
+  const patientsTableLoading = pediatricPatientsQuery.isLoading;
+  const patientsTableRefreshing =
+    pediatricPatientsQuery.isFetching && !pediatricPatientsQuery.isLoading && Boolean(pediatricPatientsQuery.data);
   const error = pediatricPatientsQuery.error ? (pediatricPatientsQuery.error as Error).message : null;
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<any | null>(null);
@@ -424,7 +426,7 @@ export function PediatricsModule() {
              <div>
                <p className="text-sm font-medium text-slate-500">Total Patients</p>
                <p className="text-3xl font-bold text-slate-900 mt-1">
-                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : pediatricPagination.total}
+                 {patientsTableLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : pediatricPagination.total}
                </p>
              </div>
              <div className="p-3 bg-pink-50 rounded-xl">
@@ -437,7 +439,7 @@ export function PediatricsModule() {
              <div>
                <p className="text-sm font-medium text-slate-500">Active Patients</p>
                <p className="text-3xl font-bold text-slate-900 mt-1">
-                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : pediatricPatients.filter(p => !(p as any).referrals?.goHome).length}
+                 {patientsTableLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : pediatricPatients.filter(p => !(p as any).referrals?.goHome).length}
                </p>
              </div>
              <div className="p-3 bg-blue-50 rounded-xl">
@@ -450,7 +452,7 @@ export function PediatricsModule() {
              <div>
                <p className="text-sm font-medium text-slate-500">Referred to Clinics</p>
                <p className="text-3xl font-bold text-slate-900 mt-1">
-                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : pediatricPatients.filter(p => Object.values((p as any).referrals || {}).some(v => v)).length}
+                 {patientsTableLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : pediatricPatients.filter(p => Object.values((p as any).referrals || {}).some(v => v)).length}
                </p>
              </div>
              <div className="p-3 bg-orange-50 rounded-xl">
@@ -481,13 +483,14 @@ export function PediatricsModule() {
             pageSize={pageSize}
             tableLayout="auto"
             manualPagination
-            currentPage={pediatricPagination?.page || currentPage}
+            currentPage={currentPage}
             totalPages={pediatricPagination?.pages || 1}
             totalItems={pediatricPagination?.total || transformedPatients.length}
             onPageChange={setCurrentPage}
             searchValue={searchTerm}
             onSearchChange={setSearchTerm}
-            isLoading={loading}
+            isLoading={patientsTableLoading}
+            isRefreshing={patientsTableRefreshing}
             onRowClick={canEdit ? handleRowClick : undefined}
           />
         </CardContent>

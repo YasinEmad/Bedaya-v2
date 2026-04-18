@@ -50,7 +50,9 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const recentTestsPagination = recentLabsQuery.data?.pagination;
-    const labsLoading = recentLabsQuery.isLoading || recentLabsQuery.isFetching;
+    const labsTableLoading = recentLabsQuery.isLoading;
+    const labsTableRefreshing =
+      recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
 
     useEffect(() => {
         setLabsPage(1);
@@ -359,13 +361,14 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         searchable
                         manualPagination
                         pageSize={LABS_PAGE_SIZE}
-                        currentPage={recentTestsPagination?.page ?? labsPage}
+                        currentPage={labsPage}
                         totalPages={recentTestsPagination?.pages ?? 1}
                         totalItems={recentTestsPagination?.total ?? filteredPatients.length}
                         onPageChange={(page) => setLabsPage(page)}
                         searchValue={searchTerm}
                         onSearchChange={setSearchTerm}
-                        isLoading={labsLoading}
+                        isLoading={labsTableLoading}
+                        isRefreshing={labsTableRefreshing}
                         onRowClick={
                             canEdit && activeLabSection === "labs-cr_urea"
                                 ? handleCrUreaRowClick

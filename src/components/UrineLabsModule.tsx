@@ -75,7 +75,9 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     search: searchTerm,
   });
   const recentTests = recentLabsQuery.data?.data ?? [];
-  const labsLoading = recentLabsQuery.isLoading || recentLabsQuery.isFetching;
+  const labsTableLoading = recentLabsQuery.isLoading;
+  const labsTableRefreshing =
+    recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
 
   const patientOptions = useMemo(
     () => [
@@ -718,7 +720,8 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
           data={filteredPatients}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
-          isLoading={labsLoading}
+          isLoading={labsTableLoading}
+          isRefreshing={labsTableRefreshing}
           onRowClick={canEdit ? handleRowClick : undefined}
         />
       </CardContent>

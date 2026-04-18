@@ -90,7 +90,9 @@ export function InventoryControl() {
     limit: pageSize,
     pages: 1,
   };
-  const loading = medicinesQuery.isLoading || medicinesQuery.isFetching;
+  const inventoryTableLoading = medicinesQuery.isLoading;
+  const inventoryTableRefreshing =
+    medicinesQuery.isFetching && !medicinesQuery.isLoading && Boolean(medicinesQuery.data);
 
   const invalidatePharmacyMedicines = () => {
     void queryClient.invalidateQueries({ queryKey: ["pharmacy", "medicines"] });
@@ -1133,7 +1135,7 @@ export function InventoryControl() {
               columns={inventoryColumns}
               pageSize={pageSize}
               manualPagination
-              currentPage={medicinesPagination.page || currentPage}
+              currentPage={currentPage}
               totalPages={medicinesPagination.pages || 1}
               totalItems={medicinesPagination.total || listedMedicines.length}
               onPageChange={setCurrentPage}
@@ -1141,7 +1143,8 @@ export function InventoryControl() {
               searchPlaceholder="Search medicines, barcode, and kinds..."
               searchValue={searchTerm}
               onSearchChange={setSearchTerm}
-              isLoading={loading}
+              isLoading={inventoryTableLoading}
+              isRefreshing={inventoryTableRefreshing}
               expandToggleColumnKey="expand"
               onToggleRowExpanded={toggleMedicineExpand}
               isRowExpanded={(row) => expandedMedicineIds.has(row._id)}

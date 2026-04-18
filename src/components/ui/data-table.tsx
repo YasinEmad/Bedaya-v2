@@ -44,6 +44,8 @@ interface DataTableProps {
   onSearchChange?: (value: string) => void;
   searchDebounceMs?: number;
   isLoading?: boolean;
+  /** Background fetch (e.g. next page) — show a small indicator without replacing table rows */
+  isRefreshing?: boolean;
   expandToggleColumnKey?: string;
 }
 
@@ -69,6 +71,7 @@ export function DataTable({
   onSearchChange,
   searchDebounceMs = 150,
   isLoading = false,
+  isRefreshing = false,
   expandToggleColumnKey,
 }: DataTableProps) {
   const [localCurrentPage, setLocalCurrentPage] = useState(1);
@@ -143,6 +146,9 @@ export function DataTable({
   const pageStart = totalItems === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
   const pageEnd = totalItems === 0 ? 0 : Math.min(((currentPage - 1) * pageSize) + paginatedData.length, totalItems);
 
+  /** Reserve a fixed-width status column so pager controls do not shift (all server- or client-paginated tables). */
+  const reserveToolbarStatusStrip = isLoading || isRefreshing || totalPages > 1;
+
   const changePage = (nextPage: number) => {
     if (manualPagination) {
       onPageChange?.(nextPage);
@@ -194,6 +200,26 @@ export function DataTable({
         )}
         
         <div className="flex items-center gap-4">
+          {/* Fixed-width status so pager controls do not shift when loading appears or pages exist */}
+          <div
+            className={
+              reserveToolbarStatusStrip
+                ? "flex h-7 min-w-[7.25rem] max-w-[11rem] shrink-0 items-center justify-start text-xs text-slate-500"
+                : "flex min-h-[1.75rem] items-center justify-start text-xs text-slate-500"
+            }
+          >
+            {isLoading ? (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+                Loading...
+              </span>
+            ) : isRefreshing ? (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+                Updating…
+              </span>
+            ) : null}
+          </div>
           {totalPages > 1 && (
             <div className="flex items-center gap-1">
               <Button
@@ -264,12 +290,6 @@ export function DataTable({
               </Button>
             </div>
           )}
-          {isLoading ? (
-            <div className="text-xs text-slate-500 inline-flex items-center gap-1">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Loading...
-            </div>
-          ) : null}
           <div className="text-xs text-slate-500">
             Showing {pageStart}-{pageEnd} of {totalItems} items
           </div>

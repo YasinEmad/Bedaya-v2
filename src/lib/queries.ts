@@ -111,6 +111,34 @@ export const queryKeys = {
   },
 };
 
+/** Params object embedded as the last segment of paginated query keys */
+type PaginatedQueryParams = { page: number; limit: number; search: string };
+
+function readPaginatedKeyTail(queryKey: readonly unknown[]): PaginatedQueryParams | undefined {
+  const tail = queryKey[queryKey.length - 1];
+  if (!tail || typeof tail !== "object") return undefined;
+  const o = tail as Record<string, unknown>;
+  if (typeof o.page !== "number" || typeof o.limit !== "number" || typeof o.search !== "string") {
+    return undefined;
+  }
+  return { page: o.page, limit: o.limit, search: o.search };
+}
+
+/** Keep prior rows while page changes; drop placeholder when `search` changes or prefix does not match */
+function keepPaginatedPlaceholderData<T>(
+  normalized: PaginatedQueryParams,
+  previousData: T | undefined,
+  previousQuery: { queryKey: readonly unknown[] },
+  matchPrefix: (key: readonly unknown[]) => boolean,
+): T | undefined {
+  if (!previousData) return undefined;
+  const key = previousQuery.queryKey;
+  if (!Array.isArray(key) || !matchPrefix(key)) return undefined;
+  const prev = readPaginatedKeyTail(key);
+  if (!prev || prev.search !== normalized.search) return undefined;
+  return previousData;
+}
+
 export function useAdultPatientsQuery(
   params: { page?: number; limit?: number; search?: string; enabled?: boolean } = {},
 ) {
@@ -123,6 +151,8 @@ export function useAdultPatientsQuery(
   return useQuery({
     queryKey: queryKeys.patients.adults(normalized),
     enabled,
+    placeholderData: (previousData, previousQuery) =>
+      keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "patients" && key[1] === "adults"),
     queryFn: () =>
       fetchJson<ApiListResponse<AdultPatient>>(
         `/api/v1/patients/adults?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
@@ -142,6 +172,8 @@ export function usePediatricPatientsQuery(
   return useQuery({
     queryKey: queryKeys.patients.pediatrics(normalized),
     enabled,
+    placeholderData: (previousData, previousQuery) =>
+      keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "patients" && key[1] === "pediatrics"),
     queryFn: () =>
       fetchJson<ApiListResponse<PediatricPatient>>(
         `/api/v1/patients/pediatrics?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
@@ -188,6 +220,8 @@ export function useRecentLabTestsQuery(params: {
   };
   return useQuery({
     queryKey: queryKeys.labs.recent(normalized),
+    placeholderData: (previousData, previousQuery) =>
+      keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "labs" && key[1] === "recent"),
     queryFn: () =>
       fetchJson<{ data: LabTest[]; pagination?: ApiPagination }>(
         `/api/v1/labs/recent?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
@@ -225,6 +259,17 @@ export function useClinicVisitsByTypeQuery(
         ? queryKeys.clinics.visitsByType(clinicType, normalized)
         : ["clinics", "visits", "none"],
     enabled: !!clinicType,
+    // Keep rows while page changes; clear when clinic or search changes.
+    placeholderData: (previousData, previousQuery) => {
+      if (!previousData || !clinicType) return undefined;
+      const key = previousQuery.queryKey;
+      if (!Array.isArray(key) || key[0] !== "clinics" || key[1] !== "visits") return undefined;
+      const prevClinic = key[2];
+      if (prevClinic !== clinicType) return undefined;
+      const prevParams = readPaginatedKeyTail(key);
+      if (!prevParams || prevParams.search !== normalized.search) return undefined;
+      return previousData;
+    },
     queryFn: () =>
       fetchJson<{ data: ClinicVisit[]; pagination?: ApiPagination }>(
         `/api/v1/clinics/type/${clinicType}?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
@@ -256,6 +301,8 @@ export function usePharmacyMedicinesListQuery(params: {
   };
   return useQuery({
     queryKey: queryKeys.pharmacy.medicinesList(normalized),
+    placeholderData: (previousData, previousQuery) =>
+      keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "pharmacy" && key[1] === "medicines" && key[2] === "list"),
     queryFn: () => fetchMedicinesList(normalized),
   });
 }
@@ -272,6 +319,8 @@ export function useDispensingHistoryQuery(params: {
   };
   return useQuery({
     queryKey: queryKeys.pharmacy.dispensingHistory(normalized),
+    placeholderData: (previousData, previousQuery) =>
+      keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "pharmacy" && key[1] === "dispensing" && key[2] === "history"),
     queryFn: () =>
       fetchJson<{ data: DispensingRecord[]; pagination?: ApiPagination }>(
         `/api/v1/pharmacy/dispensing/history?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,

@@ -174,7 +174,9 @@ export function DispensingControl() {
     limit: DISPENSING_PAGE_SIZE,
     pages: 1,
   };
-  const loading = historyQuery.isLoading || historyQuery.isFetching;
+  const dispensingTableLoading = historyQuery.isLoading;
+  const dispensingTableRefreshing =
+    historyQuery.isFetching && !historyQuery.isLoading && Boolean(historyQuery.data);
 
   const medicinesQuery = useMedicinesQuery();
   const medicines = medicinesQuery.data?.data ?? [];
@@ -697,13 +699,14 @@ export function DispensingControl() {
             pageSize={DISPENSING_PAGE_SIZE}
             searchable
             manualPagination
-            currentPage={dispensingPagination.page || historyPage}
+            currentPage={historyPage}
             totalPages={dispensingPagination.pages || 1}
             totalItems={dispensingPagination.total || tableRows.length}
             onPageChange={(page) => setHistoryPage(page)}
             searchValue={searchTerm}
             onSearchChange={setSearchTerm}
-            isLoading={loading}
+            isLoading={dispensingTableLoading}
+            isRefreshing={dispensingTableRefreshing}
           />
         </CardContent>
       </Card>

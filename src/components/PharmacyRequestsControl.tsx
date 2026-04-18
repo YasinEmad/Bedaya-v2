@@ -49,7 +49,9 @@ export function PharmacyRequestsControl() {
     limit: REQUESTS_FETCH_LIMIT,
   });
   const medicines = medicinesQuery.data?.data ?? [];
-  const loading = medicinesQuery.isLoading || medicinesQuery.isFetching;
+  const requestsTableLoading = medicinesQuery.isLoading;
+  const requestsTableRefreshing =
+    medicinesQuery.isFetching && !medicinesQuery.isLoading && Boolean(medicinesQuery.data);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isMutating, setIsMutating] = useState(false);
@@ -350,7 +352,8 @@ export function PharmacyRequestsControl() {
             searchPlaceholder="Search unlisted medicines..."
             searchValue={searchTerm}
             onSearchChange={setSearchTerm}
-            isLoading={loading}
+            isLoading={requestsTableLoading}
+            isRefreshing={requestsTableRefreshing}
           />
         </CardContent>
       </Card>
