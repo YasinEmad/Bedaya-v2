@@ -47,6 +47,12 @@ interface AddPatientToClinicFormProps {
   allowedPatientIds?: string[];
 }
 
+/** Cache shape for `useClinicDiagnosesQuery` / optimistic diagnosis updates */
+type ClinicDiagnosesQueryData = { data: string[] };
+
+/** Cache shape for `useMedicinesQuery` / optimistic medicine-by-name updates */
+type PharmacyMedicinesQueryData = { success: boolean; data: Medicine[] };
+
 export function AddPatientToClinicForm({
     open,
     onOpenChange,
@@ -64,22 +70,23 @@ export function AddPatientToClinicForm({
     const medicinesQuery = useMedicinesQuery({ enabled: open });
     const diagnosesQuery = useClinicDiagnosesQuery(clinicType, open);
 
-    const adultPatients = adultQ.data?.data ?? [];
-    const pediatricPatients = pedQ.data?.data ?? [];
-    const medicines = medicinesQuery.data?.data ?? [];
-
     const saveDiagnosisMutation = useMutation({
       mutationFn: (value: string) => saveClinicDiagnosisApi(clinicType, value),
       onMutate: async (value) => {
         await queryClient.cancelQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
-        const prev = queryClient.getQueryData<{ data: string[] }>(
+        const prev = queryClient.getQueryData<ClinicDiagnosesQueryData>(
           queryKeys.clinicCatalog.diagnoses(clinicType),
         );
-        queryClient.setQueryData(queryKeys.clinicCatalog.diagnoses(clinicType), (old) => {
-          const list = old?.data ?? [];
-          if (list.some((x) => x.toLowerCase() === value.toLowerCase())) return old ?? { data: list };
-          return { data: [...list, value].sort((a, b) => a.localeCompare(b)) };
-        });
+        queryClient.setQueryData<ClinicDiagnosesQueryData>(
+          queryKeys.clinicCatalog.diagnoses(clinicType),
+          (old) => {
+            const list = old?.data ?? [];
+            if (list.some((x: string) => x.toLowerCase() === value.toLowerCase())) {
+              return old ?? { data: list };
+            }
+            return { data: [...list, value].sort((a, b) => a.localeCompare(b)) };
+          },
+        );
         return { prev };
       },
       onError: (_e, _v, ctx) => {
@@ -96,11 +103,9 @@ export function AddPatientToClinicForm({
       mutationFn: (name: string) => createMedicineByNameApi({ name }),
       onMutate: async (name) => {
         await queryClient.cancelQueries({ queryKey: queryKeys.pharmacy.medicines });
-        const prev = queryClient.getQueryData<{ success: boolean; data: Medicine[] }>(
-          queryKeys.pharmacy.medicines,
-        );
+        const prev = queryClient.getQueryData<PharmacyMedicinesQueryData>(queryKeys.pharmacy.medicines);
         const tempId = `temp-medicine-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        queryClient.setQueryData(queryKeys.pharmacy.medicines, (old) => {
+        queryClient.setQueryData<PharmacyMedicinesQueryData>(queryKeys.pharmacy.medicines, (old) => {
           const data = old?.data ?? [];
           const optimistic: Medicine = {
             _id: tempId,
@@ -116,11 +121,11 @@ export function AddPatientToClinicForm({
       },
       onSuccess: (response, _name, ctx) => {
         if (!ctx?.tempId) return;
-        queryClient.setQueryData(queryKeys.pharmacy.medicines, (old) => {
+        queryClient.setQueryData<PharmacyMedicinesQueryData>(queryKeys.pharmacy.medicines, (old) => {
           if (!old?.data) return old;
           return {
             ...old,
-            data: old.data.map((m) => (m._id === ctx.tempId ? response.data : m)),
+            data: old.data.map((m: Medicine) => (m._id === ctx.tempId ? response.data : m)),
           };
         });
         void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.medicines });
@@ -134,6 +139,8 @@ export function AddPatientToClinicForm({
     });
 
     const patientOptions = useMemo(() => {
+        const adultPatients = adultQ.data?.data ?? [];
+        const pediatricPatients = pedQ.data?.data ?? [];
         const all = [
             ...adultPatients.map((p) => ({
                 id: p._id,
@@ -151,7 +158,7 @@ export function AddPatientToClinicForm({
             return all.filter((o) => allowed.has(o.id));
         }
         return all;
-    }, [adultPatients, pediatricPatients, mode, allowedPatientIds]);
+    }, [adultQ.data, pedQ.data, mode, allowedPatientIds]);
 
     const [selectedPatientId, setSelectedPatientId] = useState("");
     const [diagnosisSearch, setDiagnosisSearch] = useState("");
@@ -227,11 +234,12 @@ export function AddPatientToClinicForm({
     const availableDiagnoses =
         catalogDiagnoses.length > 0 ? catalogDiagnoses : DEFAULT_CLINIC_DIAGNOSES;
     const availableTreatments = useMemo(() => {
+        const medicines = medicinesQuery.data?.data ?? [];
         const names = medicines
             .map((medicine) => String(medicine.name || "").trim())
             .filter(Boolean);
         return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
-    }, [medicines]);
+    }, [medicinesQuery.data]);
 
     const addDiagnosis = (diagnosis: string) => {
         if (!selectedDiagnoses.some((item) => item.toLowerCase() === diagnosis.toLowerCase())) {
