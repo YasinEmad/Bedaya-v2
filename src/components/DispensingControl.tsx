@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
@@ -19,21 +20,21 @@ import { Search, Plus, Loader2, X, Pencil, Trash2 } from "lucide-react";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import type { Medicine } from "../lib/types/domain";
 import {
-  fetchDispensingHistory,
-  fetchMedicines,
-  dispenseMedicine,
-  updateDispensing,
-  deleteDispensing,
-  type Medicine,
-} from "../store/slices/pharmacySlice";
+  deleteDispensingApi,
+  dispenseMedicineApi,
+  updateDispensingApi,
+} from "../lib/pharmacyApi";
 import {
-  fetchAdultPatients,
-  fetchPediatricPatients,
-} from "../store/slices/patientsSlice";
+  queryKeys,
+  useAdultPatientsQuery,
+  useDispensingHistoryQuery,
+  useMedicinesQuery,
+  usePediatricPatientsQuery,
+} from "../lib/queries";
 import { resolvePatientCode } from "../utils/patientDisplay";
 
 type MedLine = {
@@ -141,14 +142,8 @@ function DispensingKindField({
 }
 
 export function DispensingControl() {
-  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const canEdit = useCanEdit();
-  const { dispensingHistory, dispensingPagination, medicines, loading } = useAppSelector(
-    (s) => s.pharmacy
-  );
-  const { adultPatients, pediatricPatients } = useAppSelector(
-    (s) => s.patients
-  );
 
   const [isDispenseDialogOpen, setIsDispenseDialogOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
@@ -167,23 +162,31 @@ export function DispensingControl() {
 
   const DISPENSING_PAGE_SIZE = 10;
 
-  useEffect(() => {
-    dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }));
-  }, [dispatch, historyPage, searchTerm]);
+  const historyQuery = useDispensingHistoryQuery({
+    page: historyPage,
+    limit: DISPENSING_PAGE_SIZE,
+    search: searchTerm,
+  });
+  const dispensingHistory = historyQuery.data?.data ?? [];
+  const dispensingPagination = historyQuery.data?.pagination ?? {
+    total: 0,
+    page: historyPage,
+    limit: DISPENSING_PAGE_SIZE,
+    pages: 1,
+  };
+  const loading = historyQuery.isLoading || historyQuery.isFetching;
+
+  const medicinesQuery = useMedicinesQuery();
+  const medicines = medicinesQuery.data?.data ?? [];
+
+  const adultPatientsQ = useAdultPatientsQuery({ page: 1, limit: 500, search: "" });
+  const pedPatientsQ = usePediatricPatientsQuery({ page: 1, limit: 500, search: "" });
+  const adultPatients = adultPatientsQ.data?.data ?? [];
+  const pediatricPatients = pedPatientsQ.data?.data ?? [];
 
   useEffect(() => {
     setHistoryPage(1);
   }, [searchTerm]);
-
-  useEffect(() => {
-    dispatch(fetchMedicines());
-  }, [dispatch]);
-
-  useEffect(() => {
-    if (!isDispenseDialogOpen) return;
-    dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-    dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-  }, [dispatch, isDispenseDialogOpen]);
 
   useEffect(() => {
     if (!isDispenseDialogOpen) {
@@ -273,14 +276,12 @@ export function DispensingControl() {
         };
       });
       await runWithToast(async () => {
-        await dispatch(
-          dispenseMedicine({
-            patientId: selectedPatientId,
-            patientName,
-            patientCode: selectedPatient?.patientCode,
-            lines,
-          })
-        ).unwrap();
+        await dispenseMedicineApi({
+          patientId: selectedPatientId,
+          patientName,
+          patientCode: selectedPatient?.patientCode,
+          lines,
+        });
       }, {
         loading: "Dispensing medicines...",
         success: "Dispensed",
@@ -297,8 +298,8 @@ export function DispensingControl() {
           showKindSuggestions: false,
         },
       ]);
-      dispatch(fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }));
-      dispatch(fetchMedicines());
+      void queryClient.invalidateQueries({ queryKey: ["pharmacy", "dispensing"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.medicines });
     } catch {
       // toast handled by helper
     } finally {
@@ -326,17 +327,9 @@ export function DispensingControl() {
       setIsMutating(true);
       await runWithToast(
         async () => {
-          await dispatch(
-            updateDispensing({
-              dispensingId,
-              quantity,
-              notes: notes ?? undefined,
-            }),
-          ).unwrap();
-          await dispatch(
-            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }),
-          ).unwrap();
-          await dispatch(fetchMedicines()).unwrap();
+          await updateDispensingApi(dispensingId, quantity, notes ?? undefined);
+          void queryClient.invalidateQueries({ queryKey: ["pharmacy", "dispensing"] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.medicines });
         },
         {
           loading: "Updating dispensing...",
@@ -360,11 +353,9 @@ export function DispensingControl() {
       setIsMutating(true);
       await runWithToast(
         async () => {
-          await dispatch(deleteDispensing(dispensingId)).unwrap();
-          await dispatch(
-            fetchDispensingHistory({ page: historyPage, limit: DISPENSING_PAGE_SIZE, search: searchTerm }),
-          ).unwrap();
-          await dispatch(fetchMedicines()).unwrap();
+          await deleteDispensingApi(dispensingId);
+          void queryClient.invalidateQueries({ queryKey: ["pharmacy", "dispensing"] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.medicines });
         },
         {
           loading: "Removing dispensing...",

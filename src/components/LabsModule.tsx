@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
-import { fetchRecentLabTests, fetchLabStatistics } from "../store/slices/labsSlice";
-import { fetchAdultPatients, fetchPediatricPatients } from "../store/slices/patientsSlice";
+import {
+  useAdultPatientsQuery,
+  usePediatricPatientsQuery,
+  useRecentLabTestsQuery,
+} from "../lib/queries";
+import type { LabTest } from "../lib/types/domain";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
@@ -28,8 +31,6 @@ import { BloodLabsModule } from "./BloodLabsModule";
 import { AddCrUreaPatientDialog } from "./AddCrUreaPatientDialog";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
-import type { LabTest } from "../store/slices/labsSlice";
-
 interface LabsModuleProps {
     activeLabSection?: string; // e.g., "labs", "labs-blood", "labs-urine"
 }
@@ -37,25 +38,23 @@ interface LabsModuleProps {
 type LabStatusType = "in" | "out" | null;
 
 export function LabsModule({ activeLabSection }: LabsModuleProps) {
-    const dispatch = useAppDispatch();
     const canEdit = useCanEdit();
-    const { recentTests, recentTestsPagination, loading: labsLoading } = useAppSelector((s) => s.labs);
-    const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
     const [labsPage, setLabsPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState("");
     const LABS_PAGE_SIZE = 10;
 
-    useEffect(() => {
-        dispatch(fetchRecentLabTests({ page: labsPage, limit: LABS_PAGE_SIZE, search: searchTerm }));
-    }, [dispatch, labsPage, searchTerm]);
+    const recentLabsQuery = useRecentLabTestsQuery({
+      page: labsPage,
+      limit: LABS_PAGE_SIZE,
+      search: searchTerm,
+    });
+    const recentTests = recentLabsQuery.data?.data ?? [];
+    const recentTestsPagination = recentLabsQuery.data?.pagination;
+    const labsLoading = recentLabsQuery.isLoading || recentLabsQuery.isFetching;
 
     useEffect(() => {
         setLabsPage(1);
     }, [searchTerm]);
-
-    useEffect(() => {
-        dispatch(fetchLabStatistics());
-    }, [dispatch]);
 
     // Hooks must run unconditionally — do not place early returns above local state/memo.
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -67,6 +66,21 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const [stoolStatus, setStoolStatus] = useState<LabStatusType>(null);
     const [crUreaStatus, setCrUreaStatus] = useState<LabStatusType>(null);
     const [selectedCrUreaTest, setSelectedCrUreaTest] = useState<LabTest | null>(null);
+
+    const adultPatientsQ = useAdultPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isDialogOpen,
+    });
+    const pedPatientsQ = usePediatricPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isDialogOpen,
+    });
+    const adultPatients = adultPatientsQ.data?.data ?? [];
+    const pediatricPatients = pedPatientsQ.data?.data ?? [];
 
     const patients = useMemo(() => {
         const map = new Map<
@@ -132,12 +146,6 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         ],
         [adultPatients, pediatricPatients]
     );
-
-    useEffect(() => {
-        if (!isDialogOpen) return;
-        dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-        dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-    }, [isDialogOpen, dispatch]);
 
     // Route to specific lab modules based on activeLabSection
     if (activeLabSection === "labs-blood") {
@@ -351,9 +359,9 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         searchable
                         manualPagination
                         pageSize={LABS_PAGE_SIZE}
-                        currentPage={recentTestsPagination.page || labsPage}
-                        totalPages={recentTestsPagination.pages || 1}
-                        totalItems={recentTestsPagination.total || filteredPatients.length}
+                        currentPage={recentTestsPagination?.page ?? labsPage}
+                        totalPages={recentTestsPagination?.pages ?? 1}
+                        totalItems={recentTestsPagination?.total ?? filteredPatients.length}
                         onPageChange={(page) => setLabsPage(page)}
                         searchValue={searchTerm}
                         onSearchChange={setSearchTerm}

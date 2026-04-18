@@ -1,18 +1,17 @@
 import { useEffect, useRef } from 'react';
-import { useAppDispatch } from '../store/hooks';
-import { refreshSession } from '../store/slices/authSlice';
+import { useAuthSession } from "../lib/auth";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Calls POST /auth/refresh once per day while the app is open; also on tab focus if stale. */
 export function useDailyTokenRefresh() {
-  const dispatch = useAppDispatch();
+  const { refreshSession } = useAuthSession();
   const lastRefreshRef = useRef<number>(Date.now());
 
   useEffect(() => {
     const run = () => {
       lastRefreshRef.current = Date.now();
-      void dispatch(refreshSession());
+      void refreshSession();
     };
 
     const interval = window.setInterval(run, DAY_MS);
@@ -29,5 +28,5 @@ export function useDailyTokenRefresh() {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [dispatch]);
+  }, [refreshSession]);
 }

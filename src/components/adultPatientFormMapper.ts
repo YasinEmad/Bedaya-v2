@@ -1,4 +1,4 @@
-import type { AdultPatient } from "../store/slices/patientsSlice";
+import type { AdultPatient } from "../lib/types/domain";
 
 /** Default empty state — must match AddAdultPatientForm FormData defaults */
 export function getDefaultAdultFormData() {

@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { initializeAuth, logout } from '../store/slices/authSlice';
 import { setUnauthorizedHandler } from '../lib/api';
 import { RealtimeSync } from '../RealtimeSync';
 import { useDailyTokenRefresh } from '../hooks/useDailyTokenRefresh';
 import App from '../App';
 import { LoginPage } from './LoginPage';
+import { useAuthSession } from "../lib/auth";
 
 function AuthenticatedShell() {
   useDailyTokenRefresh();
@@ -20,24 +19,23 @@ function AuthenticatedShell() {
 }
 
 function AppGateInner() {
-  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const status = useAppSelector((s) => s.auth.status);
+  const { status, initializeAuth, logout } = useAuthSession();
 
   useEffect(() => {
-    void dispatch(initializeAuth());
-  }, [dispatch]);
+    void initializeAuth();
+  }, [initializeAuth]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      void dispatch(logout()).then(() => {
+      void logout().then(() => {
         navigate('/login', { replace: true });
       });
     });
     return () => {
-      setUnauthorizedHandler(() => {});
+      setUnauthorizedHandler(() => undefined);
     };
-  }, [dispatch, navigate]);
+  }, [logout, navigate]);
 
   if (status === 'loading') {
     return (

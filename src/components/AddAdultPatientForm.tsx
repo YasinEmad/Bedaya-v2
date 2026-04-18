@@ -3,8 +3,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getDefaultAdultFormData } from "./adultPatientFormMapper";
 import { adultPatientFormSchema, type AdultPatientFormData } from "../lib/adultPatientFormSchema";
-import { addAdultComplaint, fetchAdultComplaints, saveAdultComplaint } from "../store/slices/commonSlice";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiFetchJson } from "../lib/api";
+import { queryKeys, useAdultComplaintsQuery } from "../lib/queries";
+import { DEFAULT_ADULT_COMPLAINTS } from "../constants/commonFormDefaults";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -33,8 +35,36 @@ interface AddAdultPatientFormProps {
 }
 
 export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData, isSubmitting = false }: AddAdultPatientFormProps) {
-  const dispatch = useAppDispatch();
-  const adultComplaints = useAppSelector((state) => state.common.adultComplaints);
+  const queryClient = useQueryClient();
+  const complaintsQuery = useAdultComplaintsQuery();
+  const adultComplaints = complaintsQuery.data ?? DEFAULT_ADULT_COMPLAINTS;
+
+  const saveNewComplaintMutation = useMutation({
+    mutationFn: (complaint: string) =>
+      apiFetchJson<{ data: string }>("/api/v1/common/complaints/adult", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ complaint }),
+      }),
+    onMutate: async (complaint) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.common.adultComplaints });
+      const prev = queryClient.getQueryData<string[]>(queryKeys.common.adultComplaints);
+      queryClient.setQueryData(queryKeys.common.adultComplaints, (old: string[] | undefined) => {
+        const base = old ?? DEFAULT_ADULT_COMPLAINTS;
+        if (base.some((c) => c.toLowerCase() === complaint.toLowerCase())) return base;
+        return [...base, complaint];
+      });
+      return { prev };
+    },
+    onError: (_e, _c, ctx) => {
+      if (ctx?.prev !== undefined) {
+        queryClient.setQueryData(queryKeys.common.adultComplaints, ctx.prev);
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.common.adultComplaints });
+    },
+  });
   const {
     register,
     handleSubmit: rhfSubmit,
@@ -48,10 +78,6 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
   });
 
   const formData = watch();
-
-  useEffect(() => {
-    dispatch(fetchAdultComplaints());
-  }, [dispatch]);
 
   useEffect(() => {
     if (!open) return;
@@ -170,8 +196,7 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
         (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
       );
       if (!existsInDefaults) {
-        dispatch(addAdultComplaint(normalizedComplaint));
-        dispatch(saveAdultComplaint(normalizedComplaint));
+        saveNewComplaintMutation.mutate(normalizedComplaint);
       }
     }
     setComplaintSearch("");
@@ -641,7 +666,7 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                           onClick={() => addComplaint(normalizedComplaintSearch)}
                           className="w-full px-3 py-2 text-left hover:bg-slate-50 cursor-pointer text-sm border-b border-slate-100"
                         >
-                          Add "{normalizedComplaintSearch}"
+                          Add {"\""}{normalizedComplaintSearch}{"\""}
                         </button>
                       )}
                       {filteredComplaints.map(complaint => (

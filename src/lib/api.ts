@@ -50,7 +50,7 @@ export async function apiFetch(input: string | URL, init: RequestInit = {}): Pro
     return fetch(url, { ...init, headers, credentials: 'include' });
   };
 
-  let token = getAccessToken();
+  const token = getAccessToken();
   let res = await doFetch(token);
 
   if (res.status === 401 && shouldRetryAuth(url)) {

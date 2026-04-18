@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -25,18 +26,12 @@ import {
 } from "@ui/select";
 import { Plus, PackageCheck, X } from "lucide-react";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
 import { apiFetch } from "../lib/api";
-import {
-  addKind,
-  createMedicineByName,
-  fetchMedicines,
-  type CreateKindData,
-  type Medicine,
-  type MedicineType,
-} from "../store/slices/pharmacySlice";
+import { addKindApi, createMedicineByNameApi, fetchMedicinesList } from "../lib/pharmacyApi";
+import { queryKeys, usePharmacyMedicinesListQuery } from "../lib/queries";
+import type { CreateKindData, Medicine, MedicineType } from "../lib/types/domain";
 
 const REQUEST_BARCODE_PREFIX = "PENDING-";
 const REQUESTS_FETCH_LIMIT = 200;
@@ -46,9 +41,15 @@ function isPendingMedicine(medicine: Medicine): boolean {
 }
 
 export function PharmacyRequestsControl() {
-  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const canEdit = useCanEdit();
-  const { medicines, loading } = useAppSelector((s) => s.pharmacy);
+  const medicinesQuery = usePharmacyMedicinesListQuery({
+    search: "",
+    page: 1,
+    limit: REQUESTS_FETCH_LIMIT,
+  });
+  const medicines = medicinesQuery.data?.data ?? [];
+  const loading = medicinesQuery.isLoading || medicinesQuery.isFetching;
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isMutating, setIsMutating] = useState(false);
@@ -69,10 +70,6 @@ export function PharmacyRequestsControl() {
     freeSample: false,
   });
 
-  useEffect(() => {
-    dispatch(fetchMedicines({ search: "", page: 1, limit: REQUESTS_FETCH_LIMIT }));
-  }, [dispatch]);
-
   const pendingMedicines = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     const pending = medicines.filter(isPendingMedicine);
@@ -90,10 +87,13 @@ export function PharmacyRequestsControl() {
   }, [medicines, searchTerm]);
 
   const refreshMedicines = async (): Promise<Medicine[]> => {
-    const payload = await dispatch(
-      fetchMedicines({ search: "", page: 1, limit: REQUESTS_FETCH_LIMIT })
-    ).unwrap();
-    return Array.isArray(payload?.data) ? (payload.data as Medicine[]) : [];
+    await queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.medicinesList({
+      search: "",
+      page: 1,
+      limit: REQUESTS_FETCH_LIMIT,
+    }) });
+    const r = await fetchMedicinesList({ search: "", page: 1, limit: REQUESTS_FETCH_LIMIT });
+    return r.data;
   };
 
   const handleCreateRequest = async (e: React.FormEvent) => {
@@ -105,7 +105,7 @@ export function PharmacyRequestsControl() {
     }
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(createMedicineByName({ name: normalized })).unwrap(), {
+      await runWithToast(() => createMedicineByNameApi({ name: normalized }), {
         loading: "Creating unlisted medicine...",
         success: "Unlisted medicine saved",
         error: "Failed to create unlisted medicine",
@@ -222,7 +222,7 @@ export function PharmacyRequestsControl() {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(addKind({ medicineId: movingMedicine._id, kindData: kindForm })).unwrap(),
+        () => addKindApi(movingMedicine._id, kindForm),
         {
           loading: "Adding kind...",
           success: "Kind added successfully",

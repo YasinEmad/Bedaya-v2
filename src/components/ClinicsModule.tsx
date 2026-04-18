@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
@@ -24,18 +25,17 @@ import {
   Settings2,
 } from "lucide-react";
 import { Button } from "@ui/button";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import type { ClinicVisit } from "../lib/types/domain";
+import { createClinicVisitApi, deleteClinicVisitApi, updateClinicVisitApi } from "../lib/clinicsApi";
 import {
-  fetchClinicStatistics,
-  fetchClinicVisitsByType,
-  createClinicVisit,
-  deleteClinicVisit,
-  updateClinicVisit,
-  type ClinicVisit,
-} from "../store/slices/clinicsSlice";
-import { fetchAdultPatients, fetchPediatricPatients } from "../store/slices/patientsSlice";
+  queryKeys,
+  useAdultPatientsQuery,
+  useClinicStatisticsQuery,
+  useClinicVisitsByTypeQuery,
+  usePediatricPatientsQuery,
+} from "../lib/queries";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
 
@@ -126,10 +126,27 @@ const CLINIC_TYPE_TO_REFERRAL_KEY: Record<ClinicVisit["clinicType"], string> = {
 };
 
 export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
-  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const canEdit = useCanEdit();
-  const { statistics, clinicVisits, clinicVisitsPagination, loading } = useAppSelector((s) => s.clinics);
-  const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
+  const statsQuery = useClinicStatisticsQuery();
+  const statistics = statsQuery.data?.data;
+
+  const patientsEnabled = isClinicType(activeClinic);
+  const adultPatientsQ = useAdultPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: patientsEnabled,
+  });
+  const pedPatientsQ = usePediatricPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: patientsEnabled,
+  });
+  const adultPatients = adultPatientsQ.data?.data ?? [];
+  const pediatricPatients = pedPatientsQ.data?.data ?? [];
+
   const [isAddPatientFormOpen, setIsAddPatientFormOpen] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
   const [clinicPage, setClinicPage] = useState(1);
@@ -141,31 +158,21 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const CLINIC_PAGE_SIZE = 10;
 
   useEffect(() => {
-    dispatch(fetchClinicStatistics());
-  }, [dispatch]);
-
-  useEffect(() => {
-    if (!isAddPatientFormOpen) return;
-    dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-    dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-  }, [dispatch, isAddPatientFormOpen]);
-
-  useEffect(() => {
     setClinicPage(1);
   }, [activeClinic, searchTerm]);
 
-  useEffect(() => {
-    if (isClinicType(activeClinic)) {
-      dispatch(
-        fetchClinicVisitsByType({
-          clinicType: activeClinic,
-          page: clinicPage,
-          limit: CLINIC_PAGE_SIZE,
-          search: searchTerm,
-        }),
-      );
-    }
-  }, [activeClinic, clinicPage, dispatch, searchTerm]);
+  const visitsQuery = useClinicVisitsByTypeQuery(
+    isClinicType(activeClinic) ? activeClinic : null,
+    { page: clinicPage, limit: CLINIC_PAGE_SIZE, search: searchTerm },
+  );
+  const clinicVisits = visitsQuery.data?.data ?? [];
+  const clinicVisitsPagination = visitsQuery.data?.pagination ?? {
+    total: 0,
+    page: clinicPage,
+    limit: CLINIC_PAGE_SIZE,
+    pages: 1,
+  };
+  const loading = visitsQuery.isLoading || visitsQuery.isFetching;
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 
@@ -305,16 +312,11 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       if (editingVisit) {
         await runWithToast(
           () =>
-            dispatch(
-              updateClinicVisit({
-                id: editingVisit._id,
-                visitData: {
-                  diagnosis: data.selectedDiagnoses,
-                  treatment: data.selectedTreatments,
-                  patientName: data.patientName,
-                },
-              }),
-            ).unwrap(),
+            updateClinicVisitApi(editingVisit._id, {
+              diagnosis: data.selectedDiagnoses,
+              treatment: data.selectedTreatments,
+              patientName: data.patientName,
+            }),
           {
             loading: "Updating clinic visit...",
             success: `Visit updated — ${data.patientName}`,
@@ -324,19 +326,17 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       } else {
         await runWithToast(
           () =>
-            dispatch(
-              createClinicVisit({
-                patientId: data.patientId,
-                patientName: data.patientName,
-                patientCode: p?.patientCode,
-                clinicType: selectedClinic.id,
-                diagnosis: data.selectedDiagnoses,
-                treatment: data.selectedTreatments,
-                doctorName: "—",
-                status: "completed",
-                visitDate: new Date().toISOString(),
-              }),
-            ).unwrap(),
+            createClinicVisitApi({
+              patientId: data.patientId,
+              patientName: data.patientName,
+              patientCode: p?.patientCode,
+              clinicType: selectedClinic.id,
+              diagnosis: data.selectedDiagnoses,
+              treatment: data.selectedTreatments,
+              doctorName: "—",
+              status: "completed",
+              visitDate: new Date().toISOString(),
+            }),
           {
             loading: "Recording clinic visit...",
             success: `Visit recorded — ${data.patientName}`,
@@ -346,19 +346,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       }
       setIsAddPatientFormOpen(false);
       setEditingVisit(null);
-      // Refresh clinic statistics
-      dispatch(fetchClinicStatistics());
-      // Re-fetch visits after brief delay to ensure persistence
-      setTimeout(() => {
-        dispatch(
-          fetchClinicVisitsByType({
-            clinicType: selectedClinic.id,
-            page: clinicPage,
-            limit: CLINIC_PAGE_SIZE,
-            search: searchTerm,
-          }),
-        );
-      }, 800);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clinics.statistics });
+      void queryClient.invalidateQueries({ queryKey: ["clinics", "visits", selectedClinic.id] });
     } catch {
       // toast handled by helper
     } finally {
@@ -404,7 +393,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(deleteClinicVisit(visitId)).unwrap(),
+        () => deleteClinicVisitApi(visitId),
         {
           loading: "Deleting clinic visit...",
           success: "Visit deleted",
@@ -412,15 +401,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
         },
       );
       if (selectedClinic) {
-        dispatch(fetchClinicStatistics());
-        dispatch(
-          fetchClinicVisitsByType({
-            clinicType: selectedClinic.id,
-            page: clinicPage,
-            limit: CLINIC_PAGE_SIZE,
-            search: searchTerm,
-          }),
-        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.clinics.statistics });
+        void queryClient.invalidateQueries({ queryKey: ["clinics", "visits", selectedClinic.id] });
       }
     } catch {
       // toast handled by helper

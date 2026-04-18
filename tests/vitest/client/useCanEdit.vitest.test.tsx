@@ -1,49 +1,51 @@
-import React from 'react';
-import { describe, expect, it } from 'vitest';
-import { Provider } from 'react-redux';
-import { configureStore } from '@reduxjs/toolkit';
-import { renderHook } from '@testing-library/react';
-import authReducer from '../../../src/store/slices/authSlice';
-import { useCanEdit } from '../../../src/hooks/useCanEdit';
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import * as auth from "../../../src/lib/auth";
+import type { AuthUser } from "../../../src/lib/types/domain";
+import { useCanEdit } from "../../../src/hooks/useCanEdit";
 
-function buildStore(user: { isGuest?: boolean } | null) {
-  const store = configureStore({
-    reducer: { auth: authReducer },
+vi.mock("../../../src/lib/auth", () => ({
+  useAuthSession: vi.fn(),
+}));
+
+const baseUser: AuthUser = {
+  _id: "u1",
+  email: "user@test.com",
+  displayName: "User",
+  clinicRoles: [],
+  isAdmin: false,
+  createdAt: "",
+  updatedAt: "",
+};
+
+function mockAuthSession(user: AuthUser | null) {
+  vi.mocked(auth.useAuthSession).mockReturnValue({
+    user,
+    status: user ? "authenticated" : "unauthenticated",
+    error: null,
+    clearError: vi.fn(),
+    initializeAuth: vi.fn(),
+    login: vi.fn(),
+    bootstrap: vi.fn(),
+    refreshSession: vi.fn(),
+    logout: vi.fn(),
   });
-  store.dispatch({
-    type: 'auth/setUser',
-    payload: user
-      ? {
-          _id: 'u1',
-          email: 'user@test.com',
-          displayName: 'User',
-          clinicRoles: [],
-          isAdmin: false,
-          createdAt: '',
-          updatedAt: '',
-          ...user,
-        }
-      : null,
-  });
-  return store;
 }
 
-describe('useCanEdit (Node/Vitest)', () => {
-  it('returns true for non-guest users', () => {
-    const store = buildStore({ isGuest: false });
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-    const { result } = renderHook(() => useCanEdit(), { wrapper });
+describe("useCanEdit (Node/Vitest)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns true for non-guest users", () => {
+    mockAuthSession({ ...baseUser, isGuest: false });
+    const { result } = renderHook(() => useCanEdit());
     expect(result.current).toBe(true);
   });
 
-  it('returns false for guest users', () => {
-    const store = buildStore({ isGuest: true });
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-    const { result } = renderHook(() => useCanEdit(), { wrapper });
+  it("returns false for guest users", () => {
+    mockAuthSession({ ...baseUser, isGuest: true });
+    const { result } = renderHook(() => useCanEdit());
     expect(result.current).toBe(false);
   });
 });

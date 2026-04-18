@@ -1,7 +1,7 @@
-import { useAppSelector } from '../store/hooks';
+import { useAuthSession } from "../lib/auth";
 
 /** False for guest users (view-only). True for staff and admins. */
 export function useCanEdit(): boolean {
-  const user = useAppSelector((s) => s.auth.user);
+  const { user } = useAuthSession();
   return Boolean(user && !user.isGuest);
 }

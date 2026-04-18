@@ -1,22 +1,19 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, X } from "lucide-react";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
-import type { LabTest } from "../store/slices/labsSlice";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { LabTest } from "../lib/types/domain";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
-  fetchRecentLabTests,
-  fetchLabStatistics,
-  createLabTest,
-  updateLabTest,
-} from "../store/slices/labsSlice";
-import {
-  fetchAdultPatients,
-  fetchPediatricPatients,
-} from "../store/slices/patientsSlice";
+  queryKeys,
+  useAdultPatientsQuery,
+  usePediatricPatientsQuery,
+  useRecentLabTestsQuery,
+} from "../lib/queries";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
@@ -55,16 +52,16 @@ const stoolOdours = ["Normal", "Foul", "Pungent"];
 const stoolWBCsRBCsOptions = ["0-10/HPF", "0-5/HPF", "Present", "Absent"];
 
 export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
-    const dispatch = useAppDispatch();
+    const queryClient = useQueryClient();
     const canEdit = useCanEdit();
-    const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
-    const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
     const [searchTerm, setSearchTerm] = useState("");
-
-    useEffect(() => {
-        dispatch(fetchRecentLabTests({ search: searchTerm }));
-        dispatch(fetchLabStatistics());
-    }, [dispatch, searchTerm]);
+    const recentLabsQuery = useRecentLabTestsQuery({
+      page: 1,
+      limit: 500,
+      search: searchTerm,
+    });
+    const recentTests = recentLabsQuery.data?.data ?? [];
+    const labsLoading = recentLabsQuery.isLoading || recentLabsQuery.isFetching;
 
     const patientOptions = useMemo(
         () => [
@@ -106,11 +103,20 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
 
     // Stool Test Dialog States
     const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
-    useEffect(() => {
-        if (!isStoolDialogOpen) return;
-        dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-        dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-    }, [dispatch, isStoolDialogOpen]);
+    const adultPatientsQ = useAdultPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isStoolDialogOpen,
+    });
+    const pedPatientsQ = usePediatricPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isStoolDialogOpen,
+    });
+    const adultPatients = adultPatientsQ.data?.data ?? [];
+    const pediatricPatients = pedPatientsQ.data?.data ?? [];
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingTestId, setEditingTestId] = useState<string | null>(null);
@@ -156,31 +162,28 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                 (x) => x._id === stoolPatientId
             );
             await runWithToast(
-              () => dispatch(
+              () =>
                 editingTestId
-                  ? updateLabTest({
-                      id: editingTestId,
-                      testData: {
-                        patientId: stoolPatientId,
-                        patientName: stoolPatientName || "Patient",
-                        patientCode: p?.patientCode,
-                        status: "completed",
-                        stoolAnalysis: {
-                            color: stoolColor || undefined,
-                            consistency: stoolConsistency || undefined,
-                            mucus: stoolMucus === "Present",
-                            blood: stoolBlood === "Present" || stoolBlood === "+ve",
-                            parasites: [
-                                stoolFasciola,
-                                stoolSchMansoni,
-                                stoolAscaris,
-                            ]
-                                .filter(Boolean)
-                                .join(", ") || undefined,
-                        },
+                  ? updateLabTestApi(editingTestId, {
+                      patientId: stoolPatientId,
+                      patientName: stoolPatientName || "Patient",
+                      patientCode: p?.patientCode,
+                      status: "completed",
+                      stoolAnalysis: {
+                        color: stoolColor || undefined,
+                        consistency: stoolConsistency || undefined,
+                        mucus: stoolMucus === "Present",
+                        blood: stoolBlood === "Present" || stoolBlood === "+ve",
+                        parasites: [
+                            stoolFasciola,
+                            stoolSchMansoni,
+                            stoolAscaris,
+                        ]
+                            .filter(Boolean)
+                            .join(", ") || undefined,
                       },
                     })
-                  : createLabTest({
+                  : createLabTestApi({
                     patientId: stoolPatientId,
                     patientName: stoolPatientName || "Patient",
                     patientCode: p?.patientCode,
@@ -200,14 +203,14 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                             .join(", ") || undefined,
                     },
                 }),
-              ).unwrap(),
               {
                 loading: editingTestId ? "Updating stool lab..." : "Saving stool lab...",
                 success: editingTestId ? "Stool lab updated" : "Stool lab saved",
                 error: editingTestId ? "Failed to update" : "Failed to save",
               },
             );
-            dispatch(fetchRecentLabTests());
+            void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
         } catch {
             return;
         } finally {

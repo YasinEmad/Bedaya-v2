@@ -1,22 +1,19 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, X } from "lucide-react";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
-import type { LabTest } from "../store/slices/labsSlice";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { LabTest } from "../lib/types/domain";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
-  fetchRecentLabTests,
-  fetchLabStatistics,
-  createLabTest,
-  updateLabTest,
-} from "../store/slices/labsSlice";
-import {
-  fetchAdultPatients,
-  fetchPediatricPatients,
-} from "../store/slices/patientsSlice";
+  queryKeys,
+  useAdultPatientsQuery,
+  usePediatricPatientsQuery,
+  useRecentLabTestsQuery,
+} from "../lib/queries";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
@@ -69,16 +66,16 @@ const urineBacteriaOptions = ["Absent", "Few", "Moderate", "Many"];
 const urineYeastOptions = ["Absent", "Present"];
 
 export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
-  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const canEdit = useCanEdit();
-  const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
-  const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
   const [searchTerm, setSearchTerm] = useState("");
-
-  useEffect(() => {
-    dispatch(fetchRecentLabTests({ search: searchTerm }));
-    dispatch(fetchLabStatistics());
-  }, [dispatch, searchTerm]);
+  const recentLabsQuery = useRecentLabTestsQuery({
+    page: 1,
+    limit: 500,
+    search: searchTerm,
+  });
+  const recentTests = recentLabsQuery.data?.data ?? [];
+  const labsLoading = recentLabsQuery.isLoading || recentLabsQuery.isFetching;
 
   const patientOptions = useMemo(
     () => [
@@ -120,11 +117,20 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
 
   // Urine Test Dialog States
   const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
-  useEffect(() => {
-    if (!isUrineDialogOpen) return;
-    dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-    dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-  }, [dispatch, isUrineDialogOpen]);
+  const adultPatientsQ = useAdultPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: isUrineDialogOpen,
+  });
+  const pedPatientsQ = usePediatricPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: isUrineDialogOpen,
+  });
+  const adultPatients = adultPatientsQ.data?.data ?? [];
+  const pediatricPatients = pedPatientsQ.data?.data ?? [];
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingTestId, setEditingTestId] = useState<string | null>(null);
@@ -174,30 +180,27 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
         (x) => x._id === urinePatientId
       );
       await runWithToast(
-        () => dispatch(
+        () =>
         editingTestId
-          ? updateLabTest({
-              id: editingTestId,
-              testData: {
-                patientId: urinePatientId,
-                patientName: urinePatientName || "Patient",
-                patientCode: p?.patientCode,
-                status: "completed",
-                urineAnalysis: {
-                  color: urineColour || undefined,
-                  appearance: urineClarityState || undefined,
-                  specificGravity: Number.isFinite(sg) ? sg : undefined,
-                  pH: Number.isFinite(ph) ? ph : undefined,
-                  protein: urineProtein || undefined,
-                  glucose: urineGlucose || undefined,
-                  ketones: urineKetone || undefined,
-                  blood: urineBlood || undefined,
-                  WBC: Number.isFinite(wbc) ? wbc : undefined,
-                  RBC: Number.isFinite(rbc) ? rbc : undefined,
-                },
+          ? updateLabTestApi(editingTestId, {
+              patientId: urinePatientId,
+              patientName: urinePatientName || "Patient",
+              patientCode: p?.patientCode,
+              status: "completed",
+              urineAnalysis: {
+                color: urineColour || undefined,
+                appearance: urineClarityState || undefined,
+                specificGravity: Number.isFinite(sg) ? sg : undefined,
+                pH: Number.isFinite(ph) ? ph : undefined,
+                protein: urineProtein || undefined,
+                glucose: urineGlucose || undefined,
+                ketones: urineKetone || undefined,
+                blood: urineBlood || undefined,
+                WBC: Number.isFinite(wbc) ? wbc : undefined,
+                RBC: Number.isFinite(rbc) ? rbc : undefined,
               },
             })
-          : createLabTest({
+          : createLabTestApi({
           patientId: urinePatientId,
           patientName: urinePatientName || "Patient",
           patientCode: p?.patientCode,
@@ -216,13 +219,13 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
             RBC: Number.isFinite(rbc) ? rbc : undefined,
           },
         }),
-      ).unwrap(),
       {
         loading: editingTestId ? "Updating urine lab..." : "Saving urine lab...",
         success: editingTestId ? "Urine lab updated" : "Urine lab saved",
         error: editingTestId ? "Failed to update" : "Failed to save",
       });
-      dispatch(fetchRecentLabTests());
+      void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
     } catch {
       return;
     } finally {

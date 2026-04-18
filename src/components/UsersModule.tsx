@@ -25,7 +25,7 @@ import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CLINIC_OPTIONS } from '../constants/clinics';
 import { apiFetch, apiFetchJson } from '../lib/api';
-import type { AuthUser } from '../store/slices/authSlice';
+import type { AuthUser } from '../lib/types/domain';
 
 type ApiData<T> = { success: boolean; data: T; message?: string };
 

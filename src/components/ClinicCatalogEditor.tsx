@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
@@ -12,13 +13,9 @@ import {
 } from "@ui/dialog";
 import { Badge } from "@ui/badge";
 import { Trash2 } from "lucide-react";
-import type { ClinicVisit } from "../store/slices/clinicsSlice";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import {
-  deleteClinicDiagnosis,
-  fetchClinicDiagnoses,
-  saveClinicDiagnosis,
-} from "../store/slices/clinicCatalogSlice";
+import type { ClinicVisit } from "../lib/types/domain";
+import { deleteClinicDiagnosisApi, saveClinicDiagnosisApi } from "../lib/clinicCatalogApi";
+import { queryKeys, useClinicDiagnosesQuery } from "../lib/queries";
 
 interface ClinicCatalogEditorProps {
   open: boolean;
@@ -33,39 +30,56 @@ export function ClinicCatalogEditor({
   clinicType,
   clinicName,
 }: ClinicCatalogEditorProps) {
-  const dispatch = useAppDispatch();
-  const { diagnosesByClinic, loading } = useAppSelector(
-    (s) => s.clinicCatalog,
-  );
+  const queryClient = useQueryClient();
+  const diagnosesQuery = useClinicDiagnosesQuery(clinicType, open);
+  const loading = diagnosesQuery.isLoading;
   const [newDiagnosis, setNewDiagnosis] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    dispatch(fetchClinicDiagnoses(clinicType));
-  }, [clinicType, dispatch, open]);
-
   const diagnoses = useMemo(
-    () => diagnosesByClinic[clinicType] ?? [],
-    [clinicType, diagnosesByClinic],
+    () => diagnosesQuery.data?.data ?? [],
+    [diagnosesQuery.data?.data],
   );
+
+  const saveMutation = useMutation({
+    mutationFn: (value: string) => saveClinicDiagnosisApi(clinicType, value),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to save diagnosis");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (value: string) => deleteClinicDiagnosisApi(clinicType, value),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to remove diagnosis");
+    },
+  });
+
   const addDiagnosis = async () => {
     const value = newDiagnosis.trim();
     if (!value) return;
     try {
-      await dispatch(saveClinicDiagnosis({ clinicType, value })).unwrap();
+      await saveMutation.mutateAsync(value);
       setNewDiagnosis("");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save diagnosis");
+    } catch {
+      /* toast in onError */
     }
   };
 
   const removeDiagnosis = async (value: string) => {
     try {
-      await dispatch(deleteClinicDiagnosis({ clinicType, value })).unwrap();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove diagnosis");
+      await deleteMutation.mutateAsync(value);
+    } catch {
+      /* toast in onError */
     }
   };
+
+  const mutating = saveMutation.isPending || deleteMutation.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -91,7 +105,7 @@ export function ClinicCatalogEditor({
                 }
               }}
             />
-            <Button type="button" onClick={() => void addDiagnosis()} disabled={loading}>
+            <Button type="button" onClick={() => void addDiagnosis()} disabled={loading || mutating}>
               Add
             </Button>
           </div>
@@ -112,6 +126,7 @@ export function ClinicCatalogEditor({
                     variant="ghost"
                     size="icon"
                     onClick={() => void removeDiagnosis(value)}
+                    disabled={mutating}
                     className="h-7 w-7 text-red-600 hover:text-red-600 hover:bg-red-500/10"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

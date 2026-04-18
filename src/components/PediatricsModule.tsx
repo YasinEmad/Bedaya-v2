@@ -4,17 +4,11 @@ import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
-import { useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
-import {
-  createPediatricPatient,
-  deletePediatricPatient,
-  updatePediatricPatient,
-} from "../store/slices/patientsSlice";
 import { queryKeys, usePediatricPatientsQuery } from "../lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../lib/api";
+import { apiFetch, apiFetchJson } from "../lib/api";
 import {
   UserPlus,
   Baby,
@@ -25,7 +19,6 @@ import {
 } from "lucide-react";
 
 export function PediatricsModule() {
-  const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
   const queryClient = useQueryClient();
   const [currentPage, setCurrentPage] = useState(1);
@@ -211,7 +204,12 @@ export function PediatricsModule() {
 
       if (selectedPatient) {
         await runWithToast(
-          () => dispatch(updatePediatricPatient({ patientId: selectedPatient._id, patientData: apiData })).unwrap(),
+          () =>
+            apiFetchJson(`/api/v1/patients/pediatrics/${selectedPatient._id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(apiData),
+            }),
           {
             loading: "Updating pediatric patient...",
             success: `Patient ${formData.patientName} updated`,
@@ -220,7 +218,12 @@ export function PediatricsModule() {
         );
       } else {
         await runWithToast(
-          () => dispatch(createPediatricPatient(apiData)).unwrap(),
+          () =>
+            apiFetchJson("/api/v1/patients/pediatrics", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(apiData),
+            }),
           {
             loading: "Creating pediatric patient...",
             success: `Patient ${formData.patientName} added`,
@@ -244,7 +247,11 @@ export function PediatricsModule() {
     if (!confirm(`Permanently delete patient ${row.name}?`)) return;
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(deletePediatricPatient(row._id || row.patientCode)).unwrap(), {
+      await runWithToast(async () => {
+        const response = await apiFetch(`/api/v1/patients/pediatrics/${row._id || row.patientCode}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Failed to delete pediatric patient");
+        return response.json();
+      }, {
         loading: "Deleting pediatric patient...",
         success: "Patient deleted",
         error: "Failed to delete pediatric patient",

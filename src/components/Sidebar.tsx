@@ -5,11 +5,8 @@ import {
     useClinicStatisticsQuery,
     useLabStatisticsQuery,
     useMedicinesQuery,
-    usePharmacyStatisticsQuery,
     usePediatricPatientsQuery,
 } from "../lib/queries";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { logout } from "../store/slices/authSlice";
 import {
     Activity,
     Baby,
@@ -25,6 +22,7 @@ import {
 } from "lucide-react";
 import BedayaLogo from '../assets/bedaya logo colored.png';
 import { ThemeToggle } from "./ThemeToggle";
+import { useAuthSession } from "../lib/auth";
 interface SidebarProps {
     activeModule: string;
     setActiveModule: (module: string) => void;
@@ -57,16 +55,14 @@ export function Sidebar({
     isCollapsed = false,
     onToggleCollapse,
 }: SidebarProps) {
-    const dispatch = useAppDispatch();
     const navigate = useNavigate();
-    const user = useAppSelector((s) => s.auth.user);
+    const { user, logout } = useAuthSession();
 
     const adultPatientsQuery = useAdultPatientsQuery({ page: 1, limit: 1 });
     const pediatricPatientsQuery = usePediatricPatientsQuery({ page: 1, limit: 1 });
     const clinicStatsQuery = useClinicStatisticsQuery();
     const labStatsQuery = useLabStatisticsQuery();
     const medicinesQuery = useMedicinesQuery();
-    const pharmacyStatsQuery = usePharmacyStatisticsQuery();
 
     const adultTotal = adultPatientsQuery.data?.pagination.total;
     const pedTotal = pediatricPatientsQuery.data?.pagination.total;
@@ -76,12 +72,10 @@ export function Sidebar({
     const medCount = medicines.length;
     const pendingMedicineCount = medicines.filter((m) => String(m.barcode || "").startsWith("PENDING-")).length;
     const listedMedicineCount = Math.max(0, medCount - pendingMedicineCount);
-    const dispensingCount = pharmacyStatsQuery.data?.data.totalDispensing;
     const patientsLoading = adultPatientsQuery.isLoading || pediatricPatientsQuery.isLoading;
     const clinicsLoading = clinicStatsQuery.isLoading;
     const labsLoading = labStatsQuery.isLoading;
     const pharmacyLoading = medicinesQuery.isLoading;
-    const pharmacyStatsLoading = pharmacyStatsQuery.isLoading;
 
     const [isClinicsOpen, setIsClinicsOpen] = useState(false);
     const [isLabsOpen, setIsLabsOpen] = useState(false);
@@ -169,7 +163,6 @@ export function Sidebar({
                     {
                         id: "pharmacy-dispensing",
                         name: "Dispensing Operations",
-                        badge: badgeStr(dispensingCount, pharmacyStatsLoading),
                     },
                     {
                         id: "pharmacy-requests",
@@ -199,12 +192,10 @@ export function Sidebar({
         medCount,
         pendingMedicineCount,
         listedMedicineCount,
-        dispensingCount,
         patientsLoading,
         clinicsLoading,
         labsLoading,
         pharmacyLoading,
-        pharmacyStatsLoading,
     ]);
 
     const initials = useMemo(() => {
@@ -215,7 +206,7 @@ export function Sidebar({
     }, [user?.displayName]);
 
     const handleLogout = () => {
-        void dispatch(logout()).then(() => navigate("/login", { replace: true }));
+        void logout().then(() => navigate("/login", { replace: true }));
     };
 
     return (

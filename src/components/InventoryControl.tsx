@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Button } from "@ui/button";
 import { Badge } from "@ui/badge";
@@ -26,23 +27,18 @@ import { DataTable } from "@ui/data-table";
 import { Loader2, Trash2, Plus, X, ChevronDown, ChevronRight, Pencil } from "lucide-react";
 import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
 import { apiFetch } from "../lib/api";
 import {
-  fetchMedicines,
-  addMedicine,
-  addKind,
-  updateKindStock,
-  deleteKind,
-  deleteMedicine,
-  type CreateMedicineData,
-  type CreateKindData,
-  type Medicine,
-  type Kind,
-  type MedicineType,
-} from "../store/slices/pharmacySlice";
+  addKindApi,
+  addMedicineApi,
+  deleteKindApi,
+  deleteMedicineApi,
+  updateKindStockApi,
+} from "../lib/pharmacyApi";
+import { usePharmacyMedicinesListQuery } from "../lib/queries";
+import type { CreateKindData, CreateMedicineData, Kind, Medicine, MedicineType } from "../lib/types/domain";
 
 /** Max page size allowed by GET /pharmacy/medicines; list is filtered in the combobox only (no server search). */
 const MEDICINE_PICKER_FETCH_LIMIT = 200;
@@ -66,9 +62,8 @@ async function fetchMedicinesForPicker(): Promise<Medicine[]> {
 }
 
 export function InventoryControl() {
-  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const canEdit = useCanEdit();
-  const { medicines, medicinesPagination, loading } = useAppSelector((s) => s.pharmacy);
 
   const [isAddMedicineOpen, setIsAddMedicineOpen] = useState(false);
   const [isAddKindOpen, setIsAddKindOpen] = useState(false);
@@ -82,6 +77,25 @@ export function InventoryControl() {
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const pageSize = 10;
+
+  const medicinesQuery = usePharmacyMedicinesListQuery({
+    search: searchTerm,
+    page: currentPage,
+    limit: pageSize,
+  });
+  const medicines = medicinesQuery.data?.data ?? [];
+  const medicinesPagination = medicinesQuery.data?.pagination ?? {
+    total: 0,
+    page: currentPage,
+    limit: pageSize,
+    pages: 1,
+  };
+  const loading = medicinesQuery.isLoading || medicinesQuery.isFetching;
+
+  const invalidatePharmacyMedicines = () => {
+    void queryClient.invalidateQueries({ queryKey: ["pharmacy", "medicines"] });
+  };
+
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
   const [medicineEditForm, setMedicineEditForm] = useState({ name: "", barcode: "" });
   const [medicineMovements, setMedicineMovements] = useState<Array<{
@@ -141,10 +155,6 @@ export function InventoryControl() {
   });
 
   useEffect(() => {
-    dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
-  }, [dispatch, searchTerm, currentPage]);
-
-  useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm]);
 
@@ -182,7 +192,7 @@ export function InventoryControl() {
     }
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(addMedicine(medicineForm)).unwrap(), {
+      await runWithToast(() => addMedicineApi(medicineForm), {
         loading: "Adding medicine...",
         success: "Medicine added with kinds",
         error: "Failed to add medicine",
@@ -193,7 +203,7 @@ export function InventoryControl() {
         name: "",
         kinds: [],
       });
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
     } finally {
@@ -298,7 +308,7 @@ export function InventoryControl() {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(addKind({ medicineId: selectedMedicineForKind, kindData: kindForm })).unwrap(),
+        () => addKindApi(selectedMedicineForKind, kindForm),
         {
           loading: "Adding kind...",
           success: "Kind added to medicine",
@@ -315,7 +325,7 @@ export function InventoryControl() {
         warningThreshold: undefined,
         freeSample: false,
       });
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
     } finally {
@@ -333,7 +343,7 @@ export function InventoryControl() {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(updateKindStock({ kindId: stockDialog.kindId, quantity: n })).unwrap(),
+        () => updateKindStockApi(stockDialog.kindId, n),
         {
           loading: "Updating stock...",
           success: "Stock updated",
@@ -342,7 +352,7 @@ export function InventoryControl() {
       );
       setStockDialog(null);
       setNewStock("");
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
     } finally {
@@ -354,12 +364,12 @@ export function InventoryControl() {
     if (!confirm(`Delete "${kind.kindName}" from ${medicineName}?`)) return;
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(deleteKind(kind._id)).unwrap(), {
+      await runWithToast(() => deleteKindApi(kind._id), {
         loading: "Deleting kind...",
         success: "Kind removed",
         error: "Failed to delete kind",
       });
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
     } finally {
@@ -371,12 +381,12 @@ export function InventoryControl() {
     if (!confirm(`Delete "${m.name}" and all its kinds?`)) return;
     setIsMutating(true);
     try {
-      await runWithToast(() => dispatch(deleteMedicine(m._id)).unwrap(), {
+      await runWithToast(() => deleteMedicineApi(m._id), {
         loading: "Deleting medicine...",
         success: "Medicine removed",
         error: "Failed to delete medicine",
       });
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
     } finally {
@@ -484,7 +494,7 @@ export function InventoryControl() {
           error: (err) => (err instanceof Error ? err.message : "Failed to update medicine"),
         }
       );
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
       void fetchMedicineTransactions(editingMedicine._id);
     } catch {
       // toast handled by helper
@@ -549,7 +559,7 @@ export function InventoryControl() {
           error: (err) => (err instanceof Error ? err.message : "Failed to update kind"),
         }
       );
-      dispatch(fetchMedicines({ search: searchTerm, page: currentPage, limit: pageSize }));
+      invalidatePharmacyMedicines();
       void fetchKindTransactions(editingKind._id);
     } catch {
       // toast handled by helper

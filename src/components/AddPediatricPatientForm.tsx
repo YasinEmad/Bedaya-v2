@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
-import { addPediatricComplaint, fetchPediatricComplaints, savePediatricComplaint } from "../store/slices/commonSlice";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiFetchJson } from "../lib/api";
+import { queryKeys, usePediatricComplaintsQuery } from "../lib/queries";
+import { DEFAULT_PEDIATRIC_COMPLAINTS, EDUCATION_OPTIONS } from "../constants/commonFormDefaults";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "./ui/drawer";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -242,9 +244,37 @@ const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
 };
 
 export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false, initialData }: AddPediatricPatientFormProps) {
-  const dispatch = useAppDispatch();
-  const pediatricComplaints = useAppSelector((state) => state.common.pediatricComplaints);
-  const educationOptions = useAppSelector((state) => state.common.educationOptions);
+  const queryClient = useQueryClient();
+  const complaintsQuery = usePediatricComplaintsQuery();
+  const pediatricComplaints = complaintsQuery.data ?? DEFAULT_PEDIATRIC_COMPLAINTS;
+  const educationOptions = EDUCATION_OPTIONS;
+
+  const saveNewComplaintMutation = useMutation({
+    mutationFn: (complaint: string) =>
+      apiFetchJson<{ data: string }>("/api/v1/common/complaints/pediatric", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ complaint }),
+      }),
+    onMutate: async (complaint) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.common.pediatricComplaints });
+      const prev = queryClient.getQueryData<string[]>(queryKeys.common.pediatricComplaints);
+      queryClient.setQueryData(queryKeys.common.pediatricComplaints, (old: string[] | undefined) => {
+        const base = old ?? DEFAULT_PEDIATRIC_COMPLAINTS;
+        if (base.some((c) => c.toLowerCase() === complaint.toLowerCase())) return base;
+        return [...base, complaint];
+      });
+      return { prev };
+    },
+    onError: (_e, _c, ctx) => {
+      if (ctx?.prev !== undefined) {
+        queryClient.setQueryData(queryKeys.common.pediatricComplaints, ctx.prev);
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.common.pediatricComplaints });
+    },
+  });
 
   const [formData, setFormData] = useState<PediatricFormData>(INITIAL_PEDIATRIC_FORM_DATA);
   const [complaintSearch, setComplaintSearch] = useState("");
@@ -259,18 +289,13 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   );
 
   useEffect(() => {
-    dispatch(fetchPediatricComplaints());
-  }, [dispatch]);
-
-  useEffect(() => {
     if (!open) {
       setShowComplaintDropdown(false);
       setComplaintSearch("");
     } else {
-      // Refresh complaints list when opening the form to get any newly added complaints
-      dispatch(fetchPediatricComplaints());
+      void queryClient.invalidateQueries({ queryKey: queryKeys.common.pediatricComplaints });
     }
-  }, [open, dispatch]);
+  }, [open, queryClient]);
 
   useEffect(() => {
     if (!open) return;
@@ -454,29 +479,15 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
         (item) => item.toLowerCase() === normalizedComplaint.toLowerCase(),
       );
       
-      // If new complaint, save it and refresh list
       if (!existsInDefaults) {
-        console.log('Adding new complaint to database:', normalizedComplaint);
-        
-        // Add to Redux state immediately so it shows up
-        dispatch(addPediatricComplaint(normalizedComplaint));
-        
-        // Save to database and refresh list  
-        dispatch(savePediatricComplaint(normalizedComplaint))
-          .then(() => {
-            console.log('Complaint saved successfully');
+        saveNewComplaintMutation.mutate(normalizedComplaint, {
+          onSuccess: () => {
             toast.success(`Diagnosis "${normalizedComplaint}" added to system`);
-            
-            // Small delay then fetch fresh list from DB
-            setTimeout(() => {
-              console.log('Fetching updated complaints list...');
-              dispatch(fetchPediatricComplaints());
-            }, 300);
-          })
-          .catch((err: any) => {
-            console.error('Failed to save complaint:', err);
-            toast.error(`Failed to save diagnosis: ${err?.message || 'Unknown error'}`);
-          });
+          },
+          onError: (err: unknown) => {
+            toast.error(`Failed to save diagnosis: ${err instanceof Error ? err.message : "Unknown error"}`);
+          },
+        });
       }
     }
     setComplaintSearch("");

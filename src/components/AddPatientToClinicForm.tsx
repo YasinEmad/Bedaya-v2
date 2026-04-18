@@ -1,24 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { ClinicVisit, Medicine } from "../lib/types/domain";
+import { saveClinicDiagnosisApi } from "../lib/clinicCatalogApi";
+import { createMedicineByNameApi } from "../lib/pharmacyApi";
 import {
-  fetchAdultPatients,
-  fetchPediatricPatients,
-} from "../store/slices/patientsSlice";
-import {
-  addMedicineOptimistic,
-  createMedicineByName,
-  fetchMedicines,
-  replaceOptimisticMedicine,
-  type Medicine,
-} from "../store/slices/pharmacySlice";
-import type { ClinicVisit } from "../store/slices/clinicsSlice";
-import {
-  addDiagnosisOptimistic,
-  fetchClinicDiagnoses,
-  saveClinicDiagnosis,
-} from "../store/slices/clinicCatalogSlice";
+  queryKeys,
+  useAdultPatientsQuery,
+  useClinicDiagnosesQuery,
+  useMedicinesQuery,
+  usePediatricPatientsQuery,
+} from "../lib/queries";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -65,19 +58,80 @@ export function AddPatientToClinicForm({
     mode = "add",
     allowedPatientIds,
 }: AddPatientToClinicFormProps) {
-    const dispatch = useAppDispatch();
-    const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
-    const { diagnosesByClinic } = useAppSelector((s) => s.clinicCatalog);
-    const { medicines } = useAppSelector((s) => s.pharmacy);
+    const queryClient = useQueryClient();
+    const adultQ = useAdultPatientsQuery({ page: 1, limit: 500, search: "", enabled: open });
+    const pedQ = usePediatricPatientsQuery({ page: 1, limit: 500, search: "", enabled: open });
+    const medicinesQuery = useMedicinesQuery({ enabled: open });
+    const diagnosesQuery = useClinicDiagnosesQuery(clinicType, open);
 
-    useEffect(() => {
-        if (open) {
-            dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-            dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-            dispatch(fetchMedicines({ search: "" }));
-            dispatch(fetchClinicDiagnoses(clinicType));
+    const adultPatients = adultQ.data?.data ?? [];
+    const pediatricPatients = pedQ.data?.data ?? [];
+    const medicines = medicinesQuery.data?.data ?? [];
+
+    const saveDiagnosisMutation = useMutation({
+      mutationFn: (value: string) => saveClinicDiagnosisApi(clinicType, value),
+      onMutate: async (value) => {
+        await queryClient.cancelQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
+        const prev = queryClient.getQueryData<{ data: string[] }>(
+          queryKeys.clinicCatalog.diagnoses(clinicType),
+        );
+        queryClient.setQueryData(queryKeys.clinicCatalog.diagnoses(clinicType), (old) => {
+          const list = old?.data ?? [];
+          if (list.some((x) => x.toLowerCase() === value.toLowerCase())) return old ?? { data: list };
+          return { data: [...list, value].sort((a, b) => a.localeCompare(b)) };
+        });
+        return { prev };
+      },
+      onError: (_e, _v, ctx) => {
+        if (ctx?.prev) {
+          queryClient.setQueryData(queryKeys.clinicCatalog.diagnoses(clinicType), ctx.prev);
         }
-    }, [open, dispatch, clinicType]);
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
+      },
+    });
+
+    const createMedicineByNameMutation = useMutation({
+      mutationFn: (name: string) => createMedicineByNameApi({ name }),
+      onMutate: async (name) => {
+        await queryClient.cancelQueries({ queryKey: queryKeys.pharmacy.medicines });
+        const prev = queryClient.getQueryData<{ success: boolean; data: Medicine[] }>(
+          queryKeys.pharmacy.medicines,
+        );
+        const tempId = `temp-medicine-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        queryClient.setQueryData(queryKeys.pharmacy.medicines, (old) => {
+          const data = old?.data ?? [];
+          const optimistic: Medicine = {
+            _id: tempId,
+            name,
+            barcode: "",
+            kinds: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+          return { success: true as const, data: [optimistic, ...data] };
+        });
+        return { prev, tempId };
+      },
+      onSuccess: (response, _name, ctx) => {
+        if (!ctx?.tempId) return;
+        queryClient.setQueryData(queryKeys.pharmacy.medicines, (old) => {
+          if (!old?.data) return old;
+          return {
+            ...old,
+            data: old.data.map((m) => (m._id === ctx.tempId ? response.data : m)),
+          };
+        });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.medicines });
+      },
+      onError: (_e, _n, ctx) => {
+        if (ctx?.prev) {
+          queryClient.setQueryData(queryKeys.pharmacy.medicines, ctx.prev);
+        }
+        toast.error("Failed to create medicine");
+      },
+    });
 
     const patientOptions = useMemo(() => {
         const all = [
@@ -169,10 +223,9 @@ export function AddPatientToClinicForm({
         });
     };
 
+    const catalogDiagnoses = diagnosesQuery.data?.data ?? [];
     const availableDiagnoses =
-        diagnosesByClinic[clinicType] && diagnosesByClinic[clinicType].length > 0
-            ? diagnosesByClinic[clinicType]
-            : DEFAULT_CLINIC_DIAGNOSES;
+        catalogDiagnoses.length > 0 ? catalogDiagnoses : DEFAULT_CLINIC_DIAGNOSES;
     const availableTreatments = useMemo(() => {
         const names = medicines
             .map((medicine) => String(medicine.name || "").trim())
@@ -238,37 +291,18 @@ export function AddPatientToClinicForm({
         const normalized = value.trim();
         if (!normalized) return;
         addDiagnosis(normalized);
-        dispatch(addDiagnosisOptimistic({ clinicType, value: normalized }));
-        void dispatch(saveClinicDiagnosis({ clinicType, value: normalized }))
-            .unwrap()
-            .then(() => {
-                dispatch(fetchClinicDiagnoses(clinicType));
-            })
-            .catch(() => {
+        saveDiagnosisMutation.mutate(normalized, {
+            onError: () => {
                 toast.error("Failed to save diagnosis");
-            });
+            },
+        });
     };
 
     const persistAndAddTreatment = (value: string) => {
         const normalized = value.trim();
         if (!normalized) return;
         addTreatment(normalized);
-        const tempId = `temp-medicine-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        dispatch(addMedicineOptimistic({ _id: tempId, name: normalized, barcode: "" }));
-        void dispatch(createMedicineByName({ name: normalized }))
-            .unwrap()
-            .then((response: { data: Medicine }) => {
-                dispatch(
-                    replaceOptimisticMedicine({
-                        tempId,
-                        medicine: response.data,
-                    }),
-                );
-                dispatch(fetchMedicines({ search: "" }));
-            })
-            .catch(() => {
-                toast.error("Failed to create medicine");
-            });
+        createMedicineByNameMutation.mutate(normalized);
     };
 
     const canAddCustomTreatment =

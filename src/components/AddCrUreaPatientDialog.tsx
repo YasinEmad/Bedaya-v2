@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Drawer,
   DrawerContent,
@@ -14,18 +15,10 @@ import { Separator } from "@ui/separator";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import {
-  createLabTest,
-  fetchRecentLabTests,
-  updateLabTest,
-  type LabTest,
-} from "../store/slices/labsSlice";
+import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import { runWithToast } from "../lib/mutationFeedback";
-import {
-  fetchAdultPatients,
-  fetchPediatricPatients,
-} from "../store/slices/patientsSlice";
+import { queryKeys, useAdultPatientsQuery, usePediatricPatientsQuery } from "../lib/queries";
+import type { LabTest } from "../lib/types/domain";
 
 interface AddCrUreaPatientDialogProps {
   isOpen: boolean;
@@ -41,15 +34,21 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   initialTest = null,
   readOnly = false,
 }) => {
-  const dispatch = useAppDispatch();
-  const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
-
-  useEffect(() => {
-    if (isOpen) {
-      dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-      dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-    }
-  }, [isOpen, dispatch]);
+  const queryClient = useQueryClient();
+  const adultPatientsQ = useAdultPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: isOpen,
+  });
+  const pedPatientsQ = usePediatricPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: isOpen,
+  });
+  const adultPatients = adultPatientsQ.data?.data ?? [];
+  const pediatricPatients = pedPatientsQ.data?.data ?? [];
 
   const patientOptions = useMemo(
     () => [
@@ -109,41 +108,35 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
       await runWithToast(
         () =>
           isEditing && initialTest
-            ? dispatch(
-                updateLabTest({
-                  id: initialTest._id,
-                  testData: {
-                    patientId,
-                    patientName: p?.patientName ?? "Patient",
-                    patientCode: p?.patientCode,
-                    status: "completed",
-                    crUrea: {
-                      creatinine: cr,
-                      urea: ur,
-                    },
-                  },
-                })
-              ).unwrap()
-            : dispatch(
-                createLabTest({
-                  patientId,
-                  patientName: p?.patientName ?? "Patient",
-                  patientCode: p?.patientCode,
-                  testType: "cr_urea",
-                  status: "completed",
-                  crUrea: {
-                    creatinine: cr,
-                    urea: ur,
-                  },
-                })
-              ).unwrap(),
+            ? updateLabTestApi(initialTest._id, {
+                patientId,
+                patientName: p?.patientName ?? "Patient",
+                patientCode: p?.patientCode,
+                status: "completed",
+                crUrea: {
+                  creatinine: cr,
+                  urea: ur,
+                },
+              })
+            : createLabTestApi({
+                patientId,
+                patientName: p?.patientName ?? "Patient",
+                patientCode: p?.patientCode,
+                testType: "cr_urea",
+                status: "completed",
+                crUrea: {
+                  creatinine: cr,
+                  urea: ur,
+                },
+              }),
         {
           loading: isEditing ? "Updating Cr/Urea lab..." : "Saving Cr/Urea lab...",
           success: isEditing ? "Cr/Urea lab updated" : "Cr/Urea lab saved",
           error: "Failed to save",
         }
       );
-      dispatch(fetchRecentLabTests());
+      void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
       onClose();
       setPatientId("");
       setCreateValue("");

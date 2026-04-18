@@ -1,6 +1,17 @@
 import React, { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
-import { Users, Stethoscope, TestTube, Activity, Loader2, AlertTriangle, Package } from "lucide-react";
+import { Button } from "@ui/button";
+import {
+  Users,
+  Stethoscope,
+  TestTube,
+  Activity,
+  Loader2,
+  AlertTriangle,
+  Package,
+  ArrowRight,
+} from "lucide-react";
 import {
   useAdultPatientsQuery,
   useClinicStatisticsQuery,
@@ -17,6 +28,7 @@ function fmtCount(n: number | null | undefined, loading: boolean) {
 }
 
 export function Dashboard() {
+  const navigate = useNavigate();
   const adultPatientsQuery = useAdultPatientsQuery({ page: 1, limit: 1 });
   const pediatricPatientsQuery = usePediatricPatientsQuery({ page: 1, limit: 1 });
   const labStatsQuery = useLabStatisticsQuery();
@@ -186,12 +198,24 @@ export function Dashboard() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <Card className="border-amber-100 shadow-sm bg-white overflow-hidden dark:bg-slate-900 dark:border-amber-900/40">
-          <CardHeader className="border-b border-amber-100 pb-3 dark:border-amber-900/40">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-              <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Pharmacy Threshold Monitor
-              </CardTitle>
+          <CardHeader className="border-b border-amber-100 pb-3 dark:border-amber-900/40 space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                  Pharmacy Threshold Monitor
+                </CardTitle>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0 border-amber-200 text-amber-900 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-950/50"
+                onClick={() => navigate("/pharmacy/inventory")}
+              >
+                Open inventory
+                <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden />
+              </Button>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Kinds with active threshold where quantity is below or equal to threshold.
@@ -255,12 +279,24 @@ export function Dashboard() {
         </Card>
 
         <Card className="border-red-100 shadow-sm bg-white overflow-hidden dark:bg-slate-900 dark:border-red-900/40">
-          <CardHeader className="border-b border-red-100 pb-3 dark:border-red-900/40">
-            <div className="flex items-center gap-2">
-              <Package className="w-5 h-5 text-red-600 dark:text-red-400" />
-              <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Unlisted Medicines
-              </CardTitle>
+          <CardHeader className="border-b border-red-100 pb-3 dark:border-red-900/40 space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Package className="w-5 h-5 shrink-0 text-red-600 dark:text-red-400" />
+                <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                  Unlisted Medicines
+                </CardTitle>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0 border-red-200 text-red-900 hover:bg-red-50 dark:border-red-800 dark:text-red-100 dark:hover:bg-red-950/50"
+                onClick={() => navigate("/pharmacy/unlisted-medicines")}
+              >
+                Open unlisted
+                <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden />
+              </Button>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Medicines created from clinic treatments and still pending inventory completion.

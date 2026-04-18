@@ -1,9 +1,9 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Sidebar } from "./components/Sidebar";
-import { useAppSelector } from "./store/hooks";
 import { CLINIC_IDS } from "./constants/clinics";
-import type { AuthUser } from "./store/slices/authSlice";
+import type { AuthUser } from "./lib/types/domain";
+import { useAuthSession } from "./lib/auth";
 
 const Dashboard = lazy(() =>
   import("./components/Dashboard").then((m) => ({ default: m.Dashboard })),
@@ -98,7 +98,7 @@ export default function App() {
   const navigate = useNavigate();
   const [activeModule, setActiveModule] = useState("dashboard");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const user = useAppSelector((s) => s.auth.user);
+  const { user } = useAuthSession();
 
   const activeModuleFromPath = useMemo(() => {
     const pathname = location.pathname;

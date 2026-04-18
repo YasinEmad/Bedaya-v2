@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { login, bootstrap, clearError } from '../store/slices/authSlice';
 import { CLINIC_OPTIONS } from '../constants/clinics';
 import { Button } from '@ui/button';
 import { Input } from '@ui/input';
@@ -10,12 +8,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ui/c
 import { Checkbox } from '@ui/checkbox';
 import { Loader2 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
+import { useAuthSession } from "../lib/auth";
 
 export function LoginPage() {
-  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const authError = useAppSelector((s) => s.auth.error);
-  const user = useAppSelector((s) => s.auth.user);
+  const { user, error: authError, clearError, login, bootstrap } = useAuthSession();
 
   const [needsBootstrap, setNeedsBootstrap] = useState<boolean | null>(null);
   const [email, setEmail] = useState('');
@@ -46,10 +43,10 @@ export function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    dispatch(clearError());
+    clearError();
     setSubmitting(true);
     try {
-      await dispatch(login({ email, password })).unwrap();
+      await login({ email, password });
       navigate('/', { replace: true });
     } catch {
       /* error in slice */
@@ -60,17 +57,15 @@ export function LoginPage() {
 
   const handleBootstrap = async (e: React.FormEvent) => {
     e.preventDefault();
-    dispatch(clearError());
+    clearError();
     setSubmitting(true);
     try {
-      await dispatch(
-        bootstrap({
-          email,
-          password,
-          displayName,
-          clinicRoles,
-        }),
-      ).unwrap();
+      await bootstrap({
+        email,
+        password,
+        displayName,
+        clinicRoles,
+      });
       navigate('/', { replace: true });
     } catch {
       /* handled */

@@ -5,9 +5,7 @@ import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import AddAdultPatientForm, { type FormData } from "./AddAdultPatientForm";
 import { runWithToast } from "../lib/mutationFeedback";
-import { useAppDispatch } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
-import { createAdultPatient, deleteAdultPatient, updateAdultPatient, type AdultPatient } from "../store/slices/patientsSlice";
 import { mapAdultPatientToFormData } from "./adultPatientFormMapper";
 import { 
   UserPlus,
@@ -17,8 +15,8 @@ import {
 } from "lucide-react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { queryKeys, useAdultPatientsQuery } from "../lib/queries";
-import { apiFetch } from "../lib/api";
-import type { ClinicVisit } from "../store/slices/clinicsSlice";
+import { apiFetch, apiFetchJson } from "../lib/api";
+import type { AdultPatient, ClinicVisit } from "../lib/types/domain";
 
 const CLINIC_TYPE_NAME: Record<string, string> = {
   "internal-medicine": "Internal Medicine",
@@ -34,7 +32,6 @@ const CLINIC_TYPE_NAME: Record<string, string> = {
 };
 
 export function AdultsModule() {
-  const dispatch = useAppDispatch();
   const canEdit = useCanEdit();
   const queryClient = useQueryClient();
   const [currentPage, setCurrentPage] = useState(1);
@@ -225,13 +222,11 @@ export function AdultsModule() {
 
       if (selectedPatient) {
         await runWithToast(
-          () =>
-            dispatch(
-              updateAdultPatient({
-                patientCode: selectedPatient.patientCode,
-                patientData: apiData,
-              }),
-            ).unwrap(),
+          () => apiFetchJson(`/api/v1/patients/adults/${selectedPatient.patientCode}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(apiData),
+          }),
           {
             loading: "Updating patient...",
             success: `Patient ${formData.patientName} updated`,
@@ -239,7 +234,11 @@ export function AdultsModule() {
           },
         );
       } else {
-        await runWithToast(() => dispatch(createAdultPatient(apiData)).unwrap(), {
+        await runWithToast(() => apiFetchJson("/api/v1/patients/adults", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(apiData),
+        }), {
           loading: "Creating patient...",
           success: `Patient ${formData.patientName} added`,
           error: (e) => (e instanceof Error ? e.message : "Failed to create patient"),
@@ -272,7 +271,11 @@ export function AdultsModule() {
     setIsMutating(true);
     try {
       await runWithToast(
-        () => dispatch(deleteAdultPatient(patient.patientCode)).unwrap(),
+        async () => {
+          const response = await apiFetch(`/api/v1/patients/adults/${patient.patientCode}`, { method: "DELETE" });
+          if (!response.ok) throw new Error("Failed to delete patient");
+          return response.json();
+        },
         {
           loading: "Deleting patient...",
           success: "Patient deleted",

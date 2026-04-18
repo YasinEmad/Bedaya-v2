@@ -1,18 +1,16 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
-  fetchRecentLabTests,
-  fetchLabStatistics,
-  createLabTest,
-  updateLabTest,
-} from "../store/slices/labsSlice";
-import {
-  fetchAdultPatients,
-  fetchPediatricPatients,
-} from "../store/slices/patientsSlice";
+  queryKeys,
+  useAdultPatientsQuery,
+  usePediatricPatientsQuery,
+  useRecentLabTestsQuery,
+} from "../lib/queries";
+import type { LabTest } from "../lib/types/domain";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
@@ -41,9 +39,6 @@ import { Separator } from "@ui/separator";
 import { Loader2, X } from "lucide-react";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
-import type { LabTest } from "../store/slices/labsSlice";
-
-
 interface BloodLabsModuleProps {
     activeLabSection?: string;
 }
@@ -58,16 +53,16 @@ function num(s: string): number | undefined {
 }
 
 export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
-    const dispatch = useAppDispatch();
+    const queryClient = useQueryClient();
     const canEdit = useCanEdit();
-    const { recentTests, loading: labsLoading } = useAppSelector((s) => s.labs);
-    const { adultPatients, pediatricPatients } = useAppSelector((s) => s.patients);
     const [searchTerm, setSearchTerm] = useState("");
-
-    useEffect(() => {
-        dispatch(fetchRecentLabTests({ search: searchTerm }));
-        dispatch(fetchLabStatistics());
-    }, [dispatch, searchTerm]);
+    const recentLabsQuery = useRecentLabTestsQuery({
+      page: 1,
+      limit: 500,
+      search: searchTerm,
+    });
+    const recentTests = recentLabsQuery.data?.data ?? [];
+    const labsLoading = recentLabsQuery.isLoading || recentLabsQuery.isFetching;
 
     const patientOptions = useMemo(
         () => [
@@ -108,11 +103,20 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     );
 
     const [isBloodDialogOpen, setIsBloodDialogOpen] = useState(false);
-    useEffect(() => {
-        if (!isBloodDialogOpen) return;
-        dispatch(fetchAdultPatients({ page: 1, limit: 500 }));
-        dispatch(fetchPediatricPatients({ page: 1, limit: 500 }));
-    }, [dispatch, isBloodDialogOpen]);
+    const adultPatientsQ = useAdultPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isBloodDialogOpen,
+    });
+    const pedPatientsQ = usePediatricPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isBloodDialogOpen,
+    });
+    const adultPatients = adultPatientsQ.data?.data ?? [];
+    const pediatricPatients = pedPatientsQ.data?.data ?? [];
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingTestId, setEditingTestId] = useState<string | null>(null);
@@ -203,59 +207,14 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                 (x) => x._id === bloodPatientId
             );
             await runWithToast(
-              () => dispatch(
+              () =>
                 editingTestId
-                  ? updateLabTest({
-                      id: editingTestId,
-                      testData: {
-                        patientId: bloodPatientId,
-                        patientName: bloodPatientName || "Patient",
-                        patientCode: p?.patientCode,
-                        status: "completed",
-                        CBC: {
-                            WBCs: num(wbcs),
-                            RBCs: num(rbcs),
-                            hemoglobin: num(hemoglobin),
-                            hematocrit: num(hematocrit),
-                            platelets: num(platelets),
-                            neutrophils: num(granulocytesHash),
-                            lymphocytes: num(lymphocytesPercentage),
-                            eosinophils: num(midRangePercentage),
-                            monocytes: num(granulocytesPercentage),
-                        },
-                        LFT: {
-                            ALT: num(altGpt),
-                            AST: num(astGot),
-                            ALP: num(alkalinePhosphatase),
-                            albumin: num(albumin),
-                            totalBilirubin: num(totalBilirubin),
-                            directBilirubin: num(directBilirubin),
-                        },
-                        RFT: {
-                            creatinine: num(creatinine),
-                            urea: num(urea),
-                        },
-                        lipidProfile: {
-                            totalCholesterol: num(cholesterol),
-                            HDL: num(hdl),
-                            LDL: num(ldl),
-                            triglycerides: num(tg),
-                        },
-                        otherTests: {
-                            ESR: num(esr),
-                            CRP: num(crp),
-                            RBS: num(glucoseRandom),
-                            HbA1c: num(hba1c),
-                        },
-                      },
-                    })
-                  : createLabTest({
-                    patientId: bloodPatientId,
-                    patientName: bloodPatientName || "Patient",
-                    patientCode: p?.patientCode,
-                    testType: "blood",
-                    status: "completed",
-                    CBC: {
+                  ? updateLabTestApi(editingTestId, {
+                      patientId: bloodPatientId,
+                      patientName: bloodPatientName || "Patient",
+                      patientCode: p?.patientCode,
+                      status: "completed",
+                      CBC: {
                         WBCs: num(wbcs),
                         RBCs: num(rbcs),
                         hemoglobin: num(hemoglobin),
@@ -265,40 +224,82 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                         lymphocytes: num(lymphocytesPercentage),
                         eosinophils: num(midRangePercentage),
                         monocytes: num(granulocytesPercentage),
-                    },
-                    LFT: {
+                      },
+                      LFT: {
                         ALT: num(altGpt),
                         AST: num(astGot),
                         ALP: num(alkalinePhosphatase),
                         albumin: num(albumin),
                         totalBilirubin: num(totalBilirubin),
                         directBilirubin: num(directBilirubin),
-                    },
-                    RFT: {
+                      },
+                      RFT: {
                         creatinine: num(creatinine),
                         urea: num(urea),
-                    },
-                    lipidProfile: {
+                      },
+                      lipidProfile: {
                         totalCholesterol: num(cholesterol),
                         HDL: num(hdl),
                         LDL: num(ldl),
                         triglycerides: num(tg),
-                    },
-                    otherTests: {
+                      },
+                      otherTests: {
                         ESR: num(esr),
                         CRP: num(crp),
                         RBS: num(glucoseRandom),
                         HbA1c: num(hba1c),
-                    },
-                }),
-              ).unwrap(),
+                      },
+                    })
+                  : createLabTestApi({
+                      patientId: bloodPatientId,
+                      patientName: bloodPatientName || "Patient",
+                      patientCode: p?.patientCode,
+                      testType: "blood",
+                      status: "completed",
+                      CBC: {
+                        WBCs: num(wbcs),
+                        RBCs: num(rbcs),
+                        hemoglobin: num(hemoglobin),
+                        hematocrit: num(hematocrit),
+                        platelets: num(platelets),
+                        neutrophils: num(granulocytesHash),
+                        lymphocytes: num(lymphocytesPercentage),
+                        eosinophils: num(midRangePercentage),
+                        monocytes: num(granulocytesPercentage),
+                      },
+                      LFT: {
+                        ALT: num(altGpt),
+                        AST: num(astGot),
+                        ALP: num(alkalinePhosphatase),
+                        albumin: num(albumin),
+                        totalBilirubin: num(totalBilirubin),
+                        directBilirubin: num(directBilirubin),
+                      },
+                      RFT: {
+                        creatinine: num(creatinine),
+                        urea: num(urea),
+                      },
+                      lipidProfile: {
+                        totalCholesterol: num(cholesterol),
+                        HDL: num(hdl),
+                        LDL: num(ldl),
+                        triglycerides: num(tg),
+                      },
+                      otherTests: {
+                        ESR: num(esr),
+                        CRP: num(crp),
+                        RBS: num(glucoseRandom),
+                        HbA1c: num(hba1c),
+                      },
+                    }),
               {
                 loading: editingTestId ? "Updating blood lab..." : "Saving blood lab...",
                 success: editingTestId ? "Blood lab record updated" : "Blood lab record saved",
                 error: editingTestId ? "Failed to update blood lab" : "Failed to save blood lab",
               },
             );
-            dispatch(fetchRecentLabTests());
+            void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
         } catch {
             return;
         } finally {
