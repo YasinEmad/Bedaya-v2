@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { queryKeys, useAdultPatientsQuery } from "../lib/queries";
+import { prefetchAdultPatientsPagesAhead, queryKeys, useAdultPatientsQuery } from "../lib/queries";
 import { apiFetch, apiFetchJson } from "../lib/api";
 import type { AdultPatient, ClinicVisit } from "../lib/types/domain";
 
@@ -64,20 +64,11 @@ export function AdultsModule() {
   useEffect(() => {
     const totalPages = adultPagination?.pages ?? 0;
     if (totalPages <= 0) return;
-
-    [1, 2].forEach((offset) => {
-      const nextPage = currentPage + offset;
-      if (nextPage > totalPages) return;
-      void queryClient.prefetchQuery({
-        queryKey: queryKeys.patients.adults({ page: nextPage, limit: pageSize, search: searchTerm }),
-        queryFn: async () => {
-          const res = await apiFetch(
-            `/api/v1/patients/adults?page=${nextPage}&limit=${pageSize}&search=${encodeURIComponent(searchTerm)}`
-          );
-          if (!res.ok) throw new Error("Failed to fetch adult patients");
-          return res.json();
-        },
-      });
+    prefetchAdultPatientsPagesAhead(queryClient, {
+      currentPage,
+      totalPages,
+      limit: pageSize,
+      search: searchTerm,
     });
   }, [currentPage, pageSize, adultPagination?.pages, queryClient, searchTerm]);
 

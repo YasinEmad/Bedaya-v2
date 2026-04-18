@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { apiFetchJson } from "./api";
 import { fetchMedicinesList } from "./pharmacyApi";
 import type {
@@ -345,4 +346,104 @@ export function useAuditLogsQuery(limit = 200) {
     queryKey: queryKeys.logs.list(limit),
     queryFn: () => fetchJson<ApiDataResponse<AuditLog[]>>(`/api/v1/logs?limit=${limit}`),
   });
+}
+
+/** Prefetch the next N list pages (current+1 … current+N) so pagination feels instant. */
+export const PREFETCH_AHEAD_PAGE_COUNT = 3;
+
+type PrefetchAheadOpts = {
+  currentPage: number;
+  totalPages: number;
+  limit: number;
+  search: string;
+};
+
+export function prefetchAdultPatientsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
+  for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
+    const page = opts.currentPage + offset;
+    if (page > opts.totalPages) break;
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.patients.adults({ page, limit: opts.limit, search: opts.search }),
+      queryFn: () =>
+        fetchJson<ApiListResponse<AdultPatient>>(
+          `/api/v1/patients/adults?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}`,
+        ),
+    });
+  }
+}
+
+export function prefetchPediatricPatientsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
+  for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
+    const page = opts.currentPage + offset;
+    if (page > opts.totalPages) break;
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.patients.pediatrics({ page, limit: opts.limit, search: opts.search }),
+      queryFn: () =>
+        fetchJson<ApiListResponse<PediatricPatient>>(
+          `/api/v1/patients/pediatrics?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}`,
+        ),
+    });
+  }
+}
+
+export function prefetchRecentLabTestsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
+  for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
+    const page = opts.currentPage + offset;
+    if (page > opts.totalPages) break;
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.labs.recent({ page, limit: opts.limit, search: opts.search }),
+      queryFn: () =>
+        fetchJson<{ data: LabTest[]; pagination?: ApiPagination }>(
+          `/api/v1/labs/recent?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}`,
+        ),
+    });
+  }
+}
+
+export function prefetchClinicVisitsPagesAhead(
+  queryClient: QueryClient,
+  clinicType: ClinicType,
+  opts: PrefetchAheadOpts,
+) {
+  for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
+    const page = opts.currentPage + offset;
+    if (page > opts.totalPages) break;
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.clinics.visitsByType(clinicType, {
+        page,
+        limit: opts.limit,
+        search: opts.search,
+      }),
+      queryFn: () =>
+        fetchJson<{ data: ClinicVisit[]; pagination?: ApiPagination }>(
+          `/api/v1/clinics/type/${clinicType}?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}`,
+        ),
+    });
+  }
+}
+
+export function prefetchDispensingHistoryPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
+  for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
+    const page = opts.currentPage + offset;
+    if (page > opts.totalPages) break;
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.pharmacy.dispensingHistory({ page, limit: opts.limit, search: opts.search }),
+      queryFn: () =>
+        fetchJson<{ data: DispensingRecord[]; pagination?: ApiPagination }>(
+          `/api/v1/pharmacy/dispensing/history?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}`,
+        ),
+    });
+  }
+}
+
+export function prefetchPharmacyMedicinesListPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
+  for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
+    const page = opts.currentPage + offset;
+    if (page > opts.totalPages) break;
+    const params = { search: opts.search, page, limit: opts.limit };
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.pharmacy.medicinesList(params),
+      queryFn: () => fetchMedicinesList(params),
+    });
+  }
 }

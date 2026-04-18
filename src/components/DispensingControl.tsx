@@ -29,6 +29,7 @@ import {
   updateDispensingApi,
 } from "../lib/pharmacyApi";
 import {
+  prefetchDispensingHistoryPagesAhead,
   queryKeys,
   useAdultPatientsQuery,
   useDispensingHistoryQuery,
@@ -189,6 +190,17 @@ export function DispensingControl() {
   useEffect(() => {
     setHistoryPage(1);
   }, [searchTerm]);
+
+  useEffect(() => {
+    const totalPages = dispensingPagination.pages ?? 0;
+    if (totalPages <= 0) return;
+    prefetchDispensingHistoryPagesAhead(queryClient, {
+      currentPage: historyPage,
+      totalPages,
+      limit: DISPENSING_PAGE_SIZE,
+      search: searchTerm,
+    });
+  }, [DISPENSING_PAGE_SIZE, dispensingPagination.pages, historyPage, queryClient, searchTerm]);
 
   useEffect(() => {
     if (!isDispenseDialogOpen) {

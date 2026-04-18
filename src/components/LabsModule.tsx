@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
 import {
+  prefetchRecentLabTestsPagesAhead,
   useAdultPatientsQuery,
   usePediatricPatientsQuery,
   useRecentLabTestsQuery,
@@ -39,6 +41,7 @@ type LabStatusType = "in" | "out" | null;
 
 export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const canEdit = useCanEdit();
+    const queryClient = useQueryClient();
     const [labsPage, setLabsPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState("");
     const LABS_PAGE_SIZE = 10;
@@ -57,6 +60,17 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     useEffect(() => {
         setLabsPage(1);
     }, [searchTerm]);
+
+    useEffect(() => {
+        const totalPages = recentTestsPagination?.pages ?? 0;
+        if (totalPages <= 0) return;
+        prefetchRecentLabTestsPagesAhead(queryClient, {
+            currentPage: labsPage,
+            totalPages,
+            limit: LABS_PAGE_SIZE,
+            search: searchTerm,
+        });
+    }, [labsPage, LABS_PAGE_SIZE, queryClient, recentTestsPagination?.pages, searchTerm]);
 
     // Hooks must run unconditionally — do not place early returns above local state/memo.
     const [isDialogOpen, setIsDialogOpen] = useState(false);

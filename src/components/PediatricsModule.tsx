@@ -6,7 +6,7 @@ import { DataTable } from "@ui/data-table";
 import { AddPediatricPatientForm } from "./AddPediatricPatientForm";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
-import { queryKeys, usePediatricPatientsQuery } from "../lib/queries";
+import { prefetchPediatricPatientsPagesAhead, usePediatricPatientsQuery } from "../lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchJson } from "../lib/api";
 import {
@@ -42,20 +42,11 @@ export function PediatricsModule() {
   useEffect(() => {
     const totalPages = pediatricPagination?.pages ?? 0;
     if (totalPages <= 0) return;
-
-    [1, 2].forEach((offset) => {
-      const nextPage = currentPage + offset;
-      if (nextPage > totalPages) return;
-      void queryClient.prefetchQuery({
-        queryKey: queryKeys.patients.pediatrics({ page: nextPage, limit: pageSize, search: searchTerm }),
-        queryFn: async () => {
-          const res = await apiFetch(
-            `/api/v1/patients/pediatrics?page=${nextPage}&limit=${pageSize}&search=${encodeURIComponent(searchTerm)}`
-          );
-          if (!res.ok) throw new Error("Failed to fetch pediatric patients");
-          return res.json();
-        },
-      });
+    prefetchPediatricPatientsPagesAhead(queryClient, {
+      currentPage,
+      totalPages,
+      limit: pageSize,
+      search: searchTerm,
     });
   }, [currentPage, pageSize, pediatricPagination?.pages, queryClient, searchTerm]);
 

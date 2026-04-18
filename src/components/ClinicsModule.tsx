@@ -30,6 +30,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import type { ClinicVisit } from "../lib/types/domain";
 import { createClinicVisitApi, deleteClinicVisitApi, updateClinicVisitApi } from "../lib/clinicsApi";
 import {
+  prefetchClinicVisitsPagesAhead,
   queryKeys,
   useAdultPatientsQuery,
   useClinicStatisticsQuery,
@@ -176,6 +177,24 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const visitsTableLoading = visitsQuery.isLoading;
   const visitsTableRefreshing =
     visitsQuery.isFetching && !visitsQuery.isLoading && Boolean(visitsQuery.data);
+
+  useEffect(() => {
+    if (!isClinicType(activeClinic)) return;
+    const totalPages = clinicVisitsPagination.pages ?? 0;
+    if (totalPages <= 0) return;
+    prefetchClinicVisitsPagesAhead(queryClient, activeClinic, {
+      currentPage: clinicPage,
+      totalPages,
+      limit: CLINIC_PAGE_SIZE,
+      search: searchTerm,
+    });
+  }, [
+    activeClinic,
+    clinicPage,
+    clinicVisitsPagination.pages,
+    queryClient,
+    searchTerm,
+  ]);
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
 

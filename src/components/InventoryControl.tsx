@@ -37,7 +37,7 @@ import {
   deleteMedicineApi,
   updateKindStockApi,
 } from "../lib/pharmacyApi";
-import { usePharmacyMedicinesListQuery } from "../lib/queries";
+import { prefetchPharmacyMedicinesListPagesAhead, usePharmacyMedicinesListQuery } from "../lib/queries";
 import type { CreateKindData, CreateMedicineData, Kind, Medicine, MedicineType } from "../lib/types/domain";
 
 /** Max page size allowed by GET /pharmacy/medicines; list is filtered in the combobox only (no server search). */
@@ -93,6 +93,17 @@ export function InventoryControl() {
   const inventoryTableLoading = medicinesQuery.isLoading;
   const inventoryTableRefreshing =
     medicinesQuery.isFetching && !medicinesQuery.isLoading && Boolean(medicinesQuery.data);
+
+  useEffect(() => {
+    const totalPages = medicinesPagination.pages ?? 0;
+    if (totalPages <= 0) return;
+    prefetchPharmacyMedicinesListPagesAhead(queryClient, {
+      currentPage,
+      totalPages,
+      limit: pageSize,
+      search: searchTerm,
+    });
+  }, [currentPage, medicinesPagination.pages, pageSize, queryClient, searchTerm]);
 
   const invalidatePharmacyMedicines = () => {
     void queryClient.invalidateQueries({ queryKey: ["pharmacy", "medicines"] });
