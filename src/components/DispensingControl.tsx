@@ -46,6 +46,14 @@ type MedLine = {
   showKindSuggestions: boolean;
 };
 
+/** Matches pharmacy “requests” rows until a real barcode is assigned. */
+const PENDING_MEDICINE_BARCODE_PREFIX = "PENDING-";
+
+function isListedForDispensing(m: Medicine): boolean {
+  const bc = String(m.barcode ?? "").trim();
+  return bc.length > 0 && !bc.startsWith(PENDING_MEDICINE_BARCODE_PREFIX);
+}
+
 function formatKindOptionLabel(kind: { kindName: string; medicineType: string; expirationDate?: string }) {
   const expiry = kind.expirationDate ? `Exp: ${kind.expirationDate}` : "Exp: —";
   return `${kind.kindName} • ${kind.medicineType} • ${expiry}`;
@@ -181,6 +189,10 @@ export function DispensingControl() {
 
   const medicinesQuery = useMedicinesQuery();
   const medicines = medicinesQuery.data?.data ?? [];
+  const dispensableMedicines = useMemo(
+    () => medicines.filter(isListedForDispensing),
+    [medicines],
+  );
 
   const adultPatientsQ = useAdultPatientsQuery({ page: 1, limit: 500, search: "" });
   const pedPatientsQ = usePediatricPatientsQuery({ page: 1, limit: 500, search: "" });
@@ -271,6 +283,13 @@ export function DispensingControl() {
 
     for (const line of medsToDispense) {
       const qty = parseInt(line.quantity, 10);
+      if (
+        !line.medicineId ||
+        !dispensableMedicines.some((m) => m._id === line.medicineId)
+      ) {
+        toast.error("Each line needs an inventoried medicine (pending or barcode-less items cannot be dispensed here)");
+        return;
+      }
       if (!line.kindId || Number.isNaN(qty) || qty <= 0) {
         toast.error("Each line needs a kind and valid quantity");
         return;
@@ -281,7 +300,7 @@ export function DispensingControl() {
       setIsMutating(true);
       const lines = medsToDispense.map((line) => {
         const qty = parseInt(line.quantity, 10);
-        const medicine = medicines.find((m) => m._id === line.medicineId);
+        const medicine = dispensableMedicines.find((m) => m._id === line.medicineId);
         const kind = medicine?.kinds?.find((k) => k._id === line.kindId);
         return {
           kindId: line.kindId,
@@ -631,7 +650,7 @@ export function DispensingControl() {
                                     kindNameInput: "",
                                   })
                                 }
-                                medicines={medicines}
+                                medicines={dispensableMedicines}
                                 disabled={isMutating}
                                 placeholder="Select medicine…"
                                 searchPlaceholder="Search name or barcode…"
@@ -642,7 +661,7 @@ export function DispensingControl() {
                             <DispensingKindField
                               index={index}
                               medItem={medItem}
-                              medicines={medicines}
+                              medicines={dispensableMedicines}
                               onMedicineChange={handleMedicationChange}
                             />
 

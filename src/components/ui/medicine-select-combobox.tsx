@@ -114,7 +114,7 @@ export function MedicineSelectCombobox({
 
   return (
     <Popover
-      modal={false}
+      modal
       open={open && !disabled}
       onOpenChange={(o) => {
         if (!disabled) {
@@ -149,11 +149,11 @@ export function MedicineSelectCombobox({
       <PopoverContent
         align={align}
         className={cn(
-          "z-[100] flex max-h-[min(320px,70vh)] w-[var(--radix-popover-trigger-width)] min-w-[var(--radix-popover-trigger-width)] flex-col p-0",
+          "z-[100] flex max-h-[min(320px,70vh)] min-h-0 w-[var(--radix-popover-trigger-width)] min-w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden p-0",
           popoverContentClassName,
         )}
       >
-        <Command shouldFilter={false}>
+        <Command shouldFilter={false} className="min-h-0 flex-1">
           <CommandInput
             placeholder={searchPlaceholder}
             value={query}

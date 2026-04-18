@@ -21,7 +21,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "bg-popover text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-md",
+        "bg-popover text-popover-foreground flex h-full min-h-0 w-full flex-col overflow-hidden rounded-md",
         className,
       )}
       {...props}
@@ -77,16 +77,21 @@ function CommandInput({
 
 function CommandList({
   className,
+  onWheel: onWheelProp,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
   return (
     <CommandPrimitive.List
+      {...props}
       data-slot="command-list"
       className={cn(
-        "max-h-[300px] scroll-py-1 overflow-x-hidden overflow-y-auto",
+        "max-h-[300px] min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain",
         className,
       )}
-      {...props}
+      onWheel={(e) => {
+        onWheelProp?.(e);
+        if (!e.defaultPrevented) e.stopPropagation();
+      }}
     />
   );
 }
