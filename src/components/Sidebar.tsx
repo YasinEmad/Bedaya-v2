@@ -100,6 +100,8 @@ export function Sidebar({
             icon: typeof LayoutDashboard;
             badge: string | null;
             badgeTone?: "default" | "alert";
+            tag?: string | null;
+            tagTone?: "default" | "alert";
             subItems?: { id: string; name: string; badge?: string | null; badgeTone?: "default" | "alert" }[];
         }> = [
             {
@@ -140,6 +142,8 @@ export function Sidebar({
                 label: "Labs",
                 icon: TestTube,
                 badge: badgeStr(labTotal, labsLoading),
+                tag: "Broken",
+                tagTone: "alert",
                 subItems: [
                     { id: "labs-overall-status", name: "In/Out" },
                     { id: "labs-blood", name: "Blood" },
@@ -262,7 +266,7 @@ export function Sidebar({
                                   : item.id === "pharmacy"
                                     ? isPharmacyOpen
                                     : isAdminOpen;
-                        const showSubMenu = (isParentOpen || isSubItemActive) && !isCollapsed;
+                        const showSubMenu = isParentOpen && !isCollapsed;
                         const setIsOpen =
                             item.id === "clinics" ? setIsClinicsOpen :
                                 (item.id === "labs" ? setIsLabsOpen : item.id === "pharmacy" ? setIsPharmacyOpen : setIsAdminOpen);
@@ -289,6 +293,17 @@ export function Sidebar({
                                         {!isCollapsed && <span>{item.label}</span>}
                                     </div>
                                     <div className={`flex items-center gap-2 ${isCollapsed ? "hidden" : ""}`}>
+                                        {item.tag && (
+                                            <span
+                                                className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                                                    item.tagTone === "alert"
+                                                        ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                                                        : "bg-green-100 text-green-700"
+                                                }`}
+                                            >
+                                                {item.tag}
+                                            </span>
+                                        )}
                                         {item.badge && !showSubMenu && (
                                             <span
                                                 className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
