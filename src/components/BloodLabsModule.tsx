@@ -66,18 +66,47 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     const labsTableRefreshing =
       recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
 
+    const [isBloodDialogOpen, setIsBloodDialogOpen] = useState(false);
+    const adultPatientsQ = useAdultPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isBloodDialogOpen,
+    });
+    const pedPatientsQ = usePediatricPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isBloodDialogOpen,
+    });
+    const adultPatients = adultPatientsQ.data?.data ?? [];
+    const pediatricPatients = pedPatientsQ.data?.data ?? [];
+    const existingBloodByPatient = useMemo(() => {
+        const map = new Map<string, LabTest>();
+        for (const test of recentTests) {
+            if (test.testType !== "blood" || !test.patientId) continue;
+            const prev = map.get(test.patientId);
+            const ts = test.testDate || test.createdAt || "";
+            const prevTs = prev ? (prev.testDate || prev.createdAt || "") : "";
+            if (!prev || ts > prevTs) map.set(test.patientId, test);
+        }
+        return map;
+    }, [recentTests]);
+
     const patientOptions = useMemo(
         () => [
             ...adultPatients.map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
+                badgeLabel: existingBloodByPatient.has(p._id) ? "Existing" : undefined,
             })),
             ...pediatricPatients.map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
+                badgeLabel: existingBloodByPatient.has(p._id) ? "Existing" : undefined,
             })),
         ],
-        [adultPatients, pediatricPatients]
+        [adultPatients, existingBloodByPatient, pediatricPatients]
     );
 
     const filteredPatients = useMemo(
@@ -104,26 +133,9 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
         [recentTests, adultPatients, pediatricPatients]
     );
 
-    const [isBloodDialogOpen, setIsBloodDialogOpen] = useState(false);
-    const adultPatientsQ = useAdultPatientsQuery({
-      page: 1,
-      limit: 500,
-      search: "",
-      enabled: isBloodDialogOpen,
-    });
-    const pedPatientsQ = usePediatricPatientsQuery({
-      page: 1,
-      limit: 500,
-      search: "",
-      enabled: isBloodDialogOpen,
-    });
-    const adultPatients = adultPatientsQ.data?.data ?? [];
-    const pediatricPatients = pedPatientsQ.data?.data ?? [];
-
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingTestId, setEditingTestId] = useState<string | null>(null);
     const [bloodPatientId, setBloodPatientId] = useState("");
-    const [bloodPatientName, setBloodPatientName] = useState("");
 
     // Test name
     const [cbc, setCbc] = useState("");
@@ -213,7 +225,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                 editingTestId
                   ? updateLabTestApi(editingTestId, {
                       patientId: bloodPatientId,
-                      patientName: bloodPatientName || "Patient",
+                      patientName: p?.patientName || "Patient",
                       patientCode: p?.patientCode,
                       status: "completed",
                       CBC: {
@@ -254,7 +266,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                     })
                   : createLabTestApi({
                       patientId: bloodPatientId,
-                      patientName: bloodPatientName || "Patient",
+                      patientName: p?.patientName || "Patient",
                       patientCode: p?.patientCode,
                       testType: "blood",
                       status: "completed",
@@ -311,7 +323,6 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
         setEditingTestId(null);
         setBloodPatientId("");
         // Reset all states
-        setBloodPatientName("");
         setWbcs(""); setLymphocytesHash(""); setMidRangeHash(""); setGranulocytesHash("");
         setLymphocytesPercentage(""); setMidRangePercentage(""); setGranulocytesPercentage("");
         setRbcs(""); setHemoglobin(""); setHematocrit(""); setMcv(""); setMch(""); setMchc(""); setRdwCv(""); setRdwSd("");
@@ -331,7 +342,6 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
         setEditingTestId(row.testId);
         setIsBloodDialogOpen(true);
         setBloodPatientId(test.patientId ?? "");
-        setBloodPatientName(test.patientName ?? "");
         setWbcs(test.CBC?.WBCs !== undefined ? String(test.CBC.WBCs) : "");
         setRbcs(test.CBC?.RBCs !== undefined ? String(test.CBC.RBCs) : "");
         setHemoglobin(test.CBC?.hemoglobin !== undefined ? String(test.CBC.hemoglobin) : "");
@@ -450,32 +460,23 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                             </DrawerDescription>
                         </DrawerHeader>
                         <form onSubmit={handleSubmitBlood} className="w-full px-4 md:px-6 pb-6">
-                            <div className="flex flex-col gap-4 py-4 w-full">
+                            <div className="flex flex-col gap-4 py-4 w-full [&>div]:border-b [&>div]:border-slate-100 [&>div]:pb-3 dark:[&>div]:border-slate-800">
                                 <div className="flex items-center gap-4">
                                     <Label className="text-left w-40">Patient</Label>
                                     <PatientSelectCombobox
                                         value={bloodPatientId}
                                         onValueChange={(id) => {
                                             setBloodPatientId(id);
-                                            const p = [...adultPatients, ...pediatricPatients].find(
-                                                (x) => x._id === id
-                                            );
-                                            if (p) setBloodPatientName(p.patientName);
+                                            const existing = existingBloodByPatient.get(id);
+                                            if (existing) {
+                                                handleRowClick({ testId: existing._id, raw: existing });
+                                            } else {
+                                                setEditingTestId(null);
+                                            }
                                         }}
                                         options={patientOptions}
                                         placeholder="Select patient"
                                         triggerClassName="flex-1"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-4">
-                                    <Label htmlFor="blood-patient-name" className="text-left w-40">
-                                        Display name
-                                    </Label>
-                                    <Input
-                                        id="blood-patient-name"
-                                        value={bloodPatientName}
-                                        onChange={(e) => setBloodPatientName(e.target.value)}
-                                        className="flex-1"
                                     />
                                 </div>
 

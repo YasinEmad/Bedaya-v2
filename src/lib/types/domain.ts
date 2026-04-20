@@ -172,6 +172,7 @@ export type Kind = {
   expirationDate?: string;
   freeSample: boolean;
   warningThreshold?: number;
+  /** Stock in base units: pills (Pills), sachets (Effervescent), bottles (Syrup). */
   quantity: number;
   pillsPerStrip?: number;
   stripsPerBox?: number;
@@ -198,6 +199,7 @@ export type DispensingRecord = {
   medicineName: string;
   kindId: string;
   kindName: string;
+  /** Dispensed amount in the same base units as `Kind.quantity` for this kind. */
   quantity: number;
   dosage: string;
   instructions: string;

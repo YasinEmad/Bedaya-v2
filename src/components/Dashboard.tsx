@@ -314,20 +314,20 @@ export function Dashboard() {
                 No unlisted medicines right now.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-h-44 overflow-y-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-red-50 border-b border-red-100 dark:bg-red-950/50 dark:border-red-900/60">
+                  <thead className="bg-red-50 border-b border-red-100 dark:bg-red-950 dark:border-red-900/60">
                     <tr>
-                      <th className="text-left px-4 py-2.5 font-semibold text-slate-700 dark:text-red-100">
+                      <th className="sticky top-0 z-10 text-left px-4 py-2.5 font-semibold text-slate-700 bg-red-50 dark:text-red-100 dark:bg-red-950">
                         Medicine
                       </th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-slate-700 dark:text-red-100">
+                      <th className="sticky top-0 z-10 text-left px-4 py-2.5 font-semibold text-slate-700 bg-red-50 dark:text-red-100 dark:bg-red-950">
                         Created At
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {unlistedMedicines.slice(0, 10).map((medicine) => (
+                    {unlistedMedicines.map((medicine) => (
                       <tr
                         key={medicine._id}
                         className="border-b border-slate-100 last:border-b-0 dark:border-slate-700/80"

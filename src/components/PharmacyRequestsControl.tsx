@@ -31,6 +31,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import { apiFetch } from "../lib/api";
 import { addKindApi, createMedicineByNameApi, fetchMedicinesList } from "../lib/pharmacyApi";
 import { queryKeys, usePharmacyMedicinesListQuery } from "../lib/queries";
+import { baseUnitLabel, stockQuantityShortLabel } from "../lib/pharmacyUnits";
 import type { CreateKindData, Medicine, MedicineType } from "../lib/types/domain";
 
 const REQUEST_BARCODE_PREFIX = "PENDING-";
@@ -411,7 +412,9 @@ export function PharmacyRequestsControl() {
                                   {kind.medicineType} · Exp: {kind.expirationDate || "—"}
                                 </p>
                               </div>
-                              <Badge variant="secondary">Stock: {kind.quantity}</Badge>
+                              <Badge variant="secondary">
+                                Stock: {kind.quantity} {baseUnitLabel(kind.medicineType)}
+                              </Badge>
                             </div>
                           </div>
                         ))}
@@ -450,7 +453,9 @@ export function PharmacyRequestsControl() {
                       </Select>
                     </div>
                     <div>
-                      <Label className="mb-2 block">Initial quantity</Label>
+                      <Label className="mb-2 block">
+                        {stockQuantityShortLabel(kindForm.medicineType)}
+                      </Label>
                       <Input
                         type="number"
                         value={kindForm.quantity}

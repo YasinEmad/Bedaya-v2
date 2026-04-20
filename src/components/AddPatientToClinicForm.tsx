@@ -45,6 +45,16 @@ interface AddPatientToClinicFormProps {
   initialData?: Partial<ClinicQueueSubmitPayload>;
   mode?: "add" | "edit";
   allowedPatientIds?: string[];
+  existingVisitByPatientId?: Map<
+    string,
+    {
+      visitId: string;
+      patientName: string;
+      selectedDiagnoses: string[];
+      selectedTreatments: string[];
+    }
+  >;
+  onExistingPatientSelected?: (visitId: string) => void;
 }
 
 /** Cache shape for `useClinicDiagnosesQuery` / optimistic diagnosis updates */
@@ -63,6 +73,8 @@ export function AddPatientToClinicForm({
     initialData,
     mode = "add",
     allowedPatientIds,
+    existingVisitByPatientId,
+    onExistingPatientSelected,
 }: AddPatientToClinicFormProps) {
     const queryClient = useQueryClient();
     const adultQ = useAdultPatientsQuery({ page: 1, limit: 500, search: "", enabled: open });
@@ -146,11 +158,13 @@ export function AddPatientToClinicForm({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
                 name: p.patientName,
+                badgeLabel: existingVisitByPatientId?.has(p._id) ? "Existing" : undefined,
             })),
             ...pediatricPatients.map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
                 name: p.patientName,
+                badgeLabel: existingVisitByPatientId?.has(p._id) ? "Existing" : undefined,
             })),
         ];
         if (mode === "add" && allowedPatientIds) {
@@ -158,7 +172,7 @@ export function AddPatientToClinicForm({
             return all.filter((o) => allowed.has(o.id));
         }
         return all;
-    }, [adultQ.data, pedQ.data, mode, allowedPatientIds]);
+    }, [adultQ.data, pedQ.data, mode, allowedPatientIds, existingVisitByPatientId]);
 
     const [selectedPatientId, setSelectedPatientId] = useState("");
     const [diagnosisSearch, setDiagnosisSearch] = useState("");
@@ -371,11 +385,19 @@ export function AddPatientToClinicForm({
                             </Label>
                             <PatientSelectCombobox
                                 value={selectedPatientId}
-                                onValueChange={setSelectedPatientId}
+                                onValueChange={(id) => {
+                                    setSelectedPatientId(id);
+                                    if (mode === "add") {
+                                        const existing = existingVisitByPatientId?.get(id);
+                                        if (existing) {
+                                            onExistingPatientSelected?.(existing.visitId);
+                                        }
+                                    }
+                                }}
                                 options={patientOptionsWithInitial}
                                 disabled={mode === "edit"}
                                 placeholder="Select patient"
-                                triggerClassName="h-11"
+                                triggerClassName="h-8"
                             />
                         </div>
 

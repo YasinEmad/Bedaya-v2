@@ -24,7 +24,7 @@ import { DatePickerInput } from "@ui/date-picker-input";
 import { Label } from "@ui/label";
 import { Checkbox } from "@ui/checkbox";
 import { DataTable } from "@ui/data-table";
-import { Loader2, Trash2, Plus, X, ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import { Loader2, Trash2, Plus, X, ChevronDown, ChevronRight, Pencil, PackagePlus } from "lucide-react";
 import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
@@ -33,11 +33,18 @@ import { apiFetch } from "../lib/api";
 import {
   addKindApi,
   addMedicineApi,
+  createStockMovementApi,
   deleteKindApi,
   deleteMedicineApi,
-  updateKindStockApi,
 } from "../lib/pharmacyApi";
-import { prefetchPharmacyMedicinesListPagesAhead, usePharmacyMedicinesListQuery } from "../lib/queries";
+import { useMedicinesQuery } from "../lib/queries";
+import {
+  baseUnitLabel,
+  defaultDispenseTier,
+  dispenseTierOptions,
+  stockQuantityShortLabel,
+  toBaseQuantity,
+} from "../lib/pharmacyUnits";
 import type { CreateKindData, CreateMedicineData, Kind, Medicine, MedicineType } from "../lib/types/domain";
 
 /** Max page size allowed by GET /pharmacy/medicines; list is filtered in the combobox only (no server search). */
@@ -70,40 +77,28 @@ export function InventoryControl() {
   const [pickerMedicines, setPickerMedicines] = useState<Medicine[]>([]);
   const [pickerMedicinesLoading, setPickerMedicinesLoading] = useState(false);
   const [selectedMedicineForKind, setSelectedMedicineForKind] = useState<string | null>(null);
-  const [stockDialog, setStockDialog] = useState<{ kindId: string; kindName: string; current: number } | null>(null);
-  const [newStock, setNewStock] = useState("");
+  const [stockDialog, setStockDialog] = useState<{
+    kindId: string;
+    medicineId: string;
+    kindName: string;
+    medicineType: MedicineType;
+    pillsPerStrip?: number;
+    stripsPerBox?: number;
+    sachetsPerBox?: number;
+    current: number;
+  } | null>(null);
+  const [replenishUnit, setReplenishUnit] = useState<string>("pill");
+  const [replenishAmount, setReplenishAmount] = useState("");
   const [isMutating, setIsMutating] = useState(false);
   const [expandedMedicineIds, setExpandedMedicineIds] = useState<Set<string>>(new Set());
-  const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const pageSize = 10;
 
-  const medicinesQuery = usePharmacyMedicinesListQuery({
-    search: searchTerm,
-    page: currentPage,
-    limit: pageSize,
-  });
+  const medicinesQuery = useMedicinesQuery();
   const medicines = medicinesQuery.data?.data ?? [];
-  const medicinesPagination = medicinesQuery.data?.pagination ?? {
-    total: 0,
-    page: currentPage,
-    limit: pageSize,
-    pages: 1,
-  };
   const inventoryTableLoading = medicinesQuery.isLoading;
   const inventoryTableRefreshing =
     medicinesQuery.isFetching && !medicinesQuery.isLoading && Boolean(medicinesQuery.data);
-
-  useEffect(() => {
-    const totalPages = medicinesPagination.pages ?? 0;
-    if (totalPages <= 0) return;
-    prefetchPharmacyMedicinesListPagesAhead(queryClient, {
-      currentPage,
-      totalPages,
-      limit: pageSize,
-      search: searchTerm,
-    });
-  }, [currentPage, medicinesPagination.pages, pageSize, queryClient, searchTerm]);
 
   const invalidatePharmacyMedicines = () => {
     void queryClient.invalidateQueries({ queryKey: ["pharmacy", "medicines"] });
@@ -151,6 +146,20 @@ export function InventoryControl() {
     () => medicines.filter((medicine) => !String(medicine.barcode || "").startsWith(REQUEST_BARCODE_PREFIX)),
     [medicines]
   );
+  const filteredListedMedicines = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) return listedMedicines;
+    return listedMedicines.filter((medicine) => {
+      const haystack = [
+        medicine.name,
+        medicine.barcode,
+        ...(medicine.kinds || []).map((k) => `${k.kindName} ${k.medicineType}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [listedMedicines, searchTerm]);
 
   const [medicineForm, setMedicineForm] = useState<CreateMedicineData>({
     barcode: "",
@@ -166,10 +175,6 @@ export function InventoryControl() {
     warningThreshold: undefined,
     freeSample: false,
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm]);
 
   useEffect(() => {
     if (!isAddKindOpen) return;
@@ -348,23 +353,44 @@ export function InventoryControl() {
 
   const applyStockUpdate = async () => {
     if (!stockDialog) return;
-    const n = parseInt(newStock, 10);
-    if (Number.isNaN(n) || n < 0) {
-      toast.error("Invalid stock value");
+    const amount = parseInt(replenishAmount, 10);
+    if (Number.isNaN(amount) || amount <= 0) {
+      toast.error("Enter a valid replenish quantity");
+      return;
+    }
+    const converted = toBaseQuantity(
+      {
+        medicineType: stockDialog.medicineType,
+        pillsPerStrip: stockDialog.pillsPerStrip,
+        stripsPerBox: stockDialog.stripsPerBox,
+        sachetsPerBox: stockDialog.sachetsPerBox,
+      },
+      replenishUnit,
+      amount,
+    );
+    if (!converted.ok) {
+      toast.error(converted.error);
       return;
     }
     setIsMutating(true);
     try {
       await runWithToast(
-        () => updateKindStockApi(stockDialog.kindId, n),
+        () =>
+          createStockMovementApi({
+            kindId: stockDialog.kindId,
+            medicineId: stockDialog.medicineId,
+            direction: "IN",
+            quantity: converted.base,
+            reason: "replenish",
+          }),
         {
-          loading: "Updating stock...",
-          success: "Stock updated",
-          error: "Failed to update stock",
+          loading: "Replenishing stock...",
+          success: "Stock replenished",
+          error: "Failed to replenish stock",
         }
       );
       setStockDialog(null);
-      setNewStock("");
+      setReplenishAmount("");
       invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
@@ -449,6 +475,12 @@ export function InventoryControl() {
       barcode: medicine.barcode ?? "",
     });
     void fetchMedicineTransactions(medicine._id);
+  };
+
+  const openAddKindForMedicine = (medicineId: string) => {
+    if (!canEdit) return;
+    setSelectedMedicineForKind(medicineId);
+    setIsAddKindOpen(true);
   };
 
   const openKindEditor = (kind: Kind, medicineName: string) => {
@@ -643,6 +675,21 @@ export function InventoryControl() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openAddKindForMedicine(row._id);
+                    }}
+                    disabled={isMutating}
+                    aria-label="Add kind"
+                    title="Add kind"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       openMedicineEditor(row);
@@ -776,7 +823,9 @@ export function InventoryControl() {
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <Label className="mb-2 block">Initial quantity</Label>
+                            <Label className="mb-2 block">
+                              {stockQuantityShortLabel(kindForm.medicineType)}
+                            </Label>
                             <Input
                               type="number"
                               value={kindForm.quantity}
@@ -906,7 +955,7 @@ export function InventoryControl() {
                                     {k.medicineType}
                                   </Badge>
                                   Exp: {k.expirationDate || "—"} ·{" "}
-                                  Initial qty: {k.quantity}
+                                  {stockQuantityShortLabel(k.medicineType)}: {k.quantity}
                                 </p>
                               </div>
                               <Button
@@ -983,7 +1032,7 @@ export function InventoryControl() {
                           pickerMedicinesLoading ? "Loading medicines…" : "Choose a medicine…"
                         }
                         searchPlaceholder="Search name or barcode…"
-                        triggerClassName="h-11 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                        triggerClassName="h-8 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
                       />
                     </div>
                     <div>
@@ -1017,7 +1066,9 @@ export function InventoryControl() {
                       </div>
                     </div>
                     <div>
-                      <Label className="mb-2 block">Initial quantity</Label>
+                      <Label className="mb-2 block">
+                        {stockQuantityShortLabel(kindForm.medicineType)}
+                      </Label>
                       <Input
                         type="number"
                         value={kindForm.quantity}
@@ -1142,14 +1193,9 @@ export function InventoryControl() {
         </CardHeader>
         <CardContent className="p-6">
             <DataTable
-              data={listedMedicines}
+              data={filteredListedMedicines}
               columns={inventoryColumns}
               pageSize={pageSize}
-              manualPagination
-              currentPage={currentPage}
-              totalPages={medicinesPagination.pages || 1}
-              totalItems={medicinesPagination.total || listedMedicines.length}
-              onPageChange={setCurrentPage}
               rowKey="_id"
               searchPlaceholder="Search medicines, barcode, and kinds..."
               searchValue={searchTerm}
@@ -1194,7 +1240,10 @@ export function InventoryControl() {
                             Exp: {kind.expirationDate || "—"}
                           </p>
                           <p className="text-xs text-slate-600 mt-1">
-                            Stock: <span className="font-semibold">{kind.quantity}</span>
+                            Stock:{" "}
+                            <span className="font-semibold">
+                              {kind.quantity} {baseUnitLabel(kind.medicineType)}
+                            </span>
                           </p>
                         </div>
                         {canEdit && (
@@ -1216,14 +1265,21 @@ export function InventoryControl() {
                               onClick={() => {
                                 setStockDialog({
                                   kindId: kind._id,
+                                  medicineId: medicine._id,
                                   kindName: kind.kindName,
+                                  medicineType: kind.medicineType,
+                                  pillsPerStrip: kind.pillsPerStrip,
+                                  stripsPerBox: kind.stripsPerBox,
+                                  sachetsPerBox: kind.sachetsPerBox,
                                   current: kind.quantity,
                                 });
-                                setNewStock(String(kind.quantity));
+                                setReplenishUnit(defaultDispenseTier(kind.medicineType));
+                                setReplenishAmount("");
                               }}
                               disabled={isMutating}
                             >
-                              Adjust
+                              <PackagePlus className="w-3 h-3 mr-1" />
+                              Replenish
                             </Button>
                             <Button
                               type="button"
@@ -1254,8 +1310,11 @@ export function InventoryControl() {
             <DrawerHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <DrawerTitle>Adjust Stock — {stockDialog?.kindName}</DrawerTitle>
-                  <DrawerDescription>Current: {stockDialog?.current}</DrawerDescription>
+                  <DrawerTitle>Replenish Stock — {stockDialog?.kindName}</DrawerTitle>
+                  <DrawerDescription>
+                    Current: {stockDialog?.current}{" "}
+                    {stockDialog ? baseUnitLabel(stockDialog.medicineType) : ""}
+                  </DrawerDescription>
                 </div>
                 <Button variant="ghost" size="icon" onClick={() => setStockDialog(null)}>
                   <X className="w-5 h-5" />
@@ -1263,13 +1322,56 @@ export function InventoryControl() {
               </div>
             </DrawerHeader>
             <div className="p-4 md:p-6 bg-white dark:bg-slate-900">
-              <Label className="mb-2 block">New quantity</Label>
-              <Input
-                type="number"
-                value={newStock}
-                onChange={(e) => setNewStock(e.target.value)}
-                min="0"
-              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <Label className="mb-2 block">Unit</Label>
+                  <Select value={replenishUnit} onValueChange={setReplenishUnit}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stockDialog
+                        ? dispenseTierOptions(stockDialog.medicineType).map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))
+                        : null}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="mb-2 block">Amount to add</Label>
+                  <Input
+                    type="number"
+                    value={replenishAmount}
+                    onChange={(e) => setReplenishAmount(e.target.value)}
+                    min="1"
+                  />
+                </div>
+              </div>
+              {stockDialog && replenishAmount.trim() !== "" ? (
+                <p className="text-xs text-slate-600 mt-2">
+                  Adds{" "}
+                  {(() => {
+                    const n = parseInt(replenishAmount, 10);
+                    if (Number.isNaN(n) || n <= 0) return "—";
+                    const converted = toBaseQuantity(
+                      {
+                        medicineType: stockDialog.medicineType,
+                        pillsPerStrip: stockDialog.pillsPerStrip,
+                        stripsPerBox: stockDialog.stripsPerBox,
+                        sachetsPerBox: stockDialog.sachetsPerBox,
+                      },
+                      replenishUnit,
+                      n,
+                    );
+                    return converted.ok
+                      ? `${converted.base} ${baseUnitLabel(stockDialog.medicineType)}`
+                      : converted.error;
+                  })()}
+                </p>
+              ) : null}
             </div>
             <DrawerFooter>
               <Button

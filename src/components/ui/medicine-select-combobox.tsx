@@ -133,13 +133,13 @@ export function MedicineSelectCombobox({
           aria-haspopup="listbox"
           disabled={disabled}
           className={cn(
-            "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-input-background px-3 py-2 text-sm font-normal shadow-none transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 h-9 hover:bg-input-background",
+            "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-input-background px-3 py-2 text-sm font-normal shadow-none transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 h-8 hover:bg-input-background",
             triggerClassName,
           )}
         >
           <span
             data-slot="select-value"
-            className={cn("truncate text-left", !selectedLabel && "text-muted-foreground")}
+            className={cn("min-w-0 flex-1 truncate text-left", !selectedLabel && "text-muted-foreground")}
           >
             {selectedLabel ?? placeholder}
           </span>

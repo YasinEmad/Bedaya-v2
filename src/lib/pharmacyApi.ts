@@ -78,6 +78,27 @@ export async function updateKindStockApi(kindId: string, quantity: number) {
   });
 }
 
+export type CreateStockMovementData = {
+  kindId: string;
+  medicineId?: string;
+  direction: "IN" | "ADJUSTMENT";
+  quantity: number;
+  reason: string;
+  referenceType?: string;
+  referenceId?: string;
+};
+
+export async function createStockMovementApi(movement: CreateStockMovementData) {
+  return apiFetchJson<ApiDataResponse<{ movement: unknown; kind: Kind }>>(
+    "/api/v1/pharmacy/stock/movements",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(movement),
+    },
+  );
+}
+
 export async function updateKindApi(kindId: string, kindData: Partial<CreateKindData>) {
   return apiFetchJson<ApiDataResponse<Kind>>(`/api/v1/pharmacy/kinds/${kindId}`, {
     method: "PUT",

@@ -709,7 +709,7 @@ export function createPharmacyRouter() {
   router.post('/pharmacy/dispensing', async (req: Request, res: Response) => {
     try {
       const body = req.body as Record<string, unknown>;
-      const patientId = String(body.patientId || '');
+      const patientId = String(body.patientId || '').trim();
       const patientName = String(body.patientName || '');
       const patientCode =
         typeof body.patientCode === 'string' && body.patientCode.trim()
@@ -719,7 +719,6 @@ export function createPharmacyRouter() {
       if (!patientId || !patientName || !Array.isArray(lines) || lines.length === 0) {
         return fail(res, 400, 'Invalid dispensing payload');
       }
-
       const t = await sequelize.transaction();
       try {
         const records = [];
@@ -773,6 +772,11 @@ export function createPharmacyRouter() {
           const qty = Number(line.quantity ?? 0);
           const kind = kindMap.get(kindId)!;
           const medicine = medicineMap.get(kind.medicineId)!;
+
+          if (qty > kind.quantity) {
+            await t.rollback();
+            return fail(res, 400, 'Insufficient stock');
+          }
 
           kind.quantity -= qty;
           kind.updatedAt = ts;

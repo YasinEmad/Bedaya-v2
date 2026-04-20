@@ -79,18 +79,48 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   const labsTableRefreshing =
     recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
 
+  // Urine Test Dialog States
+  const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
+  const adultPatientsQ = useAdultPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: isUrineDialogOpen,
+  });
+  const pedPatientsQ = usePediatricPatientsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    enabled: isUrineDialogOpen,
+  });
+  const adultPatients = adultPatientsQ.data?.data ?? [];
+  const pediatricPatients = pedPatientsQ.data?.data ?? [];
+  const existingUrineByPatient = useMemo(() => {
+    const map = new Map<string, LabTest>();
+    for (const test of recentTests) {
+      if (test.testType !== "urine" || !test.patientId) continue;
+      const prev = map.get(test.patientId);
+      const ts = test.testDate || test.createdAt || "";
+      const prevTs = prev ? (prev.testDate || prev.createdAt || "") : "";
+      if (!prev || ts > prevTs) map.set(test.patientId, test);
+    }
+    return map;
+  }, [recentTests]);
+
   const patientOptions = useMemo(
     () => [
       ...adultPatients.map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
+        badgeLabel: existingUrineByPatient.has(p._id) ? "Existing" : undefined,
       })),
       ...pediatricPatients.map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
+        badgeLabel: existingUrineByPatient.has(p._id) ? "Existing" : undefined,
       })),
     ],
-    [adultPatients, pediatricPatients]
+    [adultPatients, existingUrineByPatient, pediatricPatients]
   );
 
   const filteredPatients = useMemo(
@@ -117,27 +147,9 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     [recentTests, adultPatients, pediatricPatients]
   );
 
-  // Urine Test Dialog States
-  const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
-  const adultPatientsQ = useAdultPatientsQuery({
-    page: 1,
-    limit: 500,
-    search: "",
-    enabled: isUrineDialogOpen,
-  });
-  const pedPatientsQ = usePediatricPatientsQuery({
-    page: 1,
-    limit: 500,
-    search: "",
-    enabled: isUrineDialogOpen,
-  });
-  const adultPatients = adultPatientsQ.data?.data ?? [];
-  const pediatricPatients = pedPatientsQ.data?.data ?? [];
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingTestId, setEditingTestId] = useState<string | null>(null);
   const [urinePatientId, setUrinePatientId] = useState("");
-  const [urinePatientName, setUrinePatientName] = useState("");
 
   // Physical data
   const [urineColour, setUrineColour] = useState("");
@@ -186,7 +198,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
         editingTestId
           ? updateLabTestApi(editingTestId, {
               patientId: urinePatientId,
-              patientName: urinePatientName || "Patient",
+              patientName: p?.patientName || "Patient",
               patientCode: p?.patientCode,
               status: "completed",
               urineAnalysis: {
@@ -204,7 +216,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
             })
           : createLabTestApi({
           patientId: urinePatientId,
-          patientName: urinePatientName || "Patient",
+          patientName: p?.patientName || "Patient",
           patientCode: p?.patientCode,
           testType: "urine",
           status: "completed",
@@ -236,7 +248,6 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     setIsUrineDialogOpen(false);
     setEditingTestId(null);
     setUrinePatientId("");
-    setUrinePatientName("");
     setUrineColour("");
     setUrineClarityState("");
     setUrineOdour("");
@@ -266,7 +277,6 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     setEditingTestId(row.testId);
     setIsUrineDialogOpen(true);
     setUrinePatientId(test.patientId ?? "");
-    setUrinePatientName(test.patientName ?? "");
     setUrineColour(test.urineAnalysis?.color ?? "");
     setUrineClarityState(test.urineAnalysis?.appearance ?? "");
     setUrineGlucose(test.urineAnalysis?.glucose ?? "");
@@ -378,32 +388,23 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
               </DrawerDescription>
             </DrawerHeader>
             <form onSubmit={handleSubmitUrine} className="w-full px-4 md:px-6 pb-6">
-              <div className="flex flex-col gap-4 py-4 w-full">
+              <div className="flex flex-col gap-4 py-4 w-full [&>div]:border-b [&>div]:border-slate-100 [&>div]:pb-3 dark:[&>div]:border-slate-800">
                 <div className="flex items-center gap-4">
                   <Label className="text-left w-40">Patient</Label>
                   <PatientSelectCombobox
                     value={urinePatientId}
                     onValueChange={(id) => {
                       setUrinePatientId(id);
-                      const p = [...adultPatients, ...pediatricPatients].find(
-                        (x) => x._id === id
-                      );
-                      if (p) setUrinePatientName(p.patientName);
+                      const existing = existingUrineByPatient.get(id);
+                      if (existing) {
+                        handleRowClick({ testId: existing._id, raw: existing });
+                      } else {
+                        setEditingTestId(null);
+                      }
                     }}
                     options={patientOptions}
                     placeholder="Select patient"
                     triggerClassName="flex-1"
-                  />
-                </div>
-                <div className="flex items-center gap-4">
-                  <Label htmlFor="urine-patient-name" className="text-left w-40">
-                    Display name
-                  </Label>
-                  <Input
-                    id="urine-patient-name"
-                    value={urinePatientName}
-                    onChange={(e) => setUrinePatientName(e.target.value)}
-                    className="flex-1"
                   />
                 </div>
 

@@ -166,7 +166,12 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     isClinicType(activeClinic) ? activeClinic : null,
     { page: clinicPage, limit: CLINIC_PAGE_SIZE, search: searchTerm },
   );
+  const allVisitsQuery = useClinicVisitsByTypeQuery(
+    isClinicType(activeClinic) ? activeClinic : null,
+    { page: 1, limit: 500, search: "" },
+  );
   const clinicVisits = visitsQuery.data?.data ?? [];
+  const allClinicVisits = allVisitsQuery.data?.data ?? [];
   const clinicVisitsPagination = visitsQuery.data?.pagination ?? {
     total: 0,
     page: clinicPage,
@@ -236,6 +241,34 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       .filter((p) => !existingPatientIds.has(String(p._id)))
       .map((p) => p._id);
   }, [selectedClinic, clinicVisits, adultPatients, pediatricPatients]);
+
+  const existingVisitByPatientId = useMemo(() => {
+    const latestTsByPatient = new Map<string, string>();
+    const map = new Map<
+      string,
+      {
+        visitId: string;
+        patientName: string;
+        selectedDiagnoses: string[];
+        selectedTreatments: string[];
+      }
+    >();
+    for (const visit of allClinicVisits) {
+      if (!visit.patientId) continue;
+      const ts = visit.visitDate || visit.createdAt || "";
+      const prevTs = latestTsByPatient.get(visit.patientId) || "";
+      if (!map.has(visit.patientId) || ts > prevTs) {
+        latestTsByPatient.set(visit.patientId, ts);
+        map.set(visit.patientId, {
+          visitId: visit._id,
+          patientName: visit.patientName,
+          selectedDiagnoses: Array.isArray(visit.diagnosis) ? visit.diagnosis : [],
+          selectedTreatments: Array.isArray(visit.treatment) ? visit.treatment : [],
+        });
+      }
+    }
+    return map;
+  }, [allClinicVisits]);
 
   const patientColumns = [
     {
@@ -400,6 +433,14 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     }
   };
 
+  const handleExistingPatientSelected = (visitId: string) => {
+    if (!canEdit) return;
+    const visit = allClinicVisits.find((v) => v._id === visitId);
+    if (!visit) return;
+    setFormSeed(null);
+    setEditingVisit(visit);
+  };
+
   const toggleVisitExpand = (row: { visitId: string }) => {
     setExpandedVisitIds((prev) => {
       const next = new Set(prev);
@@ -561,6 +602,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               : formSeed ?? undefined
           }
           allowedPatientIds={editingVisit ? undefined : eligibleFlaggedPatientIds}
+          existingVisitByPatientId={existingVisitByPatientId}
+          onExistingPatientSelected={handleExistingPatientSelected}
         />
         <ClinicCatalogEditor
           open={isCatalogEditorOpen}

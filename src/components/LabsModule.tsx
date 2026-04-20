@@ -323,7 +323,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                         onValueChange={setPatientId}
                                                         options={patientOptions}
                                                         placeholder="Select patient"
-                                                        triggerClassName="flex-1 h-12 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-xl"
+                                                        triggerClassName="flex-1 h-8 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-xl"
                                                     />
                                                 </div>
 

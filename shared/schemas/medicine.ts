@@ -17,6 +17,7 @@ const baseKindSchema = z.object({
   expirationDate: z.string().date('Expiration date is required'),
   freeSample: z.boolean().default(false),
   warningThreshold: warningThresholdSchema.optional(),
+  /** Base units: pills | sachets | bottles by medicineType */
   quantity: z.number().nonnegative().default(0),
 });
 

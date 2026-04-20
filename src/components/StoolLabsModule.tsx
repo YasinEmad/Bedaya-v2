@@ -65,18 +65,48 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     const labsTableRefreshing =
       recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
 
+    // Stool Test Dialog States
+    const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
+    const adultPatientsQ = useAdultPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isStoolDialogOpen,
+    });
+    const pedPatientsQ = usePediatricPatientsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      enabled: isStoolDialogOpen,
+    });
+    const adultPatients = adultPatientsQ.data?.data ?? [];
+    const pediatricPatients = pedPatientsQ.data?.data ?? [];
+    const existingStoolByPatient = useMemo(() => {
+        const map = new Map<string, LabTest>();
+        for (const test of recentTests) {
+            if (test.testType !== "stool" || !test.patientId) continue;
+            const prev = map.get(test.patientId);
+            const ts = test.testDate || test.createdAt || "";
+            const prevTs = prev ? (prev.testDate || prev.createdAt || "") : "";
+            if (!prev || ts > prevTs) map.set(test.patientId, test);
+        }
+        return map;
+    }, [recentTests]);
+
     const patientOptions = useMemo(
         () => [
             ...adultPatients.map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
+                badgeLabel: existingStoolByPatient.has(p._id) ? "Existing" : undefined,
             })),
             ...pediatricPatients.map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
+                badgeLabel: existingStoolByPatient.has(p._id) ? "Existing" : undefined,
             })),
         ],
-        [adultPatients, pediatricPatients]
+        [adultPatients, existingStoolByPatient, pediatricPatients]
     );
 
     const filteredPatients = useMemo(
@@ -103,27 +133,9 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         [recentTests, adultPatients, pediatricPatients]
     );
 
-    // Stool Test Dialog States
-    const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
-    const adultPatientsQ = useAdultPatientsQuery({
-      page: 1,
-      limit: 500,
-      search: "",
-      enabled: isStoolDialogOpen,
-    });
-    const pedPatientsQ = usePediatricPatientsQuery({
-      page: 1,
-      limit: 500,
-      search: "",
-      enabled: isStoolDialogOpen,
-    });
-    const adultPatients = adultPatientsQ.data?.data ?? [];
-    const pediatricPatients = pedPatientsQ.data?.data ?? [];
-
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingTestId, setEditingTestId] = useState<string | null>(null);
     const [stoolPatientId, setStoolPatientId] = useState("");
-    const [stoolPatientName, setStoolPatientName] = useState("");
     // Physical data
     const [stoolConsistency, setStoolConsistency] = useState("");
     const [stoolBlood, setStoolBlood] = useState("");
@@ -168,7 +180,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                 editingTestId
                   ? updateLabTestApi(editingTestId, {
                       patientId: stoolPatientId,
-                      patientName: stoolPatientName || "Patient",
+                      patientName: p?.patientName || "Patient",
                       patientCode: p?.patientCode,
                       status: "completed",
                       stoolAnalysis: {
@@ -187,7 +199,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                     })
                   : createLabTestApi({
                     patientId: stoolPatientId,
-                    patientName: stoolPatientName || "Patient",
+                    patientName: p?.patientName || "Patient",
                     patientCode: p?.patientCode,
                     testType: "stool",
                     status: "completed",
@@ -221,7 +233,6 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         setIsStoolDialogOpen(false);
         setEditingTestId(null);
         setStoolPatientId("");
-        setStoolPatientName("");
         setStoolConsistency("");
         setStoolBlood("");
         setStoolMucus("");
@@ -255,7 +266,6 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         setEditingTestId(row.testId);
         setIsStoolDialogOpen(true);
         setStoolPatientId(test.patientId ?? "");
-        setStoolPatientName(test.patientName ?? "");
         setStoolColor(test.stoolAnalysis?.color ?? "");
         setStoolConsistency(test.stoolAnalysis?.consistency ?? "");
         setStoolMucus(test.stoolAnalysis?.mucus ? "Present" : "");
@@ -353,32 +363,23 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                             </DrawerDescription>
                         </DrawerHeader>
                         <form onSubmit={handleSubmitStool} className="w-full px-4 md:px-6 pb-6">
-                            <div className="grid gap-4 py-4 w-full">
+                            <div className="grid gap-4 py-4 w-full [&>div]:border-b [&>div]:border-slate-100 [&>div]:pb-3 dark:[&>div]:border-slate-800">
                                 <div className="flex items-center gap-4">
                                     <Label className="text-left w-40">Patient</Label>
                                     <PatientSelectCombobox
                                         value={stoolPatientId}
                                         onValueChange={(id) => {
                                             setStoolPatientId(id);
-                                            const p = [...adultPatients, ...pediatricPatients].find(
-                                                (x) => x._id === id
-                                            );
-                                            if (p) setStoolPatientName(p.patientName);
+                                            const existing = existingStoolByPatient.get(id);
+                                            if (existing) {
+                                                handleRowClick({ testId: existing._id, raw: existing });
+                                            } else {
+                                                setEditingTestId(null);
+                                            }
                                         }}
                                         options={patientOptions}
                                         placeholder="Select patient"
                                         triggerClassName="flex-1"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-4">
-                                    <Label htmlFor="stool-patient-name" className="text-left w-40">
-                                        Display name
-                                    </Label>
-                                    <Input
-                                        id="stool-patient-name"
-                                        value={stoolPatientName}
-                                        onChange={(e) => setStoolPatientName(e.target.value)}
-                                        className="flex-1"
                                     />
                                 </div>
 

@@ -119,8 +119,24 @@ export function createClinicsRouter() {
       const ts = nowIso();
       const visitId = randomUUID();
       const doc = { ...body, _id: visitId, visitDate: body.visitDate || ts, createdAt: ts, updatedAt: ts };
-      const patientId = String(body.patientId || '');
-      const clinicType = String(body.clinicType || '');
+      const patientId = String(body.patientId || '').trim();
+      const clinicType = String(body.clinicType || '').trim();
+      if (!patientId || !clinicType) {
+        return fail(res, 400, 'patientId and clinicType are required');
+      }
+
+      const existing = await ClinicVisit.findOne({
+        where: { patientId, clinicType },
+        order: [['createdAt', 'DESC']],
+      });
+      if (existing) {
+        return fail(
+          res,
+          409,
+          'Patient already has a visit in this clinic section. Update the existing visit instead.',
+          { existingVisitId: existing._id },
+        );
+      }
 
       await ClinicVisit.create({
         _id: visitId,

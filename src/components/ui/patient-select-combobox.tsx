@@ -14,7 +14,7 @@ import {
 import { Button } from "./button";
 import { cn } from "./utils";
 
-export type PatientSelectOption = { id: string; label: string };
+export type PatientSelectOption = { id: string; label: string; badgeLabel?: string };
 
 const DEFAULT_INITIAL_VISIBLE = 25;
 const DEFAULT_MAX_SEARCH_RESULTS = 200;
@@ -89,9 +89,9 @@ export function PatientSelectCombobox({
     if (disabled) setOpen(false);
   }, [disabled]);
 
-  const selectedLabel = useMemo(() => {
+  const selectedOption = useMemo(() => {
     if (!value) return null;
-    return options.find((o) => o.id === value)?.label ?? null;
+    return options.find((o) => o.id === value) ?? null;
   }, [value, options]);
 
   const displayedOptions = useMemo(
@@ -122,16 +122,21 @@ export function PatientSelectCombobox({
           aria-haspopup="listbox"
           disabled={disabled}
           className={cn(
-            "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-input-background px-3 py-2 text-sm font-normal shadow-none transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 h-9 hover:bg-input-background",
+            "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-input-background px-3 py-2 text-sm font-normal shadow-none transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 h-8 hover:bg-input-background",
             triggerClassName,
           )}
         >
           <span
             data-slot="select-value"
-            className={cn("truncate text-left", !selectedLabel && "text-muted-foreground")}
+            className={cn("min-w-0 flex-1 truncate text-left", !selectedOption && "text-muted-foreground")}
           >
-            {selectedLabel ?? placeholder}
+            {selectedOption?.label ?? placeholder}
           </span>
+          {selectedOption?.badgeLabel ? (
+            <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/60 dark:text-amber-100">
+              {selectedOption.badgeLabel}
+            </span>
+          ) : null}
           <ChevronDown className="size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -171,7 +176,12 @@ export function PatientSelectCombobox({
                   <Check
                     className={cn("mr-2 size-4 shrink-0", value === opt.id ? "opacity-100" : "opacity-0")}
                   />
-                  {opt.label}
+                  <span className="truncate">{opt.label}</span>
+                  {opt.badgeLabel ? (
+                    <span className="ml-auto inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/60 dark:text-amber-100">
+                      {opt.badgeLabel}
+                    </span>
+                  ) : null}
                 </CommandItem>
               ))}
             </CommandGroup>

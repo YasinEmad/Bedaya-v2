@@ -16,6 +16,7 @@ It uses Redux + async thunks in `pharmacySlice` to interact with the backend:
 - `Medicine`: { _id, barcode, name, kinds[], createdAt, updatedAt }
 - `Kind`: { _id, medicineId, kindName, medicineType, quantity, ... }
 - `MedicineType`: `Pills | Effervescent | Syrup`
+- **`Kind.quantity` (and API stock fields)** are always in **base units**: **pills** for Pills, **sachets** for Effervescent, **bottles** for Syrup. Packaging fields (`pillsPerStrip`, `stripsPerBox`, `sachetsPerBox`) describe how stock is packed; the dispense UI converts box/strip inputs to base units before calling the API.
 
 ## Features
 1. Create medicine with one or multiple kinds in the same dialog.

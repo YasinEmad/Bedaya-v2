@@ -84,6 +84,25 @@ export function createLabsRouter() {
   router.post('/labs/tests', async (req: Request, res: Response) => {
     try {
       const body = req.body as Record<string, unknown>;
+      const patientId = String(body.patientId || '').trim();
+      const testType = String(body.testType || '').trim();
+      if (!patientId || !testType) {
+        return fail(res, 400, 'patientId and testType are required');
+      }
+
+      const existing = await LabTest.findOne({
+        where: { patientId, testType },
+        order: [['createdAt', 'DESC']],
+      });
+      if (existing) {
+        return fail(
+          res,
+          409,
+          'Patient already has this lab test type. Update the existing test instead.',
+          { existingTestId: existing._id },
+        );
+      }
+
       const ts = nowIso();
       const id = randomUUID();
       const doc = {
@@ -96,9 +115,9 @@ export function createLabsRouter() {
       };
       await LabTest.create({
         _id: id,
-        patientId: String(body.patientId || ''),
+        patientId,
         patientCode: String(body.patientCode || ''),
-        testType: String(body.testType || ''),
+        testType,
         status: String(body.status || 'pending'),
         data: doc,
         createdAt: ts,

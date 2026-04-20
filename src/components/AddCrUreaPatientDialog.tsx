@@ -17,7 +17,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import { runWithToast } from "../lib/mutationFeedback";
-import { queryKeys, useAdultPatientsQuery, usePediatricPatientsQuery } from "../lib/queries";
+import { queryKeys, useAdultPatientsQuery, usePediatricPatientsQuery, useRecentLabTestsQuery } from "../lib/queries";
 import type { LabTest } from "../lib/types/domain";
 
 interface AddCrUreaPatientDialogProps {
@@ -49,40 +49,61 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   });
   const adultPatients = adultPatientsQ.data?.data ?? [];
   const pediatricPatients = pedPatientsQ.data?.data ?? [];
+  const recentLabsQuery = useRecentLabTestsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+  });
+  const recentTests = recentLabsQuery.data?.data ?? [];
+  const [selectedExistingTest, setSelectedExistingTest] = useState<LabTest | null>(null);
+  const activeTest = selectedExistingTest ?? initialTest ?? null;
+  const existingCrUreaByPatient = useMemo(() => {
+    const map = new Map<string, LabTest>();
+    for (const test of recentTests) {
+      if (test.testType !== "cr_urea" || !test.patientId) continue;
+      const prev = map.get(test.patientId);
+      const ts = test.testDate || test.createdAt || "";
+      const prevTs = prev ? (prev.testDate || prev.createdAt || "") : "";
+      if (!prev || ts > prevTs) map.set(test.patientId, test);
+    }
+    return map;
+  }, [recentTests]);
 
   const patientOptions = useMemo(
     () => [
       ...adultPatients.map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
+        badgeLabel: existingCrUreaByPatient.has(p._id) ? "Existing" : undefined,
       })),
       ...pediatricPatients.map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
+        badgeLabel: existingCrUreaByPatient.has(p._id) ? "Existing" : undefined,
       })),
     ],
-    [adultPatients, pediatricPatients]
+    [adultPatients, existingCrUreaByPatient, pediatricPatients]
   );
 
   const [patientId, setPatientId] = useState("");
   const [createValue, setCreateValue] = useState("");
   const [ureaValue, setUreaValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isEditing = Boolean(initialTest?._id);
+  const isEditing = Boolean(activeTest?._id);
 
   useEffect(() => {
     if (!isOpen) return;
-    if (!initialTest) return;
-    setPatientId(initialTest.patientId ?? "");
+    if (!activeTest) return;
+    setPatientId(activeTest.patientId ?? "");
     setCreateValue(
-      initialTest.crUrea?.creatinine !== undefined
-        ? String(initialTest.crUrea.creatinine)
+      activeTest.crUrea?.creatinine !== undefined
+        ? String(activeTest.crUrea.creatinine)
         : ""
     );
     setUreaValue(
-      initialTest.crUrea?.urea !== undefined ? String(initialTest.crUrea.urea) : ""
+      activeTest.crUrea?.urea !== undefined ? String(activeTest.crUrea.urea) : ""
     );
-  }, [isOpen, initialTest]);
+  }, [activeTest, isOpen]);
 
   const crUreaRatio =
     createValue && ureaValue
@@ -107,8 +128,8 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
     try {
       await runWithToast(
         () =>
-          isEditing && initialTest
-            ? updateLabTestApi(initialTest._id, {
+          isEditing && activeTest
+            ? updateLabTestApi(activeTest._id, {
                 patientId,
                 patientName: p?.patientName ?? "Patient",
                 patientCode: p?.patientCode,
@@ -138,6 +159,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
       void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
       onClose();
+      setSelectedExistingTest(null);
       setPatientId("");
       setCreateValue("");
       setUreaValue("");
@@ -177,7 +199,17 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
               <Label>Patient</Label>
               <PatientSelectCombobox
                 value={patientId}
-                onValueChange={setPatientId}
+                onValueChange={(id) => {
+                  setPatientId(id);
+                  const existing = existingCrUreaByPatient.get(id);
+                  if (existing) {
+                    setSelectedExistingTest(existing);
+                  } else {
+                    setSelectedExistingTest(null);
+                    setCreateValue("");
+                    setUreaValue("");
+                  }
+                }}
                 options={patientOptions}
                 disabled={readOnly || isSubmitting}
                 placeholder="Select patient"
