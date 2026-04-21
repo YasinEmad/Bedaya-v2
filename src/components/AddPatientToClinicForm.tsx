@@ -235,6 +235,10 @@ export function AddPatientToClinicForm({
             toast.error("Select a patient");
             return;
         }
+        if (selectedDiagnoses.length === 0 && selectedTreatments.length === 0) {
+            toast.error("Add at least one diagnosis or one treatment plan");
+            return;
+        }
         const opt = patientOptionsWithInitial.find((o) => o.id === selectedPatientId);
         onSubmit({
             patientId: selectedPatientId,
