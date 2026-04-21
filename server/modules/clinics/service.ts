@@ -1,6 +1,5 @@
-import sequelize from '../../db/sequelize.js';
 import { attachResolvedPatientName } from '../../patientJoin.js';
-import { AdultPatient, ClinicVisit, PediatricPatient } from './model.js';
+import { ClinicVisit } from './model.js';
 
 export async function buildClinicStatistics() {
   const visits = await ClinicVisit.findAll();
@@ -55,49 +54,4 @@ export function getClinicReferralKey(clinicType: string): string | null {
 
 export async function attachClinicPatientNames(docs: Array<Record<string, unknown>>) {
   return attachResolvedPatientName(docs, (v) => String(v.patientId));
-}
-
-export async function listReferredPatientsWithoutVisits(clinicType: string, existingPatientIds: Set<string>) {
-  const referralKey = getClinicReferralKey(clinicType);
-  if (!referralKey) return [];
-
-  const referredAdults = await AdultPatient.findAll({
-    where: sequelize.where(sequelize.literal(`data -> 'referrals' ->> '${referralKey}'`), 'true'),
-  });
-  const referredPediatrics = await PediatricPatient.findAll({
-    where: sequelize.where(sequelize.literal(`data -> 'referrals' ->> '${referralKey}'`), 'true'),
-  });
-
-  const referredPatients = [
-    ...referredAdults.map((p) => ({
-      ...(p.data as Record<string, unknown>),
-      _id: p._id,
-      patientCode: p.patientCode,
-      patientName: p.patientName,
-    })),
-    ...referredPediatrics.map((p) => ({
-      ...(p.data as Record<string, unknown>),
-      _id: p._id,
-      patientCode: p.patientCode,
-      patientName: p.patientName,
-    })),
-  ].filter((p) => !existingPatientIds.has(String(p._id)));
-
-  return referredPatients.map((p) => {
-    const row = p as Record<string, unknown>;
-    return {
-      _id: `referred-${p._id}`,
-      patientId: p._id,
-      patientCode: p.patientCode,
-      patientName: p.patientName,
-      clinicType,
-      status: 'referred',
-      diagnosis: [],
-      treatment: [],
-      doctorName: '—',
-      visitDate: null,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-    };
-  });
 }

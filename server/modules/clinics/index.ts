@@ -9,7 +9,6 @@ import {
   attachClinicPatientNames,
   buildClinicStatistics,
   getClinicReferralKey,
-  listReferredPatientsWithoutVisits,
 } from './service.js';
 
 export function createClinicsRouter() {
@@ -36,13 +35,7 @@ export function createClinicsRouter() {
         where: { clinicType },
         order: [['createdAt', 'DESC']],
       });
-      let docs = rows.map((r) => r.data as Record<string, unknown>);
-      const referralKey = getClinicReferralKey(clinicType);
-      if (referralKey) {
-        const existingPatientIds = new Set(rows.map((r) => String((r.data as Record<string, unknown>).patientId)));
-        const referredDocs = await listReferredPatientsWithoutVisits(clinicType, existingPatientIds);
-        docs = [...docs, ...referredDocs];
-      }
+      const docs = rows.map((r) => r.data as Record<string, unknown>);
 
       const withNames = await attachClinicPatientNames(docs);
       const filtered = withNames.filter((doc) => {

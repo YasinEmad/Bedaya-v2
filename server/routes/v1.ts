@@ -1792,51 +1792,7 @@ router.get('/clinics/type/:clinicType', async (req: Request, res: Response) => {
       where: { clinicType },
       order: [['createdAt', 'DESC']],
     });
-    let docs = rows.map((r) => r.data as Record<string, unknown>);
-
-    // Include referred patients
-    const referralKey = getClinicReferralKey(clinicType);
-    if (referralKey) {
-      // Get patient IDs that already have visits
-      const existingPatientIds = new Set(rows.map((r) => String((r.data as Record<string, unknown>).patientId)));
-
-      // Get referred patients without visits
-      const referredAdults = await AdultPatient.findAll({
-        where: sequelize.where(
-          sequelize.literal(`data -> 'referrals' ->> '${referralKey}'`),
-          'true'
-        ),
-      });
-      const referredPediatrics = await PediatricPatient.findAll({
-        where: sequelize.where(
-          sequelize.literal(`data -> 'referrals' ->> '${referralKey}'`),
-          'true'
-        ),
-      });
-
-      const referredPatients = [
-        ...referredAdults.map((p) => ({ ...(p.data as Record<string, unknown>), _id: p._id, patientCode: p.patientCode, patientName: p.patientName, isAdult: true })),
-        ...referredPediatrics.map((p) => ({ ...(p.data as Record<string, unknown>), _id: p._id, patientCode: p.patientCode, patientName: p.patientName, isAdult: false })),
-      ].filter((p) => !existingPatientIds.has(String(p._id)));
-
-      // Create pseudo visits for referred patients
-      const referredDocs = referredPatients.map((p) => ({
-        _id: `referred-${p._id}`,
-        patientId: p._id,
-        patientCode: p.patientCode,
-        patientName: p.patientName,
-        clinicType,
-        status: 'referred',
-        diagnosis: [],
-        treatment: [],
-        doctorName: '—',
-        visitDate: null,
-        createdAt: (p as any).createdAt,
-        updatedAt: (p as any).updatedAt,
-      }));
-
-      docs = [...docs, ...referredDocs];
-    }
+    const docs = rows.map((r) => r.data as Record<string, unknown>);
 
     const withNames = await attachResolvedPatientName(docs, (v) => String(v.patientId));
     const filtered = withNames.filter((doc) => {
