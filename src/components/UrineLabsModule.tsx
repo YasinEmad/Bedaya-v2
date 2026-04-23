@@ -306,10 +306,10 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
 
   const renderLabStatusBadge = (value: string) => {
     if (value === "in" || value === "pending") {
-      return <Badge variant="default" className="bg-red-500 hover:bg-red-500">In</Badge>;
+      return <Badge variant="default" className="bg-green-500 hover:bg-green-500">In</Badge>;
     }
     if (value === "out" || value === "completed") {
-      return <Badge variant="default" className="bg-green-500 hover:bg-green-500">Out</Badge>;
+      return <Badge variant="default" className="bg-red-500 hover:bg-red-500">Out</Badge>;
     }
     return <Badge variant="outline">{value}</Badge>;
   };

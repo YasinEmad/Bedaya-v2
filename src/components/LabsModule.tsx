@@ -312,10 +312,10 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
 
     const renderLabStatusBadge = (value: string | null | undefined) => {
         if (value === "in" || value === "pending") {
-            return <Badge variant="destructive" className="shadow-sm">In</Badge>;
+            return <Badge variant="default" className="bg-green-500 hover:bg-green-600 text-white shadow-sm">In</Badge>;
         }
         if (value === "out" || value === "completed") {
-            return <Badge variant="default" className="bg-green-500 hover:bg-green-600 text-white shadow-sm">Out</Badge>;
+            return <Badge variant="destructive" className="shadow-sm">Out</Badge>;
         }
         return null;
     };

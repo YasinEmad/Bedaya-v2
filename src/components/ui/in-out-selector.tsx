@@ -29,7 +29,7 @@ export const InOutSelector: React.FC<InOutSelectorProps> = ({ initialState = nul
         onClick={handleInClick}
         className={`
           w-20 inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none ring-offset-background px-2 py-2 cursor-pointer border-2
-          ${selectedState === 'in' ? 'bg-red-500 text-white border-red-500' : 'border-gray-400 bg-background hover:bg-accent hover:text-accent-foreground text-gray-700'}
+          ${selectedState === 'in' ? 'bg-green-500 text-white border-green-500' : 'border-gray-400 bg-background hover:bg-accent hover:text-accent-foreground text-gray-700'}
         `}
       >
         In
@@ -39,7 +39,7 @@ export const InOutSelector: React.FC<InOutSelectorProps> = ({ initialState = nul
         onClick={handleOutClick}
         className={`
           w-20 inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none ring-offset-background px-2 py-2 cursor-pointer border-2
-          ${selectedState === 'out' ? 'bg-green-500 text-white border-green-500' : 'border-gray-400 bg-background hover:bg-accent hover:text-accent-foreground text-gray-700'}
+          ${selectedState === 'out' ? 'bg-red-500 text-white border-red-500' : 'border-gray-400 bg-background hover:bg-accent hover:text-accent-foreground text-gray-700'}
         `}
       >
         Out
