@@ -105,6 +105,7 @@ export type ClinicStatistics = {
   visitsByClinic: Record<string, number>;
   monthlyVisits: Array<{ month: string; count: number }>;
   averageWaitTime: number;
+  averageWaitByClinic?: Record<string, number>;
   completionRate: number;
   topDiagnoses: Array<{ diagnosis: string; count: number }>;
 };
@@ -127,6 +128,8 @@ export type LabTest = {
   otherTests?: Record<string, number | undefined>;
   notes?: string;
   technician?: string;
+  inTimestamp?: string;
+  outTimestamp?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -147,6 +150,8 @@ export type CreateLabTestData = {
   lipidProfile?: LabTest["lipidProfile"];
   otherTests?: LabTest["otherTests"];
   notes?: string;
+  inTimestamp?: string;
+  outTimestamp?: string;
 };
 
 export type LabStatistics = {

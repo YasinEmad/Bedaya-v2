@@ -60,6 +60,8 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
       page: 1,
       limit: 500,
       search: searchTerm,
+      testType: "blood",
+      includeFinished: false,
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const labsTableLoading = recentLabsQuery.isLoading;
@@ -215,12 +217,17 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
             toast.error("Select a patient");
             return;
         }
+        const latestBloodStatus = existingBloodByPatient.get(bloodPatientId)?.status;
+        if (latestBloodStatus !== "in") {
+            toast.error("Tag patient IN from Labs In/Out first");
+            return;
+        }
         setIsSubmitting(true);
         try {
             const p = [...adultPatients, ...pediatricPatients].find(
                 (x) => x._id === bloodPatientId
             );
-            await runWithToast(
+            const savedResponse = await runWithToast(
               () =>
                 editingTestId
                   ? updateLabTestApi(editingTestId, {
@@ -312,6 +319,13 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                 error: editingTestId ? "Failed to update blood lab" : "Failed to save blood lab",
               },
             );
+            const savedTestId = editingTestId || savedResponse.data?._id;
+            if (savedTestId) {
+                await updateLabTestApi(savedTestId, {
+                    status: "out",
+                    outTimestamp: new Date().toISOString(),
+                });
+            }
             void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
             void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
         } catch {

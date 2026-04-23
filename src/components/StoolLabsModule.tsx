@@ -59,6 +59,8 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
       page: 1,
       limit: 500,
       search: searchTerm,
+      testType: "stool",
+      includeFinished: false,
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const labsTableLoading = recentLabsQuery.isLoading;
@@ -168,6 +170,11 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         event.preventDefault();
         if (!stoolPatientId) {
             toast.error("Select a patient");
+            return;
+        }
+        const latestStoolStatus = existingStoolByPatient.get(stoolPatientId)?.status;
+        if (latestStoolStatus !== "in") {
+            toast.error("Tag patient IN from Labs In/Out first");
             return;
         }
         setIsSubmitting(true);

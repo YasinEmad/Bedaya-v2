@@ -73,6 +73,8 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     page: 1,
     limit: 500,
     search: searchTerm,
+    testType: "urine",
+    includeFinished: false,
   });
   const recentTests = recentLabsQuery.data?.data ?? [];
   const labsTableLoading = recentLabsQuery.isLoading;
@@ -182,6 +184,11 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     event.preventDefault();
     if (!urinePatientId) {
       toast.error("Select a patient");
+      return;
+    }
+    const latestUrineStatus = existingUrineByPatient.get(urinePatientId)?.status;
+    if (latestUrineStatus !== "in") {
+      toast.error("Tag patient IN from Labs In/Out first");
       return;
     }
     const sg = parseFloat(urineSpecificGravity);

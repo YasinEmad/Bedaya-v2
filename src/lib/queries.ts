@@ -82,8 +82,15 @@ export const queryKeys = {
   labs: {
     all: ["labs"] as const,
     statistics: ["labs", "statistics"] as const,
-    recent: (params: { page: number; limit: number; search: string }) =>
+    recent: (params: {
+      page: number;
+      limit: number;
+      search: string;
+      testType?: LabTest["testType"] | "";
+      includeFinished?: boolean;
+    }) =>
       ["labs", "recent", params] as const,
+    patient: (patientId: string) => ["labs", "patient", patientId] as const,
   },
   clinics: {
     all: ["clinics"] as const,
@@ -113,7 +120,13 @@ export const queryKeys = {
 };
 
 /** Params object embedded as the last segment of paginated query keys */
-type PaginatedQueryParams = { page: number; limit: number; search: string };
+type PaginatedQueryParams = {
+  page: number;
+  limit: number;
+  search: string;
+  testType?: string;
+  includeFinished?: boolean;
+};
 
 function readPaginatedKeyTail(queryKey: readonly unknown[]): PaginatedQueryParams | undefined {
   const tail = queryKey[queryKey.length - 1];
@@ -122,7 +135,13 @@ function readPaginatedKeyTail(queryKey: readonly unknown[]): PaginatedQueryParam
   if (typeof o.page !== "number" || typeof o.limit !== "number" || typeof o.search !== "string") {
     return undefined;
   }
-  return { page: o.page, limit: o.limit, search: o.search };
+  return {
+    page: o.page,
+    limit: o.limit,
+    search: o.search,
+    testType: typeof o.testType === "string" ? o.testType : undefined,
+    includeFinished: typeof o.includeFinished === "boolean" ? o.includeFinished : undefined,
+  };
 }
 
 /** Keep prior rows while page changes; drop placeholder when `search` changes or prefix does not match */
@@ -136,7 +155,10 @@ function keepPaginatedPlaceholderData<T>(
   const key = previousQuery.queryKey;
   if (!Array.isArray(key) || !matchPrefix(key)) return undefined;
   const prev = readPaginatedKeyTail(key);
-  if (!prev || prev.search !== normalized.search) return undefined;
+  if (!prev) return undefined;
+  if (prev.search !== normalized.search) return undefined;
+  if ((prev.testType ?? "") !== (normalized.testType ?? "")) return undefined;
+  if ((prev.includeFinished ?? true) !== (normalized.includeFinished ?? true)) return undefined;
   return previousData;
 }
 
@@ -213,11 +235,15 @@ export function useRecentLabTestsQuery(params: {
   page?: number;
   limit?: number;
   search?: string;
+  testType?: LabTest["testType"] | "";
+  includeFinished?: boolean;
 }) {
   const normalized = {
     page: params.page ?? 1,
     limit: params.limit ?? 10,
     search: params.search ?? "",
+    testType: params.testType ?? "",
+    includeFinished: params.includeFinished ?? true,
   };
   return useQuery({
     queryKey: queryKeys.labs.recent(normalized),
@@ -225,8 +251,16 @@ export function useRecentLabTestsQuery(params: {
       keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "labs" && key[1] === "recent"),
     queryFn: () =>
       fetchJson<{ data: LabTest[]; pagination?: ApiPagination }>(
-        `/api/v1/labs/recent?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
+        `/api/v1/labs/recent?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}&testType=${encodeURIComponent(normalized.testType)}&includeFinished=${normalized.includeFinished}`,
       ),
+  });
+}
+
+export function usePatientLabTestsQuery(patientId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: patientId ? queryKeys.labs.patient(patientId) : ["labs", "patient", "none"],
+    enabled: Boolean(patientId) && enabled,
+    queryFn: () => fetchJson<ApiDataResponse<LabTest[]>>(`/api/v1/labs/patient/${patientId}`),
   });
 }
 
@@ -356,6 +390,8 @@ type PrefetchAheadOpts = {
   totalPages: number;
   limit: number;
   search: string;
+  testType?: LabTest["testType"] | "";
+  includeFinished?: boolean;
 };
 
 export function prefetchAdultPatientsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
@@ -387,14 +423,22 @@ export function prefetchPediatricPatientsPagesAhead(queryClient: QueryClient, op
 }
 
 export function prefetchRecentLabTestsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
+  const testType = opts.testType ?? "";
+  const includeFinished = opts.includeFinished ?? true;
   for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
     const page = opts.currentPage + offset;
     if (page > opts.totalPages) break;
     void queryClient.prefetchQuery({
-      queryKey: queryKeys.labs.recent({ page, limit: opts.limit, search: opts.search }),
+      queryKey: queryKeys.labs.recent({
+        page,
+        limit: opts.limit,
+        search: opts.search,
+        testType,
+        includeFinished,
+      }),
       queryFn: () =>
         fetchJson<{ data: LabTest[]; pagination?: ApiPagination }>(
-          `/api/v1/labs/recent?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}`,
+          `/api/v1/labs/recent?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}&testType=${encodeURIComponent(testType)}&includeFinished=${includeFinished}`,
         ),
     });
   }

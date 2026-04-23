@@ -13,6 +13,42 @@ import {
   validateAdultRecord,
 } from './service.js';
 
+const CLINIC_REFERRAL_KEYS = new Set([
+  'internalMedicine',
+  'cardiology',
+  'surgery',
+  'ophthalmology',
+  'obstetricGynecology',
+  'ENT',
+  'dermatology',
+  'orthopedics',
+  'dental',
+  'pediatrics',
+]);
+
+function normalizeReferralTimestamps(
+  previousData: Record<string, unknown>,
+  nextData: Record<string, unknown>,
+  ts: string,
+) {
+  const prevReferrals = (previousData.referrals as Record<string, unknown>) ?? {};
+  const nextReferrals = (nextData.referrals as Record<string, unknown>) ?? {};
+  const prevTs = (previousData.referralTimestamps as Record<string, unknown>) ?? {};
+  const nextTs: Record<string, string> = {};
+
+  for (const [key, value] of Object.entries(nextReferrals)) {
+    if (!CLINIC_REFERRAL_KEYS.has(key)) continue;
+    const isTrue = value === true;
+    if (!isTrue) continue;
+    const existing = String(prevTs[key] ?? '').trim();
+    const wasAlreadyReferred = prevReferrals[key] === true;
+    // "Latest referral ever": refresh timestamp only when referral gets turned on now.
+    nextTs[key] = !wasAlreadyReferred || !existing ? ts : existing;
+  }
+
+  return { ...nextData, referralTimestamps: nextTs };
+}
+
 export function createPatientsRouter() {
   const router = Router();
 
@@ -62,7 +98,11 @@ export function createPatientsRouter() {
 
       const ts = nowIso();
       const id = randomUUID();
-      const doc = { ...body, _id: id, patientCode, createdAt: ts, updatedAt: ts };
+      const doc = normalizeReferralTimestamps(
+        {},
+        { ...body, _id: id, patientCode, createdAt: ts, updatedAt: ts },
+        ts,
+      );
 
       await AdultPatient.create({
         _id: id,
@@ -94,7 +134,12 @@ export function createPatientsRouter() {
       if (!row) return fail(res, 404, 'Patient not found');
 
       const currentData = row.data as Record<string, unknown>;
-      const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
+      const ts = nowIso();
+      const merged = normalizeReferralTimestamps(
+        currentData,
+        { ...currentData, ...body, updatedAt: ts } as Record<string, unknown>,
+        ts,
+      );
       const validationErr = validateAdultRecord(merged);
       if (validationErr) return fail(res, 400, validationErr);
 
@@ -193,7 +238,11 @@ export function createPatientsRouter() {
 
       const ts = nowIso();
       const id = randomUUID();
-      const doc = { ...body, _id: id, patientCode, createdAt: ts, updatedAt: ts };
+      const doc = normalizeReferralTimestamps(
+        {},
+        { ...body, _id: id, patientCode, createdAt: ts, updatedAt: ts },
+        ts,
+      );
 
       await PediatricPatient.create({
         _id: id,
@@ -225,7 +274,12 @@ export function createPatientsRouter() {
       if (!row) return fail(res, 404, 'Patient not found');
 
       const currentData = row.data as Record<string, unknown>;
-      const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
+      const ts = nowIso();
+      const merged = normalizeReferralTimestamps(
+        currentData,
+        { ...currentData, ...body, updatedAt: ts } as Record<string, unknown>,
+        ts,
+      );
       row.patientName = String(merged.patientName || row.patientName);
       row.data = merged;
       await row.save();

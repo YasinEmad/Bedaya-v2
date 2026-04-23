@@ -142,8 +142,6 @@ export function Sidebar({
                 label: "Labs",
                 icon: TestTube,
                 badge: badgeStr(labTotal, labsLoading),
-                tag: "Broken",
-                tagTone: "alert",
                 subItems: [
                     { id: "labs-overall-status", name: "In/Out" },
                     { id: "labs-blood", name: "Blood" },

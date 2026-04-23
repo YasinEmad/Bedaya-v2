@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
+import { Op } from 'sequelize';
 import { resolvePatientName } from '../../patientJoin.js';
 import { byIdOrCode } from '../../utils/patients.js';
 import { fail, nowIso, ok } from '../../utils/http.js';
 import { pushAuditLog } from '../audit/service.js';
 import { AdultPatient, ClinicVisit, PediatricPatient } from './model.js';
+import { CommonItem } from '../../models/CommonItem.js';
 import {
   attachClinicPatientNames,
   buildClinicStatistics,
@@ -13,6 +15,63 @@ import {
 
 export function createClinicsRouter() {
   const router = Router();
+  const ASSIGNMENT_CATEGORY = 'clinicPhysicianAssignment';
+
+  router.get('/clinics/physicians', async (_req: Request, res: Response) => {
+    try {
+      const rows = await CommonItem.findAll({
+        where: { category: ASSIGNMENT_CATEGORY },
+        order: [['createdAt', 'ASC']],
+      });
+      const assignments: Record<string, string> = {};
+      for (const row of rows) {
+        const [clinicType, userId] = String(row.value || '').split(':');
+        if (!clinicType || !userId) continue;
+        assignments[clinicType] = userId;
+      }
+      return ok(res, assignments);
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
+  });
+
+  router.put('/clinics/physicians/:clinicType', async (req: Request, res: Response) => {
+    try {
+      const clinicType = String(req.params.clinicType || '').trim();
+      if (!clinicType) return fail(res, 400, 'clinicType is required');
+      const physicianUserId = String(req.body?.physicianUserId || '').trim();
+
+      await CommonItem.destroy({
+        where: {
+          category: ASSIGNMENT_CATEGORY,
+          value: { [Op.like]: `${clinicType}:%` },
+        },
+      });
+
+      if (physicianUserId) {
+        await CommonItem.create({
+          id: randomUUID(),
+          category: ASSIGNMENT_CATEGORY,
+          value: `${clinicType}:${physicianUserId}`,
+          createdAt: nowIso(),
+        });
+      }
+
+      const rows = await CommonItem.findAll({
+        where: { category: ASSIGNMENT_CATEGORY },
+        order: [['createdAt', 'ASC']],
+      });
+      const assignments: Record<string, string> = {};
+      for (const row of rows) {
+        const [ct, uid] = String(row.value || '').split(':');
+        if (!ct || !uid) continue;
+        assignments[ct] = uid;
+      }
+      return ok(res, assignments);
+    } catch (err) {
+      return res.status(500).json({ success: false, message: String(err) });
+    }
+  });
 
   router.get('/clinics/patient/:patientId', async (req: Request, res: Response) => {
     try {

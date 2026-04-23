@@ -25,13 +25,22 @@ export function createLabsRouter() {
       const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
       const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
       const search = String(req.query.search || '').trim().toLowerCase();
+      const testType = String(req.query.testType || '').trim();
+      const includeFinished = String(req.query.includeFinished || 'true').toLowerCase() !== 'false';
+      const where: Record<string, unknown> = {};
+      if (testType) where.testType = testType;
+      if (!includeFinished) {
+        where.status = { [Op.notIn]: ['out', 'completed'] };
+      }
 
       const rows = search
         ? await LabTest.findAll({
+            where,
             order: [['createdAt', 'DESC']],
           })
         : (
             await LabTest.findAndCountAll({
+              where,
               order: [['createdAt', 'DESC']],
               offset: (page - 1) * limit,
               limit,

@@ -4,6 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@ui/card";
 import { Badge } from "@ui/badge";
 import { DataTable } from "@ui/data-table";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@ui/dialog";
+import {
   AddPatientToClinicForm,
   type ClinicQueueSubmitPayload,
 } from "./AddPatientToClinicForm";
@@ -23,11 +31,19 @@ import {
   ChevronDown,
   ChevronRight,
   Settings2,
+  Pencil,
 } from "lucide-react";
 import { Button } from "@ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@ui/select";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
-import type { ClinicVisit } from "../lib/types/domain";
+import type { AuthUser, ClinicVisit } from "../lib/types/domain";
 import { createClinicVisitApi, deleteClinicVisitApi, updateClinicVisitApi } from "../lib/clinicsApi";
 import {
   prefetchClinicVisitsPagesAhead,
@@ -39,6 +55,7 @@ import {
 } from "../lib/queries";
 import { resolvePatientCode } from "../utils/patientDisplay";
 import { formatLocalDateTime } from "../utils/dateTime";
+import { apiFetch, apiFetchJson } from "../lib/api";
 
 interface ClinicsModuleProps {
   activeClinic: string;
@@ -113,6 +130,14 @@ function isClinicType(id: string): id is ClinicVisit["clinicType"] {
   return CLINIC_META.some((c) => c.id === id);
 }
 
+function formatWaitSeconds(waitSeconds: number): string {
+  const total = Math.max(0, Math.round(waitSeconds));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  if (minutes <= 0) return `${seconds}s`;
+  return `${minutes}m ${seconds}s`;
+}
+
 const CLINIC_TYPE_TO_REFERRAL_KEY: Record<ClinicVisit["clinicType"], string> = {
   "internal-medicine": "internalMedicine",
   cardiology: "cardiology",
@@ -156,11 +181,55 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const [formSeed, setFormSeed] = useState<ClinicVisitFormSeed | null>(null);
   const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(new Set());
   const [isCatalogEditorOpen, setIsCatalogEditorOpen] = useState(false);
+  const [users, setUsers] = useState<AuthUser[]>([]);
+  const [physicianAssignments, setPhysicianAssignments] = useState<Record<string, string>>({});
+  const [isPhysicianDialogOpen, setIsPhysicianDialogOpen] = useState(false);
+  const [physicianClinicId, setPhysicianClinicId] = useState<ClinicVisit["clinicType"] | null>(null);
+  const [pendingPhysicianId, setPendingPhysicianId] = useState<string>("unassigned");
   const CLINIC_PAGE_SIZE = 10;
 
   useEffect(() => {
     setClinicPage(1);
   }, [activeClinic, searchTerm]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadAssignments = async () => {
+      try {
+        const res = await apiFetchJson<{ success: boolean; data: Record<string, string> }>(
+          "/api/v1/clinics/physicians",
+        );
+        if (cancelled) return;
+        setPhysicianAssignments(res.data ?? {});
+      } catch {
+        if (cancelled) return;
+        // Keep UI usable even if assignments endpoint fails.
+        setPhysicianAssignments({});
+      }
+    };
+    void loadAssignments();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadUsers = async () => {
+      try {
+        const res = await apiFetchJson<{ success: boolean; data: AuthUser[] }>("/api/v1/users");
+        if (cancelled) return;
+        setUsers(Array.isArray(res.data) ? res.data : []);
+      } catch {
+        if (cancelled) return;
+        setUsers([]);
+      }
+    };
+    void loadUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const visitsQuery = useClinicVisitsByTypeQuery(
     isClinicType(activeClinic) ? activeClinic : null,
@@ -202,6 +271,73 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   ]);
 
   const selectedClinic = CLINIC_META.find((c) => c.id === activeClinic);
+
+  const physicianCandidatesByClinic = useMemo(() => {
+    const map = new Map<ClinicVisit["clinicType"], AuthUser[]>();
+    for (const clinic of CLINIC_META) {
+      const candidates = users.filter(
+        (u) => !u.isGuest && Array.isArray(u.clinicRoles) && u.clinicRoles.includes(clinic.id),
+      );
+      map.set(clinic.id, candidates);
+    }
+    return map;
+  }, [users]);
+
+  const physicianNameForClinic = (clinicId: ClinicVisit["clinicType"]) => {
+    const candidates = physicianCandidatesByClinic.get(clinicId) ?? [];
+    const assignedUserId = physicianAssignments[clinicId];
+    if (assignedUserId) {
+      const assigned = candidates.find((u) => u._id === assignedUserId);
+      if (assigned) return assigned.displayName;
+    }
+    return "Unassigned";
+  };
+
+  const openPhysicianDialog = (clinicId: ClinicVisit["clinicType"]) => {
+    const assigned = physicianAssignments[clinicId];
+    setPhysicianClinicId(clinicId);
+    setPendingPhysicianId(assigned || "unassigned");
+    setIsPhysicianDialogOpen(true);
+  };
+
+  const handleSavePhysician = async () => {
+    if (!physicianClinicId) return;
+    setIsMutating(true);
+    try {
+      let nextAssignments: Record<string, string> = {};
+      await runWithToast(
+        async () => {
+          const response = await apiFetch(`/api/v1/clinics/physicians/${physicianClinicId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              physicianUserId: pendingPhysicianId === "unassigned" ? "" : pendingPhysicianId,
+            }),
+          });
+          const payload = (await response.json().catch(() => ({}))) as {
+            success?: boolean;
+            message?: string;
+            data?: Record<string, string>;
+          };
+          if (!response.ok || !payload.success) {
+            throw new Error(payload.message || "Failed to save physician assignment");
+          }
+          nextAssignments = payload.data ?? {};
+        },
+        {
+          loading: "Saving physician assignment...",
+          success: "Physician assignment saved",
+          error: (err) => (err instanceof Error ? err.message : "Failed to save physician assignment"),
+        },
+      );
+      setPhysicianAssignments(nextAssignments);
+      setIsPhysicianDialogOpen(false);
+    } catch {
+      // toast handled by helper
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
   const visitRows = useMemo(() => {
     return clinicVisits.map((v) => ({
@@ -477,6 +613,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   if (selectedClinic) {
     const waiting =
       statistics?.visitsByClinic[selectedClinic.id] ?? visitRows.length;
+    const avgWaitSelected = statistics?.averageWaitByClinic?.[selectedClinic.id];
 
     return (
       <div className="space-y-6 animate-in fade-in duration-300">
@@ -500,7 +637,24 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
                   <Users className="w-4 h-4" /> {waiting} visits recorded
                 </span>
                 <span className="w-1 h-1 rounded-full bg-slate-300" />
-                <span>Physician: —</span>
+                <span>
+                  Avg wait: {typeof avgWaitSelected === "number" ? formatWaitSeconds(avgWaitSelected) : "—"}
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  Physician: {physicianNameForClinic(selectedClinic.id)}
+                  {canEdit ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => openPhysicianDialog(selectedClinic.id)}
+                    >
+                      <Pencil className="w-3 h-3 mr-1" />
+                      Edit
+                    </Button>
+                  ) : null}
+                </span>
               </div>
             </div>
           </div>
@@ -611,6 +765,42 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           clinicType={selectedClinic.id}
           clinicName={selectedClinic.name}
         />
+        <Dialog open={isPhysicianDialogOpen} onOpenChange={setIsPhysicianDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Assign Physician</DialogTitle>
+              <DialogDescription>
+                Select a physician from users who already have access to this clinic.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Select value={pendingPhysicianId} onValueChange={setPendingPhysicianId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Choose physician" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
+                  {(physicianClinicId
+                    ? physicianCandidatesByClinic.get(physicianClinicId) ?? []
+                    : []
+                  ).map((user) => (
+                    <SelectItem key={user._id} value={user._id}>
+                      {user.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsPhysicianDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={handleSavePhysician}>
+                Save
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   }
@@ -630,6 +820,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
         {CLINIC_META.map((clinic) => {
           const Icon = clinic.icon;
           const count = statistics?.visitsByClinic[clinic.id] ?? 0;
+          const avgWait = statistics?.averageWaitByClinic?.[clinic.id];
 
           return (
             <Card
@@ -655,9 +846,23 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
                   <h3 className="font-bold text-slate-900 text-lg group-hover:text-primary transition-colors">
                     {clinic.name}
                   </h3>
-                  <p className="text-sm text-slate-500 font-medium mt-1">
-                    Physician: —
-                  </p>
+                  <div className="mt-1 inline-flex items-center gap-2">
+                    <p className="text-sm text-slate-500 font-medium">
+                      Physician: {physicianNameForClinic(clinic.id)}
+                    </p>
+                    {canEdit ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => openPhysicianDialog(clinic.id)}
+                      >
+                        <Pencil className="w-3 h-3 mr-1" />
+                        Edit
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="mt-5 pt-4 border-t border-slate-50 grid grid-cols-2 gap-4">
@@ -674,7 +879,8 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
                       Wait
                     </p>
                     <p className="text-sm font-bold text-slate-700 mt-1.5 flex items-center justify-end gap-1">
-                      <Clock className="w-3.5 h-3.5 text-slate-400" />—
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {typeof avgWait === "number" ? formatWaitSeconds(avgWait) : "—"}
                     </p>
                   </div>
                 </div>
@@ -683,6 +889,42 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           );
         })}
       </div>
+      <Dialog open={isPhysicianDialogOpen} onOpenChange={setIsPhysicianDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Assign Physician</DialogTitle>
+            <DialogDescription>
+              Select a physician from users who already have access to this clinic.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Select value={pendingPhysicianId} onValueChange={setPendingPhysicianId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Choose physician" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                {(physicianClinicId
+                  ? physicianCandidatesByClinic.get(physicianClinicId) ?? []
+                  : []
+                ).map((user) => (
+                  <SelectItem key={user._id} value={user._id}>
+                    {user.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsPhysicianDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleSavePhysician}>
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

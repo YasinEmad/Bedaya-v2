@@ -3,9 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
+import { runWithToast } from "../lib/mutationFeedback";
+import { createLabTestApi, deleteLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
+  queryKeys,
   prefetchRecentLabTestsPagesAhead,
   useAdultPatientsQuery,
+  usePatientLabTestsQuery,
   usePediatricPatientsQuery,
   useRecentLabTestsQuery,
 } from "../lib/queries";
@@ -45,11 +49,14 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const [labsPage, setLabsPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState("");
     const LABS_PAGE_SIZE = 10;
+    const isCrUreaSection = activeLabSection === "labs-cr_urea";
 
     const recentLabsQuery = useRecentLabTestsQuery({
       page: labsPage,
       limit: LABS_PAGE_SIZE,
       search: searchTerm,
+      testType: isCrUreaSection ? "cr_urea" : "",
+      includeFinished: isCrUreaSection ? false : true,
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const recentTestsPagination = recentLabsQuery.data?.pagination;
@@ -69,19 +76,21 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             totalPages,
             limit: LABS_PAGE_SIZE,
             search: searchTerm,
+            testType: isCrUreaSection ? "cr_urea" : "",
+            includeFinished: isCrUreaSection ? false : true,
         });
-    }, [labsPage, LABS_PAGE_SIZE, queryClient, recentTestsPagination?.pages, searchTerm]);
+    }, [labsPage, LABS_PAGE_SIZE, queryClient, recentTestsPagination?.pages, searchTerm, isCrUreaSection]);
 
     // Hooks must run unconditionally — do not place early returns above local state/memo.
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isCrUreaDialogOpen, setIsCrUreaDialogOpen] = useState(false);
     const [patientId, setPatientId] = useState("");
-    const [overallLabStatus, setOverallLabStatus] = useState<LabStatusType>(null);
     const [bloodStatus, setBloodStatus] = useState<LabStatusType>(null);
     const [urineStatus, setUrineStatus] = useState<LabStatusType>(null);
     const [stoolStatus, setStoolStatus] = useState<LabStatusType>(null);
     const [crUreaStatus, setCrUreaStatus] = useState<LabStatusType>(null);
     const [selectedCrUreaTest, setSelectedCrUreaTest] = useState<LabTest | null>(null);
+    const patientHistoryQuery = usePatientLabTestsQuery(patientId || null, isDialogOpen && Boolean(patientId));
 
     const adultPatientsQ = useAdultPatientsQuery({
       page: 1,
@@ -163,6 +172,28 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         [adultPatients, pediatricPatients]
     );
 
+    const latestTestByPatientAndType = useMemo(() => {
+        const map = new Map<string, LabTest>();
+        for (const test of recentTests) {
+            const key = `${test.patientId}::${test.testType}`;
+            const prev = map.get(key);
+            const ts = test.testDate || test.createdAt || "";
+            const prevTs = prev ? prev.testDate || prev.createdAt || "" : "";
+            if (!prev || ts > prevTs) {
+                map.set(key, test);
+            }
+        }
+        return map;
+    }, [recentTests]);
+    const patientHistoryRows = useMemo(() => {
+        const rows = patientHistoryQuery.data?.data ?? [];
+        return [...rows].sort((a, b) => {
+            const ta = new Date(String(a.testDate || a.createdAt)).getTime();
+            const tb = new Date(String(b.testDate || b.createdAt)).getTime();
+            return tb - ta;
+        });
+    }, [patientHistoryQuery.data]);
+
     // Route to specific lab modules based on activeLabSection
     if (activeLabSection === "labs-blood") {
         return <BloodLabsModule activeLabSection={activeLabSection} />;
@@ -175,34 +206,108 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     }
 
     const labTypes = [
-        { id: "overall_lab", name: "Labs", status: overallLabStatus, setStatus: setOverallLabStatus },
         { id: "blood", name: "Blood", status: bloodStatus, setStatus: setBloodStatus },
         { id: "urine", name: "Urine", status: urineStatus, setStatus: setUrineStatus },
         { id: "stool", name: "Stool", status: stoolStatus, setStatus: setStoolStatus },
         { id: "cr_urea", name: "Cr/Urea", status: crUreaStatus, setStatus: setCrUreaStatus },
     ];
 
-    const handleSubmit = (event: React.FormEvent) => {
+    const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         if (!patientId) {
             toast.error("Select a patient");
             return;
         }
-        const p = [...adultPatients, ...pediatricPatients].find((x) => x._id === patientId);
-        console.log("Adding patient to lab:", {
-            patientId,
-            patientName: p?.patientName,
-            blood: bloodStatus,
-            urine: urineStatus,
-            stool: stoolStatus,
-            cr_urea: crUreaStatus,
+        const statusByType: Array<{ testType: LabTest["testType"]; status: LabStatusType }> = [
+            { testType: "blood", status: bloodStatus },
+            { testType: "urine", status: urineStatus },
+            { testType: "stool", status: stoolStatus },
+            { testType: "cr_urea", status: crUreaStatus },
+        ];
+        const hasActionableChange = statusByType.some(({ testType, status }) => {
+            const existing = latestTestByPatientAndType.get(`${patientId}::${testType}`);
+            return status !== null || Boolean(existing?._id);
         });
+        if (!hasActionableChange) {
+            toast.error("No lab status changes to save");
+            return;
+        }
+        const p = [...adultPatients, ...pediatricPatients].find((x) => x._id === patientId);
+        if (!p) {
+            toast.error("Selected patient not found");
+            return;
+        }
+        try {
+            await runWithToast(
+                async () => {
+                    await Promise.all(
+                        statusByType.map(async ({ testType, status }) => {
+                            const existing = latestTestByPatientAndType.get(`${patientId}::${testType}`);
+                            if (status === null) {
+                                if (existing?._id) {
+                                    await deleteLabTestApi(existing._id);
+                                }
+                                return;
+                            }
+                            const nowTs = new Date().toISOString();
+                            const timestampPatch =
+                                status === "in"
+                                    ? { inTimestamp: nowTs }
+                                    : { outTimestamp: nowTs };
+                            if (existing?._id) {
+                                await updateLabTestApi(existing._id, { status, ...timestampPatch });
+                                return;
+                            }
+                            await createLabTestApi({
+                                patientId,
+                                patientName: p.patientName,
+                                patientCode: p.patientCode,
+                                testType,
+                                status,
+                                ...timestampPatch,
+                            });
+                        }),
+                    );
+                },
+                {
+                    loading: "Saving lab in/out statuses...",
+                    success: "Lab statuses updated",
+                    error: "Failed to update lab statuses",
+                },
+            );
+            void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
+        } catch {
+            return;
+        }
         setIsDialogOpen(false);
         setPatientId("");
         setBloodStatus(null);
         setUrineStatus(null);
         setStoolStatus(null);
         setCrUreaStatus(null);
+    };
+
+    const statusToInOut = (value: string | undefined): LabStatusType => {
+        if (value === "in" || value === "pending") return "in";
+        if (value === "out" || value === "completed") return "out";
+        return null;
+    };
+
+    const handleOverviewRowClick = (row: {
+        patientId?: string;
+        blood?: string;
+        urine?: string;
+        stool?: string;
+        cr_urea?: string;
+    }) => {
+        if (!canEdit || !row.patientId) return;
+        setPatientId(row.patientId);
+        setBloodStatus(statusToInOut(row.blood));
+        setUrineStatus(statusToInOut(row.urine));
+        setStoolStatus(statusToInOut(row.stool));
+        setCrUreaStatus(statusToInOut(row.cr_urea));
+        setIsDialogOpen(true);
     };
 
     const renderLabStatusBadge = (value: string | null | undefined) => {
@@ -292,7 +397,20 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                             </div>
                         )}
                         {canEdit && (!activeLabSection || activeLabSection === "labs-overall-status") && (
-                            <Drawer direction="bottom" open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                            <Drawer
+                                direction="bottom"
+                                open={isDialogOpen}
+                                onOpenChange={(open) => {
+                                    setIsDialogOpen(open);
+                                    if (!open) {
+                                        setPatientId("");
+                                        setBloodStatus(null);
+                                        setUrineStatus(null);
+                                        setStoolStatus(null);
+                                        setCrUreaStatus(null);
+                                    }
+                                }}
+                            >
                                 <DrawerTrigger asChild>
                                     <Button className="bg-primary hover:bg-primary/90 text-white shadow-md shadow-green-200">
                                         <Plus className="mr-2 h-4 w-4" /> Add Patient to Lab
@@ -334,12 +452,52 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                             <div key={lab.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between">
                                                                 <span className="font-medium text-slate-700 dark:text-slate-200">{lab.name}</span>
                                                                 <InOutSelector
+                                                                    key={`${patientId}-${lab.id}-${lab.status ?? "none"}`}
                                                                     initialState={lab.status}
                                                                     onChange={(newState) => lab.setStatus(newState)}
                                                                 />
                                                             </div>
                                                         ))}
                                                     </div>
+                                                </div>
+                                                <div className="space-y-3">
+                                                    <Label className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                                                        In/Out History
+                                                    </Label>
+                                                    {!patientId ? (
+                                                        <p className="text-sm text-slate-500">Select a patient to view status history.</p>
+                                                    ) : patientHistoryQuery.isLoading ? (
+                                                        <p className="text-sm text-slate-500">Loading history...</p>
+                                                    ) : patientHistoryRows.length === 0 ? (
+                                                        <p className="text-sm text-slate-500">No lab in/out history for this patient.</p>
+                                                    ) : (
+                                                        <div className="rounded-xl border border-slate-200 overflow-hidden">
+                                                            <table className="w-full text-sm">
+                                                                <thead className="bg-slate-50">
+                                                                    <tr>
+                                                                        <th className="text-left p-3 font-medium text-slate-700">Lab</th>
+                                                                        <th className="text-left p-3 font-medium text-slate-700">Status</th>
+                                                                        <th className="text-left p-3 font-medium text-slate-700">In At</th>
+                                                                        <th className="text-left p-3 font-medium text-slate-700">Out At</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    {patientHistoryRows.map((row) => (
+                                                                        <tr key={row._id} className="border-t border-slate-100">
+                                                                            <td className="p-3 capitalize">{row.testType.replace("_", "/")}</td>
+                                                                            <td className="p-3">{renderLabStatusBadge(row.status) ?? <span>-</span>}</td>
+                                                                            <td className="p-3 text-xs text-slate-600">
+                                                                                {row.inTimestamp ? formatLocalDateTime(row.inTimestamp) : "-"}
+                                                                            </td>
+                                                                            <td className="p-3 text-xs text-slate-600">
+                                                                                {row.outTimestamp ? formatLocalDateTime(row.outTimestamp) : "-"}
+                                                                            </td>
+                                                                        </tr>
+                                                                    ))}
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -386,7 +544,9 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         onRowClick={
                             canEdit && activeLabSection === "labs-cr_urea"
                                 ? handleCrUreaRowClick
-                                : undefined
+                                : canEdit && (!activeLabSection || activeLabSection === "labs-overall-status")
+                                    ? handleOverviewRowClick
+                                    : undefined
                         }
                     />
                 </CardContent>
