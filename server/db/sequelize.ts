@@ -6,28 +6,69 @@ declare global {
   var sequelize: Sequelize | undefined;
 }
 
+/**
+ * Validate required database configuration from environment variables
+ * Throws an error if any required variable is missing
+ */
+function validateDbConfig() {
+  const requiredVars = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+  const missing = requiredVars.filter((v) => !process.env[v]);
+
+  if (missing.length > 0) {
+    const errorMsg = `Missing required database configuration: ${missing.join(', ')}. Please set these environment variables before starting the application.`;
+    logger.fatal(errorMsg);
+    throw new Error(errorMsg);
+  }
+}
+
+/**
+ * Get validated database configuration from environment variables
+ */
+function getDbConfig() {
+  validateDbConfig();
+
+  const dbHost = process.env.DB_HOST;
+  const dbPort = process.env.DB_PORT;
+  const dbName = process.env.DB_NAME;
+  const dbUser = process.env.DB_USER;
+  const dbPassword = process.env.DB_PASSWORD;
+
+  // Validate port is a valid number
+  const port = Number(dbPort);
+  if (isNaN(port) || port < 1 || port > 65535) {
+    const errorMsg = `Invalid DB_PORT: "${dbPort}". Must be a number between 1 and 65535.`;
+    logger.fatal(errorMsg);
+    throw new Error(errorMsg);
+  }
+
+  return {
+    database: dbName!,
+    username: dbUser!,
+    password: dbPassword!,
+    host: dbHost!,
+    port,
+  };
+}
+
 if (!global.sequelize) {
-  global.sequelize = new Sequelize(
-    process.env.DB_NAME || 'bedaya_db',
-    process.env.DB_USER || 'bedaya',
-    process.env.DB_PASSWORD || '',
-    {
-      host: process.env.DB_HOST || '162.19.244.109',
-      port: Number(process.env.DB_PORT) || 6432,
-      dialect: 'postgres',
-      logging: false,
-      pool: {
-        min: 25,
-        max: 300, 
-        idle: 10000,
-        acquire: 30000,
-      },
-      dialectOptions:
-        process.env.DB_SSL === 'true'
-          ? { ssl: { require: true, rejectUnauthorized: false } }
-          : {},
-    }
-  );
+  const config = getDbConfig();
+
+  global.sequelize = new Sequelize(config.database, config.username, config.password, {
+    host: config.host,
+    port: config.port,
+    dialect: 'postgres',
+    logging: false,
+    pool: {
+      min: 25,
+      max: 300,
+      idle: 10000,
+      acquire: 30000,
+    },
+    dialectOptions:
+      process.env.DB_SSL === 'true'
+        ? { ssl: { require: true, rejectUnauthorized: true } }
+        : {},
+  });
 }
 
 const sequelize: Sequelize = global.sequelize;
