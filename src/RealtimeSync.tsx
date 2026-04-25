@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
+import { getAccessToken } from './lib/api';
 import { queryKeys } from './lib/queries';
 
 type DashboardDomain = 'patients' | 'labs' | 'pharmacy' | 'clinics';
@@ -43,11 +44,15 @@ export function RealtimeSync() {
     fetch('/api/health')
       .then((r) => {
         if (!r.ok || cancelled) return;
+        const token = getAccessToken();
         socket = io({
           path: '/socket.io',
           // Let Socket.IO start with polling and upgrade when possible.
           // This avoids "WebSocket is closed before the connection is established".
           transports: ['polling', 'websocket'],
+          auth: {
+            token,
+          },
         });
 
         const scheduleFlush = () => {
@@ -73,6 +78,15 @@ export function RealtimeSync() {
 
         socket.on('audit:log', () => {
           void refreshDomainQueries(queryClient, queryKeys.logs.all);
+        });
+
+        // Handle authentication errors
+        socket.on('connect_error', (error: Error) => {
+          console.warn('Socket.io connection error:', error.message);
+        });
+
+        socket.on('error', (error: Error) => {
+          console.warn('Socket.io error:', error.message);
         });
       })
       .catch(() => {
