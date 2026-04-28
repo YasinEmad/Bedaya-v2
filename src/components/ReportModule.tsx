@@ -305,7 +305,7 @@ export function ReportModule() {
       <div className="text-center">
         <h1 className="text-4xl font-bold text-primary">Bedaya Medical Convoy</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Day 1: {formatDisplayDate(configQuery.data?.data.convoyStartDate)} | Filter: {selectedLabel}
+          Day 1: {formatDisplayDate(configQuery.data?.data.convoyStartDate ?? null)} | Filter: {selectedLabel}
         </p>
       </div>
 

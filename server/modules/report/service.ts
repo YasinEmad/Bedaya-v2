@@ -5,7 +5,6 @@ import { ClinicVisit } from "../../models/ClinicVisit.js";
 import { CommonItem } from "../../models/CommonItem.js";
 import { Dispensing } from "../../models/Dispensing.js";
 import { LabTest } from "../../models/LabTest.js";
-import { Medicine } from "../../models/Medicine.js";
 import { PediatricPatient } from "../../models/PediatricPatient.js";
 import { StockMovement } from "../../models/StockMovement.js";
 
@@ -396,14 +395,13 @@ export async function buildReportSummary(input: DateRange): Promise<ReportSummar
     to: normalizeDateString(input.to),
   };
 
-  const [adultRows, pediatricRows, labRows, clinicRows, dispensingRows, stockRows, medicineRows] = await Promise.all([
+  const [adultRows, pediatricRows, labRows, clinicRows, dispensingRows, stockRows] = await Promise.all([
     AdultPatient.findAll(),
     PediatricPatient.findAll(),
     LabTest.findAll(),
     ClinicVisit.findAll(),
     Dispensing.findAll(),
     StockMovement.findAll(),
-    Medicine.findAll(),
   ]);
 
   const adultKeys = new Set<string>();
@@ -605,14 +603,6 @@ export async function buildReportSummary(input: DateRange): Promise<ReportSummar
     ...Array.from(requiredByMedicine.keys()),
     ...Array.from(dispensedByMedicine.keys()),
   ]);
-  for (const row of medicineRows) {
-    const name = String(row.name || "").trim();
-    if (!name) continue;
-    medicineKeys.add(name.toLowerCase());
-    if (!dispensedNameByKey.has(name.toLowerCase())) {
-      dispensedNameByKey.set(name.toLowerCase(), name);
-    }
-  }
   const pharmacyRows = Array.from(medicineKeys).map((key) => {
     const required = requiredByMedicine.get(key) ?? {
       name: dispensedNameByKey.get(key) ?? key,
@@ -627,7 +617,9 @@ export async function buildReportSummary(input: DateRange): Promise<ReportSummar
       pills: dispensedByMedicine.get(key) ?? 0,
       required: required.required,
     };
-  });
+  })
+    // Show only medicines with real dispensing activity in report table.
+    .filter((row) => row.pills > 0);
   pharmacyRows.sort((a, b) => b.required - a.required || a.name.localeCompare(b.name));
 
   const pillsGiven = pharmacyRows.reduce((sum, row) => sum + row.pills, 0);
