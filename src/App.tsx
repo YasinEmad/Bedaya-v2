@@ -29,6 +29,9 @@ const LogsModule = lazy(() =>
 const UsersModule = lazy(() =>
   import("./components/UsersModule").then((m) => ({ default: m.UsersModule })),
 );
+const ReportModule = lazy(() =>
+  import("./components/ReportModule").then((m) => ({ default: m.ReportModule })),
+);
 
 function NoClinicAccess() {
   return (
@@ -71,6 +74,7 @@ const routeToModuleMap: Record<string, string> = {
   "/pharmacy/unlisted-medicines": "pharmacy-requests",
   "/admin/logs": "logs",
   "/admin/users": "users",
+  "/report": "report",
 };
 
 const moduleToRouteMap: Record<string, string> = {
@@ -91,6 +95,7 @@ const moduleToRouteMap: Record<string, string> = {
   admin: "/admin/logs",
   logs: "/admin/logs",
   users: "/admin/users",
+  report: "/report",
 };
 
 export default function App() {
@@ -172,10 +177,32 @@ export default function App() {
           );
         }
         return <UsersModule />;
+      case "report":
+        return <ReportModule />;
       default:
         return <Dashboard />;
     }
   };
+
+  const isReportView = activeModule === "report";
+
+  if (isReportView) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-background">
+        {user?.isGuest && (
+          <div
+            className="shrink-0 px-3 py-2 text-sm text-amber-900 bg-amber-50 border-b border-amber-200"
+            role="status"
+          >
+            View only — guest accounts cannot add or change data.
+          </div>
+        )}
+        <main className="min-h-screen overflow-auto p-4">
+          <Suspense fallback={<ModuleFallback />}>{renderModule()}</Suspense>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-slate-50">

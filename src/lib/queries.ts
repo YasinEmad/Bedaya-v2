@@ -13,6 +13,8 @@ import type {
   LabTest,
   Medicine,
   PediatricPatient,
+  ReportConfig,
+  ReportSummary,
 } from "./types/domain";
 import {
   DEFAULT_ADULT_COMPLAINTS,
@@ -116,6 +118,12 @@ export const queryKeys = {
   logs: {
     all: ["logs"] as const,
     list: (limit: number) => ["logs", "list", limit] as const,
+  },
+  report: {
+    all: ["report"] as const,
+    config: ["report", "config"] as const,
+    summary: (params: { from: string | null; to: string | null }) =>
+      ["report", "summary", params] as const,
   },
 };
 
@@ -379,6 +387,25 @@ export function useAuditLogsQuery(limit = 200) {
   return useQuery({
     queryKey: queryKeys.logs.list(limit),
     queryFn: () => fetchJson<ApiDataResponse<AuditLog[]>>(`/api/v1/logs?limit=${limit}`),
+  });
+}
+
+export function useReportConfigQuery() {
+  return useQuery({
+    queryKey: queryKeys.report.config,
+    queryFn: () => fetchJson<ApiDataResponse<ReportConfig>>("/api/v1/report/config"),
+  });
+}
+
+export function useReportSummaryQuery(params: { from: string | null; to: string | null; enabled?: boolean }) {
+  const enabled = params.enabled ?? true;
+  return useQuery({
+    queryKey: queryKeys.report.summary({ from: params.from, to: params.to }),
+    enabled: enabled && Boolean(params.from && params.to),
+    queryFn: () =>
+      fetchJson<ApiDataResponse<ReportSummary>>(
+        `/api/v1/report/summary?from=${encodeURIComponent(params.from || "")}&to=${encodeURIComponent(params.to || "")}`,
+      ),
   });
 }
 

@@ -8,6 +8,7 @@ import { createCommonRouter } from '../modules/common/index.js';
 import { createLabsRouter } from '../modules/labs/index.js';
 import { createPatientsRouter } from '../modules/patients/index.js';
 import { createPharmacyRouter } from '../modules/pharmacy/index.js';
+import { createReportRouter } from '../modules/report/index.js';
 import { createAdminUsersRouter } from '../modules/users/index.js';
 
 export function createV1Router() {
@@ -27,6 +28,7 @@ export function createV1Router() {
   router.use(createLabsRouter());
   router.use(createPharmacyRouter());
   router.use(createClinicsRouter());
+  router.use(createReportRouter());
 
   return router;
 }

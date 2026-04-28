@@ -225,6 +225,63 @@ export type PharmacyStatistics = {
   topMedicines: Array<{ medicineName: string; dispensedCount: number }>;
 };
 
+export type ReportLabSectionKey = "blood" | "stool" | "urine" | "albuminCreat";
+export type ReportClinicSectionKey =
+  | "internal-medicine"
+  | "orthopedics"
+  | "ophthalmology"
+  | "obstetrics-gynecology"
+  | "dermatology"
+  | "dental"
+  | "cardiology"
+  | "surgery"
+  | "ent"
+  | "pediatrics-clinic"
+  | "family-medicine";
+
+export type ReportConfig = {
+  convoyStartDate: string | null;
+};
+
+export type ReportSummary = {
+  range: { from: string | null; to: string | null };
+  checkupReport: {
+    checks: { adults: number; pediatrics: number };
+    screening: { adults: number; pediatrics: number };
+    followUps: { adults: number; pediatrics: number };
+    labs: { in: number; out: number };
+  };
+  labsReport: {
+    sections: Record<
+      ReportLabSectionKey,
+      {
+        title: string;
+        counts: { adults: number; pediatrics: number; in: number; out: number };
+        analysisCounts: Array<{ analysis: string; count: number }>;
+      }
+    >;
+  };
+  clinicsReport: {
+    sections: Record<
+      ReportClinicSectionKey,
+      {
+        title: string;
+        adults: number;
+        pediatrics: number;
+        referrals: number;
+        names: Array<{ name: string; adults: number; pediatrics: number }>;
+      }
+    >;
+  };
+  pharmacyReport: {
+    treatments: {
+      totalPatients: number;
+      pillsGiven: number;
+      rows: Array<{ name: string; boxes: number; strips: number; pills: number; required: number }>;
+    };
+  };
+};
+
 export type CreateKindData = {
   kindName: string;
   medicineType: MedicineType;

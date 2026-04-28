@@ -11,6 +11,7 @@ import {
     Activity,
     Baby,
     ChevronDown,
+    ClipboardList,
     PanelLeftClose,
     PanelLeftOpen,
     LayoutDashboard,
@@ -108,6 +109,12 @@ export function Sidebar({
                 id: "dashboard",
                 label: "Dashboard",
                 icon: LayoutDashboard,
+                badge: null as string | null,
+            },
+            {
+                id: "report",
+                label: "Report",
+                icon: ClipboardList,
                 badge: null as string | null,
             },
             {

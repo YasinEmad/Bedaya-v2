@@ -65,6 +65,7 @@ export function RealtimeSync() {
             domains.forEach((domain) => {
               void refreshDomainQueries(queryClient, domainToQueryKey[domain]);
             });
+            void refreshDomainQueries(queryClient, queryKeys.report.all);
             void refreshDomainQueries(queryClient, queryKeys.logs.all);
           }, DEBOUNCE_MS);
         };
