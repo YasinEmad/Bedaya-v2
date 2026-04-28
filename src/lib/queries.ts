@@ -326,7 +326,7 @@ export function useMedicinesQuery(opts?: { enabled?: boolean }) {
     queryKey: queryKeys.pharmacy.medicines,
     enabled,
     queryFn: async () => {
-      const r = await fetchMedicinesList({ search: "", page: 1, limit: 500 });
+      const r = await fetchMedicinesList({ search: "" });
       return { success: true as const, data: r.data } satisfies ApiDataResponse<Medicine[]>;
     },
   });
@@ -354,20 +354,49 @@ export function useDispensingHistoryQuery(params: {
   page?: number;
   limit?: number;
   search?: string;
+  fetchAll?: boolean;
 }) {
   const normalized = {
     page: params.page ?? 1,
     limit: params.limit ?? 10,
     search: params.search ?? "",
+    fetchAll: params.fetchAll ?? false,
   };
   return useQuery({
     queryKey: queryKeys.pharmacy.dispensingHistory(normalized),
     placeholderData: (previousData, previousQuery) =>
       keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "pharmacy" && key[1] === "dispensing" && key[2] === "history"),
-    queryFn: () =>
-      fetchJson<{ data: DispensingRecord[]; pagination?: ApiPagination }>(
-        `/api/v1/pharmacy/dispensing/history?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
-      ),
+    queryFn: async () => {
+      if (!normalized.fetchAll) {
+        return fetchJson<{ data: DispensingRecord[]; pagination?: ApiPagination }>(
+          `/api/v1/pharmacy/dispensing/history?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}`,
+        );
+      }
+
+      const pageLimit = 200;
+      let page = 1;
+      let pages = 1;
+      const allRows: DispensingRecord[] = [];
+
+      do {
+        const payload = await fetchJson<{ data: DispensingRecord[]; pagination?: ApiPagination }>(
+          `/api/v1/pharmacy/dispensing/history?page=${page}&limit=${pageLimit}&search=${encodeURIComponent(normalized.search)}`,
+        );
+        allRows.push(...(payload.data ?? []));
+        pages = payload.pagination?.pages ?? 1;
+        page += 1;
+      } while (page <= pages);
+
+      return {
+        data: allRows,
+        pagination: {
+          total: allRows.length,
+          page: 1,
+          limit: allRows.length || 1,
+          pages: 1,
+        },
+      };
+    },
   });
 }
 

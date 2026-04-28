@@ -47,16 +47,10 @@ import {
 } from "../lib/pharmacyUnits";
 import type { CreateKindData, CreateMedicineData, Kind, Medicine, MedicineType } from "../lib/types/domain";
 
-/** Max page size allowed by GET /pharmacy/medicines; list is filtered in the combobox only (no server search). */
-const MEDICINE_PICKER_FETCH_LIMIT = 200;
 const REQUEST_BARCODE_PREFIX = "PENDING-";
 
 async function fetchMedicinesForPicker(): Promise<Medicine[]> {
-  const params = new URLSearchParams();
-  params.set("search", "");
-  params.set("page", "1");
-  params.set("limit", String(MEDICINE_PICKER_FETCH_LIMIT));
-  const response = await apiFetch(`/api/v1/pharmacy/medicines?${params}`);
+  const response = await apiFetch(`/api/v1/pharmacy/medicines?search=`);
   if (!response.ok) throw new Error("Failed to fetch medicines");
   const payload = (await response.json()) as {
     data?: Medicine[] | { data?: Medicine[] };
@@ -1428,7 +1422,7 @@ export function InventoryControl() {
 
                 <div>
                   <h4 className="font-semibold mb-2">Transactions (Added / Dispensed)</h4>
-                  <div className="border rounded-md overflow-auto max-h-[45vh]">
+                  <div className="border rounded-md overflow-auto max-h-[15.5rem]">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>
@@ -1580,7 +1574,7 @@ export function InventoryControl() {
 
                 <div>
                   <h4 className="font-semibold mb-2">Transactions (Added / Dispensed)</h4>
-                  <div className="border rounded-md overflow-auto max-h-[45vh]">
+                  <div className="border rounded-md overflow-auto max-h-[15.5rem]">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>

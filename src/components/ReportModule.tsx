@@ -131,7 +131,7 @@ function SearchableCountTable({
         className={compact ? "h-8 px-2 text-xs" : undefined}
       />
       <div className="border border-border rounded-md overflow-hidden">
-        <div className="max-h-52 overflow-y-auto">
+        <div className="max-h-40 overflow-y-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/60">
               <tr>
@@ -450,7 +450,7 @@ export function ReportModule() {
                             </tr>
                           </thead>
                         </table>
-                        <div className="max-h-52 overflow-y-auto">
+                        <div className="max-h-40 overflow-y-auto">
                           <table className="w-full text-sm">
                             <tbody>
                               {rows.length === 0 ? (
@@ -553,7 +553,7 @@ export function ReportModule() {
                     placeholder="Search Name..."
                   />
                   <div className="border border-border rounded-md overflow-hidden">
-                    <div className="max-h-52 overflow-y-auto">
+                    <div className="max-h-40 overflow-y-auto">
                       <table className="w-full text-sm">
                         <thead className="bg-muted/60">
                           <tr>

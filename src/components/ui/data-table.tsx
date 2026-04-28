@@ -47,6 +47,7 @@ interface DataTableProps {
   /** Background fetch (e.g. next page) — show a small indicator without replacing table rows */
   isRefreshing?: boolean;
   expandToggleColumnKey?: string;
+  maxVisibleRows?: number;
 }
 
 export function DataTable({ 
@@ -73,6 +74,7 @@ export function DataTable({
   isLoading = false,
   isRefreshing = false,
   expandToggleColumnKey,
+  maxVisibleRows,
 }: DataTableProps) {
   const [localCurrentPage, setLocalCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
@@ -145,6 +147,7 @@ export function DataTable({
   const totalItems = manualPagination ? (controlledTotalItems ?? sortedData.length) : sortedData.length;
   const pageStart = totalItems === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
   const pageEnd = totalItems === 0 ? 0 : Math.min(((currentPage - 1) * pageSize) + paginatedData.length, totalItems);
+  const tableMaxHeightPx = typeof maxVisibleRows === "number" ? (maxVisibleRows * 40) + 40 : null;
 
   /** Reserve a fixed-width status column so pager controls do not shift (all server- or client-paginated tables). */
   const reserveToolbarStatusStrip = isLoading || isRefreshing || totalPages > 1;
@@ -301,9 +304,12 @@ export function DataTable({
         {isLoading ? (
           <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 pointer-events-none z-10" />
         ) : null}
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-auto"
+          style={tableMaxHeightPx ? { maxHeight: `${tableMaxHeightPx}px` } : undefined}
+        >
           <table className={`w-full ${tableLayout === "auto" ? "table-auto" : "table-fixed"}`}>
-            <thead className="bg-slate-50 border-b border-slate-200">
+            <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 z-[1]">
               <tr>
                 {columns.map((column) => (
                   <th 

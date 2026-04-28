@@ -288,8 +288,9 @@ export function DispensingControl() {
 
   const historyQuery = useDispensingHistoryQuery({
     page: 1,
-    limit: 500,
+    limit: 200,
     search: "",
+    fetchAll: true,
   });
   const dispensingHistory = historyQuery.data?.data ?? [];
   const dispensingTableLoading = historyQuery.isLoading;

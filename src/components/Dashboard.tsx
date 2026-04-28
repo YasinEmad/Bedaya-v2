@@ -314,7 +314,7 @@ export function Dashboard() {
                 No unlisted medicines right now.
               </div>
             ) : (
-              <div className="overflow-x-auto max-h-44 overflow-y-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-red-50 border-b border-red-100 dark:bg-red-950 dark:border-red-900/60">
                     <tr>
