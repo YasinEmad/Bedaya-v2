@@ -24,6 +24,9 @@ export type AuthUser = {
   clinicRoles: string[];
   isAdmin: boolean;
   isGuest?: boolean;
+  isOnline?: boolean;
+  lastLoginAt?: string | null;
+  lastOnlineAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };

@@ -5,6 +5,7 @@ import { Router } from 'express';
 import { User, type UserDoc } from '../models/User.js';
 import { RefreshToken } from '../models/RefreshToken.js';
 import { isValidClinicId } from '../constants/clinics.js';
+import { isUserOnline } from '../realtime.js';
 
 function nowIso() {
   return new Date().toISOString();
@@ -26,6 +27,9 @@ function toPublicUser(u: UserDoc) {
     clinicRoles: u.clinicRoles,
     isAdmin: u.isAdmin,
     isGuest: u.isGuest,
+    isOnline: isUserOnline(u._id),
+    lastLoginAt: u.lastLoginAt ?? null,
+    lastOnlineAt: u.lastOnlineAt ?? null,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };
@@ -80,6 +84,8 @@ export function createUsersRouter() {
         clinicRoles,
         isAdmin,
         isGuest,
+        lastLoginAt: ts,
+        lastOnlineAt: ts,
         createdAt: ts,
         updatedAt: ts,
       };

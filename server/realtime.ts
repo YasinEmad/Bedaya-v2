@@ -1,6 +1,7 @@
 import type { Server as IOServer, Socket } from 'socket.io';
 import { verifyAccessToken, type AccessPayload } from './auth/jwt.js';
 import { logger } from './app.js';
+import { User } from './models/User.js';
 
 export type DashboardDomain = 'patients' | 'labs' | 'pharmacy' | 'clinics';
 export type AuditLogAction = 'create' | 'update' | 'delete';
@@ -67,12 +68,31 @@ export function setDashboardIo(server: IOServer) {
   io.on('connection', (socket: AuthenticatedSocket) => {
     const userId = socket.authUser?.sub;
     const userEmail = socket.authUser?.email;
+    if (userId) {
+      const ts = new Date().toISOString();
+      User.update({ lastOnlineAt: ts, updatedAt: ts }, { where: { _id: userId } }).catch((err) => {
+        logger.warn(`Failed to update online timestamp for user ${userId}: ${String(err)}`);
+      });
+    }
 
     socket.on('disconnect', () => {
       authenticatedUsers.delete(socket.id);
+      if (userId) {
+        const ts = new Date().toISOString();
+        User.update({ lastOnlineAt: ts, updatedAt: ts }, { where: { _id: userId } }).catch((err) => {
+          logger.warn(`Failed to persist disconnect timestamp for user ${userId}: ${String(err)}`);
+        });
+      }
       logger.info(`Socket disconnected: ${socket.id} (user: ${userEmail})`);
     });
   });
+}
+
+export function isUserOnline(userId: string): boolean {
+  for (const user of authenticatedUsers.values()) {
+    if (user.sub === userId) return true;
+  }
+  return false;
 }
 
 /**

@@ -35,6 +35,8 @@ function toPublicUser(u: UserDoc) {
     clinicRoles: u.clinicRoles,
     isAdmin: u.isAdmin,
     isGuest: u.isGuest,
+    lastLoginAt: u.lastLoginAt ?? null,
+    lastOnlineAt: u.lastOnlineAt ?? null,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };
@@ -123,6 +125,8 @@ export function registerAuthRoutes(router: Router) {
         clinicRoles: [...new Set(clinicRoles)],
         isAdmin: true,
         isGuest: false,
+        lastLoginAt: ts,
+        lastOnlineAt: ts,
         createdAt: ts,
         updatedAt: ts,
       };
@@ -151,6 +155,10 @@ export function registerAuthRoutes(router: Router) {
       if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
         return fail(res, 401, 'Invalid credentials');
       }
+      user.lastLoginAt = nowIso();
+      user.lastOnlineAt = user.lastLoginAt;
+      user.updatedAt = user.lastLoginAt;
+      await user.save();
       await pruneExpiredRefreshTokens();
       const accessToken = signAccessToken(user);
       await issueRefreshAndCookie(res, user._id);

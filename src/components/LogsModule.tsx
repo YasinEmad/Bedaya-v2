@@ -7,10 +7,10 @@ import { auditMessageLine } from '../lib/auditLogDisplay';
 import { formatLocalDateTime } from '../utils/dateTime';
 
 function actionTone(action: string) {
-  if (action === 'create') return 'bg-green-50 text-green-700 border-green-200';
-  if (action === 'update') return 'bg-blue-50 text-blue-700 border-blue-200';
-  if (action === 'delete') return 'bg-red-50 text-red-700 border-red-200';
-  return 'bg-slate-50 text-slate-700 border-slate-200';
+  if (action === 'create') return 'bg-green-50 !text-green-700 border-green-200 dark:bg-green-900/40 dark:!text-green-300 dark:border-green-700';
+  if (action === 'update') return 'bg-blue-50 !text-blue-700 border-blue-200 dark:bg-blue-900/40 dark:!text-blue-300 dark:border-blue-700';
+  if (action === 'delete') return 'bg-red-50 !text-red-700 border-red-200 dark:bg-red-900/40 dark:!text-red-300 dark:border-red-700';
+  return 'bg-slate-50 !text-slate-700 border-slate-200 dark:bg-slate-800 dark:!text-slate-200 dark:border-slate-600';
 }
 
 export function LogsModule() {
