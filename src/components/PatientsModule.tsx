@@ -25,7 +25,7 @@ const CLINIC_TYPE_NAME: Record<string, string> = {
   "dental": "Dental",
   "orthopedics": "Orthopedics",
   "ophthalmology": "Ophthalmology",
-  "obstetrics-gynecology": "Obs & Gynecology",
+  "obstetrics-gynecology": "Obstetrics & Gynecology",
   "dermatology": "Dermatology",
   "surgery": "Surgery",
   "ent": "ENT",
@@ -279,6 +279,9 @@ export function AdultsModule() {
         queryKey: queryKeys.patients.all,
         exact: false,
       });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.labs.all, exact: false });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clinics.all, exact: false });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.all, exact: false });
     } catch {
       // toast handled by helper
     } finally {
@@ -299,28 +302,31 @@ export function AdultsModule() {
   }, [selectedPatient]);
 
   // Transform patient data for the table
-  const getReferredClinics = (referrals: any) => {
+  const getReferredClinics = (referrals: Record<string, unknown>) => {
     const clinicMap: Record<string, string> = {
-      internalMedicine: 'Internal Medicine',
-      cardiology: 'Cardiology',
-      surgery: 'Surgery',
-      ophthalmology: 'Ophthalmology',
-      obstetricGynecology: 'Obs & Gynecology',
-      ENT: 'ENT',
-      dermatology: 'Dermatology',
-      orthopedics: 'Orthopedics',
-      dental: 'Dental',
-      goHome: 'Go Home',
+      internalMedicine: "Internal Medicine",
+      cardiology: "Cardiology",
+      surgery: "Surgery",
+      ophthalmology: "Ophthalmology",
+      obstetricGynecology: "Obstetrics & Gynecology",
+      ENT: "ENT",
+      dermatology: "Dermatology",
+      orthopedics: "Orthopedics",
+      dental: "Dental",
+      goHome: "Go Home",
+      pediatrics: "Pediatrics",
     };
 
     return Object.entries(referrals)
-      .filter(([_, value]) => value === true)
-      .map(([key]) => clinicMap[key] || key);
+      .filter(([, value]) => value === true)
+      .map(([key]) => clinicMap[key] ?? key);
   };
 
   const transformPatientData = (patients: any[]) => {
     return patients.map((patient) => {
-      const refClinics = getReferredClinics(patient.referrals || {});
+      const refClinics = getReferredClinics(
+        (patient.referrals ?? {}) as Record<string, unknown>,
+      );
       const visitClinics = clinicsByPatientId.get(patient._id) ?? [];
       return {
         patientCode: patient.patientCode,
@@ -369,10 +375,10 @@ export function AdultsModule() {
       render: (clinics: string[]) => (
         <div className="flex flex-wrap gap-1.5">
           {clinics.map((clinic, index) => (
-            <Badge 
+            <Badge
               key={index}
               variant="outline"
-              className="text-xs bg-bedaya-light-gray text-bedaya-dark-gray border-0"
+              className="text-xs bg-green-50 text-green-700 border-green-200"
             >
               {clinic}
             </Badge>

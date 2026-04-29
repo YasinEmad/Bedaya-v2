@@ -250,6 +250,9 @@ export function PediatricsModule() {
         error: "Failed to delete pediatric patient",
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all, exact: false });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.labs.all, exact: false });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clinics.all, exact: false });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacy.all, exact: false });
     } catch {
       // toast handled by helper
     } finally {

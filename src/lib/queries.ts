@@ -54,6 +54,8 @@ type ApiDataResponse<T> = {
   message?: string;
 };
 
+export type LabsStatusFilter = "in" | "out" | "all";
+
 async function fetchJson<T>(url: string): Promise<T> {
   return apiFetchJson<T>(url);
 }
@@ -90,6 +92,7 @@ export const queryKeys = {
       search: string;
       testType?: LabTest["testType"] | "";
       includeFinished?: boolean;
+      statusFilter?: LabsStatusFilter;
     }) =>
       ["labs", "recent", params] as const,
     patient: (patientId: string) => ["labs", "patient", patientId] as const,
@@ -134,6 +137,7 @@ type PaginatedQueryParams = {
   search: string;
   testType?: string;
   includeFinished?: boolean;
+  statusFilter?: LabsStatusFilter;
 };
 
 function readPaginatedKeyTail(queryKey: readonly unknown[]): PaginatedQueryParams | undefined {
@@ -149,6 +153,10 @@ function readPaginatedKeyTail(queryKey: readonly unknown[]): PaginatedQueryParam
     search: o.search,
     testType: typeof o.testType === "string" ? o.testType : undefined,
     includeFinished: typeof o.includeFinished === "boolean" ? o.includeFinished : undefined,
+    statusFilter:
+      o.statusFilter === "in" || o.statusFilter === "out" || o.statusFilter === "all"
+        ? o.statusFilter
+        : undefined,
   };
 }
 
@@ -167,6 +175,7 @@ function keepPaginatedPlaceholderData<T>(
   if (prev.search !== normalized.search) return undefined;
   if ((prev.testType ?? "") !== (normalized.testType ?? "")) return undefined;
   if ((prev.includeFinished ?? true) !== (normalized.includeFinished ?? true)) return undefined;
+  if ((prev.statusFilter ?? "in") !== (normalized.statusFilter ?? "in")) return undefined;
   return previousData;
 }
 
@@ -245,6 +254,7 @@ export function useRecentLabTestsQuery(params: {
   search?: string;
   testType?: LabTest["testType"] | "";
   includeFinished?: boolean;
+  statusFilter?: LabsStatusFilter;
 }) {
   const normalized = {
     page: params.page ?? 1,
@@ -252,6 +262,7 @@ export function useRecentLabTestsQuery(params: {
     search: params.search ?? "",
     testType: params.testType ?? "",
     includeFinished: params.includeFinished ?? true,
+    statusFilter: params.statusFilter ?? "in",
   };
   return useQuery({
     queryKey: queryKeys.labs.recent(normalized),
@@ -259,7 +270,7 @@ export function useRecentLabTestsQuery(params: {
       keepPaginatedPlaceholderData(normalized, previousData, previousQuery, (key) => key[0] === "labs" && key[1] === "recent"),
     queryFn: () =>
       fetchJson<{ data: LabTest[]; pagination?: ApiPagination }>(
-        `/api/v1/labs/recent?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}&testType=${encodeURIComponent(normalized.testType)}&includeFinished=${normalized.includeFinished}`,
+        `/api/v1/labs/recent?page=${normalized.page}&limit=${normalized.limit}&search=${encodeURIComponent(normalized.search)}&testType=${encodeURIComponent(normalized.testType)}&includeFinished=${normalized.includeFinished}&statusFilter=${normalized.statusFilter}`,
       ),
   });
 }
@@ -448,6 +459,7 @@ type PrefetchAheadOpts = {
   search: string;
   testType?: LabTest["testType"] | "";
   includeFinished?: boolean;
+  statusFilter?: LabsStatusFilter;
 };
 
 export function prefetchAdultPatientsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
@@ -481,6 +493,7 @@ export function prefetchPediatricPatientsPagesAhead(queryClient: QueryClient, op
 export function prefetchRecentLabTestsPagesAhead(queryClient: QueryClient, opts: PrefetchAheadOpts) {
   const testType = opts.testType ?? "";
   const includeFinished = opts.includeFinished ?? true;
+  const statusFilter = opts.statusFilter ?? "in";
   for (let offset = 1; offset <= PREFETCH_AHEAD_PAGE_COUNT; offset++) {
     const page = opts.currentPage + offset;
     if (page > opts.totalPages) break;
@@ -491,10 +504,11 @@ export function prefetchRecentLabTestsPagesAhead(queryClient: QueryClient, opts:
         search: opts.search,
         testType,
         includeFinished,
+        statusFilter,
       }),
       queryFn: () =>
         fetchJson<{ data: LabTest[]; pagination?: ApiPagination }>(
-          `/api/v1/labs/recent?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}&testType=${encodeURIComponent(testType)}&includeFinished=${includeFinished}`,
+          `/api/v1/labs/recent?page=${page}&limit=${opts.limit}&search=${encodeURIComponent(opts.search)}&testType=${encodeURIComponent(testType)}&includeFinished=${includeFinished}&statusFilter=${statusFilter}`,
         ),
     });
   }

@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
+import sequelize from '../../db/sequelize.js';
 import { byIdOrCode } from '../../utils/patients.js';
 import { fail, ok } from '../../utils/http.js';
 import { pushAuditLog } from '../audit/service.js';
+import {
+  cascadeDeletePatientRelatedRecords,
+  patientCascadeIdentifiers,
+} from './cascadeDelete.js';
 import { AdultPatient, PediatricPatient } from './model.js';
 import {
   buildAdultPreview,
@@ -167,7 +172,17 @@ export function createPatientsRouter() {
       const row = await AdultPatient.findOne({ where: byIdOrCode(patientId) });
       if (!row) return fail(res, 404, 'Patient not found');
       const deletedName = patientDisplayName(row.data as Record<string, unknown>);
-      await row.destroy();
+      const t = await sequelize.transaction();
+      try {
+        await cascadeDeletePatientRelatedRecords(patientCascadeIdentifiers(row), t, {
+          dispensingDeletedBy: req.authUser?.id,
+        });
+        await row.destroy({ transaction: t });
+        await t.commit();
+      } catch (e) {
+        await t.rollback();
+        throw e;
+      }
       await pushAuditLog({
         domain: 'patients',
         action: 'delete',
@@ -304,7 +319,17 @@ export function createPatientsRouter() {
       const row = await PediatricPatient.findOne({ where: byIdOrCode(patientId) });
       if (!row) return fail(res, 404, 'Patient not found');
       const deletedName = patientDisplayName(row.data as Record<string, unknown>);
-      await row.destroy();
+      const t = await sequelize.transaction();
+      try {
+        await cascadeDeletePatientRelatedRecords(patientCascadeIdentifiers(row), t, {
+          dispensingDeletedBy: req.authUser?.id,
+        });
+        await row.destroy({ transaction: t });
+        await t.commit();
+      } catch (e) {
+        await t.rollback();
+        throw e;
+      }
       await pushAuditLog({
         domain: 'patients',
         action: 'delete',

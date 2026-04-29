@@ -90,6 +90,14 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   const [ureaValue, setUreaValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditing = Boolean(activeTest?._id);
+  const getCrUreaSnapshotFromForm = () => ({ createValue, ureaValue });
+  const getCrUreaSnapshotFromTest = (test: LabTest) => ({
+    createValue:
+      test.crUrea?.creatinine !== undefined ? String(test.crUrea.creatinine) : "",
+    ureaValue: test.crUrea?.urea !== undefined ? String(test.crUrea.urea) : "",
+  });
+  const isCrUreaSnapshotEmpty = (snap: Record<string, string>) =>
+    Object.values(snap).every((v) => String(v).trim() === "");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -203,11 +211,23 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
                   setPatientId(id);
                   const existing = existingCrUreaByPatient.get(id);
                   if (existing) {
+                    const current = getCrUreaSnapshotFromForm();
+                    const existingSnapshot = getCrUreaSnapshotFromTest(existing);
+                    const hasUserInput = !isCrUreaSnapshotEmpty(current);
+                    const sameAsExisting =
+                      JSON.stringify(current) === JSON.stringify(existingSnapshot);
+                    if (hasUserInput && !sameAsExisting) {
+                      const shouldFill = window.confirm(
+                        "Would you like to fill in the existing patient data or leave as is?",
+                      );
+                      if (!shouldFill) {
+                        setSelectedExistingTest(null);
+                        return;
+                      }
+                    }
                     setSelectedExistingTest(existing);
                   } else {
                     setSelectedExistingTest(null);
-                    setCreateValue("");
-                    setUreaValue("");
                   }
                 }}
                 options={patientOptions}

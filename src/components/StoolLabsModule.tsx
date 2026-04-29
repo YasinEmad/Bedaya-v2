@@ -10,6 +10,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
+  type LabsStatusFilter,
   useAdultPatientsQuery,
   usePediatricPatientsQuery,
   useRecentLabTestsQuery,
@@ -55,12 +56,14 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     const queryClient = useQueryClient();
     const canEdit = useCanEdit();
     const [searchTerm, setSearchTerm] = useState("");
+    const [statusFilter, setStatusFilter] = useState<LabsStatusFilter>("in");
     const recentLabsQuery = useRecentLabTestsQuery({
       page: 1,
       limit: 500,
       search: searchTerm,
       testType: "stool",
       includeFinished: false,
+      statusFilter,
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const labsTableLoading = recentLabsQuery.isLoading;
@@ -146,25 +149,62 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     const [stoolWorm, setStoolWorm] = useState("");
     const [stoolOdour, setStoolOdour] = useState("");
     // Microscopic data
-    const [stoolFasciola, setStoolFasciola] = useState("");
-    const [stoolSchMansoni, setStoolSchMansoni] = useState("");
-    const [stoolHNana, setStoolHNana] = useState("");
-    const [stoolTinea, setStoolTinea] = useState("");
-    const [stoolAscaris, setStoolAscaris] = useState("");
-    const [stoolTTrichuria, setStoolTTrichuria] = useState("");
-    const [stoolHookWorm, setStoolHookWorm] = useState("");
-    const [stoolEntrobious, setStoolEntrobious] = useState("");
-    const [stoolEColi, setStoolEColi] = useState("");
-    const [stoolEHistolitica, setStoolEHistolitica] = useState("");
-    const [stoolGiardiaMicro, setStoolGiardiaMicro] = useState("");
-    const [stoolStrongyloidesLarvae, setStoolStrongyloidesLarvae] = useState("");
-    const [stoolGiardiaTrophozoite, setStoolGiardiaTrophozoite] = useState("");
-    const [stoolEHistoliticaTrophozoite, setStoolEHistoliticaTrophozoite] = useState("");
-    const [stoolBlastocystHominis, setStoolBlastocystHominis] = useState("");
-    const [stoolCandidaAlbicans, setStoolCandidaAlbicans] = useState("");
-    const [stoolWBCs, setStoolWBCs] = useState("");
-    const [stoolRBCs, setStoolRBCs] = useState("");
-    const [stoolHPylori, setStoolHPylori] = useState("");
+    const [stoolFasciola, setStoolFasciola] = useState("select");
+    const [stoolSchMansoni, setStoolSchMansoni] = useState("select");
+    const [stoolHNana, setStoolHNana] = useState("select");
+    const [stoolTinea, setStoolTinea] = useState("select");
+    const [stoolAscaris, setStoolAscaris] = useState("select");
+    const [stoolTTrichuria, setStoolTTrichuria] = useState("select");
+    const [stoolHookWorm, setStoolHookWorm] = useState("select");
+    const [stoolEntrobious, setStoolEntrobious] = useState("select");
+    const [stoolEColi, setStoolEColi] = useState("select");
+    const [stoolEHistolitica, setStoolEHistolitica] = useState("select");
+    const [stoolGiardiaMicro, setStoolGiardiaMicro] = useState("select");
+    const [stoolStrongyloidesLarvae, setStoolStrongyloidesLarvae] = useState("select");
+    const [stoolGiardiaTrophozoite, setStoolGiardiaTrophozoite] = useState("select");
+    const [stoolEHistoliticaTrophozoite, setStoolEHistoliticaTrophozoite] = useState("select");
+    const [stoolBlastocystHominis, setStoolBlastocystHominis] = useState("select");
+    const [stoolCandidaAlbicans, setStoolCandidaAlbicans] = useState("select");
+    const [stoolWBCs, setStoolWBCs] = useState("select");
+    const [stoolRBCs, setStoolRBCs] = useState("select");
+    const [stoolHPylori, setStoolHPylori] = useState("select");
+    const getStoolSnapshotFromForm = () => ({
+        stoolConsistency,
+        stoolBlood,
+        stoolMucus,
+        stoolColor,
+        stoolEntrobious,
+        stoolEColi,
+        stoolEHistolitica,
+        stoolGiardiaMicro,
+        stoolStrongyloidesLarvae,
+        stoolGiardiaTrophozoite,
+        stoolEHistoliticaTrophozoite,
+        stoolBlastocystHominis,
+        stoolCandidaAlbicans,
+        stoolWBCs,
+        stoolRBCs,
+    });
+    const getStoolSnapshotFromTest = (test: LabTest) => ({
+        stoolConsistency: test.stoolAnalysis?.consistency ?? "",
+        stoolBlood: test.stoolAnalysis?.blood ? "Present" : "",
+        stoolMucus: test.stoolAnalysis?.mucus ? "Present" : "",
+        stoolColor: test.stoolAnalysis?.color ?? "",
+        stoolEntrobious: "select",
+        stoolEColi: "select",
+        stoolEHistolitica: "select",
+        stoolGiardiaMicro: "select",
+        stoolStrongyloidesLarvae: "select",
+        stoolGiardiaTrophozoite: "select",
+        stoolEHistoliticaTrophozoite: "select",
+        stoolBlastocystHominis: "select",
+        stoolCandidaAlbicans: "select",
+        stoolWBCs: "select",
+        stoolRBCs: "select",
+    });
+    const isStoolValueEmpty = (v: string) => !v || v === "select";
+    const isStoolSnapshotEmpty = (snap: Record<string, string>) =>
+        Object.values(snap).every((v) => isStoolValueEmpty(v));
 
     const handleSubmitStool = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -246,25 +286,25 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         setStoolColor("");
         setStoolWorm("");
         setStoolOdour("");
-        setStoolFasciola("");
-        setStoolSchMansoni("");
-        setStoolHNana("");
-        setStoolTinea("");
-        setStoolAscaris("");
-        setStoolTTrichuria("");
-        setStoolHookWorm("");
-        setStoolEntrobious("");
-        setStoolEColi("");
-        setStoolEHistolitica("");
-        setStoolGiardiaMicro("");
-        setStoolStrongyloidesLarvae("");
-        setStoolGiardiaTrophozoite("");
-        setStoolEHistoliticaTrophozoite("");
-        setStoolBlastocystHominis("");
-        setStoolCandidaAlbicans("");
-        setStoolWBCs("");
-        setStoolRBCs("");
-        setStoolHPylori("");
+        setStoolFasciola("select");
+        setStoolSchMansoni("select");
+        setStoolHNana("select");
+        setStoolTinea("select");
+        setStoolAscaris("select");
+        setStoolTTrichuria("select");
+        setStoolHookWorm("select");
+        setStoolEntrobious("select");
+        setStoolEColi("select");
+        setStoolEHistolitica("select");
+        setStoolGiardiaMicro("select");
+        setStoolStrongyloidesLarvae("select");
+        setStoolGiardiaTrophozoite("select");
+        setStoolEHistoliticaTrophozoite("select");
+        setStoolBlastocystHominis("select");
+        setStoolCandidaAlbicans("select");
+        setStoolWBCs("select");
+        setStoolRBCs("select");
+        setStoolHPylori("select");
     };
 
     const handleRowClick = (row: { testId?: string; raw?: LabTest }) => {
@@ -349,6 +389,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                     <p className="text-sm text-slate-500 mt-1">Manage lab requests and results status</p>
                 </div>
                 <CardAction className="self-center">
+                    <div className="flex items-center gap-2">
                     {canEdit ? (
                     <Drawer direction="bottom" open={isStoolDialogOpen} onOpenChange={setIsStoolDialogOpen}>
                     <DrawerTrigger asChild>
@@ -379,6 +420,20 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                                             setStoolPatientId(id);
                                             const existing = existingStoolByPatient.get(id);
                                             if (existing) {
+                                                const current = getStoolSnapshotFromForm();
+                                                const existingSnapshot = getStoolSnapshotFromTest(existing);
+                                                const hasUserInput = !isStoolSnapshotEmpty(current);
+                                                const sameAsExisting =
+                                                    JSON.stringify(current) === JSON.stringify(existingSnapshot);
+                                                if (hasUserInput && !sameAsExisting) {
+                                                    const shouldFill = window.confirm(
+                                                        "Would you like to fill in the existing patient data or leave as is?",
+                                                    );
+                                                    if (!shouldFill) {
+                                                        setEditingTestId(null);
+                                                        return;
+                                                    }
+                                                }
                                                 handleRowClick({ testId: existing._id, raw: existing });
                                             } else {
                                                 setEditingTestId(null);
@@ -618,9 +673,31 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
                     </DrawerContent>
                     </Drawer>
                     ) : null}
+                    </div>
                 </CardAction>
             </CardHeader>
             <CardContent className="p-0">
+                <div className="flex justify-end pl-4 pr-0 pt-4">
+                    <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                        {(["in", "out", "all"] as LabsStatusFilter[]).map((option, idx) => {
+                            const active = statusFilter === option;
+                            return (
+                                <React.Fragment key={option}>
+                                    {idx > 0 && <div className="h-7 w-px bg-slate-300" />}
+                                    <button
+                                        type="button"
+                                        className={`px-4 py-2.5 text-sm font-semibold tracking-wide transition-colors ${
+                                            active ? "bg-primary text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"
+                                        }`}
+                                        onClick={() => setStatusFilter(option)}
+                                    >
+                                        {option.toUpperCase()}
+                                    </button>
+                                </React.Fragment>
+                            );
+                        })}
+                    </div>
+                </div>
                 <DataTable
                     columns={labColumns}
                     data={filteredPatients}

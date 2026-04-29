@@ -4,7 +4,7 @@ import { Op } from 'sequelize';
 import { fail, nowIso, ok } from '../../utils/http.js';
 import { pushAuditLog } from '../audit/service.js';
 import { LabTest } from './model.js';
-import { attachPatientNames, buildLabStatistics } from './service.js';
+import { attachPatientNames, buildLabStatistics, validateLabFlowRules } from './service.js';
 
 export function createLabsRouter() {
   const router = Router();
@@ -26,10 +26,22 @@ export function createLabsRouter() {
       const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
       const search = String(req.query.search || '').trim().toLowerCase();
       const testType = String(req.query.testType || '').trim();
+      const hasStatusFilter = typeof req.query.statusFilter === 'string';
+      const statusFilterRaw = String(req.query.statusFilter || 'in').toLowerCase();
+      const statusFilter: 'in' | 'out' | 'all' =
+        statusFilterRaw === 'all' || statusFilterRaw === 'out' ? statusFilterRaw : 'in';
       const includeFinished = String(req.query.includeFinished || 'true').toLowerCase() !== 'false';
       const where: Record<string, unknown> = {};
       if (testType) where.testType = testType;
-      if (!includeFinished) {
+      if (hasStatusFilter) {
+        // Explicit status filter from UI always wins over legacy includeFinished.
+        if (statusFilter === 'in') {
+          where.status = { [Op.notIn]: ['out', 'completed'] };
+        } else if (statusFilter === 'out') {
+          where.status = { [Op.in]: ['out', 'completed'] };
+        }
+      } else if (!includeFinished) {
+        // Legacy behavior for clients that do not send statusFilter.
         where.status = { [Op.notIn]: ['out', 'completed'] };
       }
 
@@ -98,6 +110,15 @@ export function createLabsRouter() {
       if (!patientId || !testType) {
         return fail(res, 400, 'patientId and testType are required');
       }
+      const nextStatus = String(body.status || 'pending');
+      const labFlowErr = await validateLabFlowRules({
+        patientId,
+        testType,
+        nextStatus,
+      });
+      if (labFlowErr) {
+        return fail(res, 400, labFlowErr);
+      }
 
       const existing = await LabTest.findOne({
         where: { patientId, testType },
@@ -127,7 +148,7 @@ export function createLabsRouter() {
         patientId,
         patientCode: String(body.patientCode || ''),
         testType,
-        status: String(body.status || 'pending'),
+        status: nextStatus,
         data: doc,
         createdAt: ts,
       });
@@ -153,9 +174,21 @@ export function createLabsRouter() {
 
       const currentData = row.data as Record<string, unknown>;
       const merged = { ...currentData, ...body, updatedAt: nowIso() } as Record<string, unknown>;
+      const nextPatientId = String(merged.patientId || row.patientId || '').trim();
+      const nextTestType = String(merged.testType || row.testType || '').trim();
+      const nextStatus = String(merged.status || row.status || '').trim();
+      const labFlowErr = await validateLabFlowRules({
+        patientId: nextPatientId,
+        testType: nextTestType,
+        nextStatus,
+        currentTestId: row._id,
+      });
+      if (labFlowErr) {
+        return fail(res, 400, labFlowErr);
+      }
 
-      row.status = String(merged.status || row.status);
-      row.testType = String(merged.testType || row.testType);
+      row.status = nextStatus;
+      row.testType = nextTestType;
       row.data = merged;
       await row.save();
 

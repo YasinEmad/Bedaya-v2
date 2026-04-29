@@ -6,6 +6,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
+  type LabsStatusFilter,
   useAdultPatientsQuery,
   usePediatricPatientsQuery,
   useRecentLabTestsQuery,
@@ -56,12 +57,14 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     const queryClient = useQueryClient();
     const canEdit = useCanEdit();
     const [searchTerm, setSearchTerm] = useState("");
+    const [statusFilter, setStatusFilter] = useState<LabsStatusFilter>("in");
     const recentLabsQuery = useRecentLabTestsQuery({
       page: 1,
       limit: 500,
       search: searchTerm,
       testType: "blood",
       includeFinished: false,
+      statusFilter,
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const labsTableLoading = recentLabsQuery.isLoading;
@@ -210,6 +213,62 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     const [rheumatoidFactor, setRheumatoidFactor] = useState("");
     const [asot, setAsot] = useState("");
     const [crp, setCrp] = useState("");
+    const getBloodSnapshotFromForm = () => ({
+        wbcs,
+        rbcs,
+        hemoglobin,
+        hematocrit,
+        platelets,
+        granulocytesHash,
+        lymphocytesPercentage,
+        midRangePercentage,
+        granulocytesPercentage,
+        altGpt,
+        astGot,
+        alkalinePhosphatase,
+        albumin,
+        totalBilirubin,
+        directBilirubin,
+        creatinine,
+        urea,
+        cholesterol,
+        hdl,
+        ldl,
+        tg,
+        esr,
+        crp,
+        glucoseRandom,
+        hba1c,
+    });
+    const getBloodSnapshotFromTest = (test: LabTest) => ({
+        wbcs: test.CBC?.WBCs !== undefined ? String(test.CBC.WBCs) : "",
+        rbcs: test.CBC?.RBCs !== undefined ? String(test.CBC.RBCs) : "",
+        hemoglobin: test.CBC?.hemoglobin !== undefined ? String(test.CBC.hemoglobin) : "",
+        hematocrit: test.CBC?.hematocrit !== undefined ? String(test.CBC.hematocrit) : "",
+        platelets: test.CBC?.platelets !== undefined ? String(test.CBC.platelets) : "",
+        granulocytesHash: test.CBC?.neutrophils !== undefined ? String(test.CBC.neutrophils) : "",
+        lymphocytesPercentage: test.CBC?.lymphocytes !== undefined ? String(test.CBC.lymphocytes) : "",
+        midRangePercentage: test.CBC?.eosinophils !== undefined ? String(test.CBC.eosinophils) : "",
+        granulocytesPercentage: test.CBC?.monocytes !== undefined ? String(test.CBC.monocytes) : "",
+        altGpt: test.LFT?.ALT !== undefined ? String(test.LFT.ALT) : "",
+        astGot: test.LFT?.AST !== undefined ? String(test.LFT.AST) : "",
+        alkalinePhosphatase: test.LFT?.ALP !== undefined ? String(test.LFT.ALP) : "",
+        albumin: test.LFT?.albumin !== undefined ? String(test.LFT.albumin) : "",
+        totalBilirubin: test.LFT?.totalBilirubin !== undefined ? String(test.LFT.totalBilirubin) : "",
+        directBilirubin: test.LFT?.directBilirubin !== undefined ? String(test.LFT.directBilirubin) : "",
+        creatinine: test.RFT?.creatinine !== undefined ? String(test.RFT.creatinine) : "",
+        urea: test.RFT?.urea !== undefined ? String(test.RFT.urea) : "",
+        cholesterol: test.lipidProfile?.totalCholesterol !== undefined ? String(test.lipidProfile.totalCholesterol) : "",
+        hdl: test.lipidProfile?.HDL !== undefined ? String(test.lipidProfile.HDL) : "",
+        ldl: test.lipidProfile?.LDL !== undefined ? String(test.lipidProfile.LDL) : "",
+        tg: test.lipidProfile?.triglycerides !== undefined ? String(test.lipidProfile.triglycerides) : "",
+        esr: test.otherTests?.ESR !== undefined ? String(test.otherTests.ESR) : "",
+        crp: test.otherTests?.CRP !== undefined ? String(test.otherTests.CRP) : "",
+        glucoseRandom: test.otherTests?.RBS !== undefined ? String(test.otherTests.RBS) : "",
+        hba1c: test.otherTests?.HbA1c !== undefined ? String(test.otherTests.HbA1c) : "",
+    });
+    const isBloodSnapshotEmpty = (snap: Record<string, string>) =>
+        Object.values(snap).every((v) => String(v).trim() === "");
 
     const handleSubmitBlood = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -453,6 +512,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                     <p className="text-sm text-slate-500 mt-1">Manage lab requests and results status</p>
                 </div>
                 <CardAction className="self-center">
+                    <div className="flex items-center gap-2">
                     {canEdit ? (
                     <Drawer direction="bottom" open={isBloodDialogOpen} onOpenChange={setIsBloodDialogOpen}>
                     <DrawerTrigger asChild>
@@ -483,6 +543,20 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                                             setBloodPatientId(id);
                                             const existing = existingBloodByPatient.get(id);
                                             if (existing) {
+                                                const current = getBloodSnapshotFromForm();
+                                                const existingSnapshot = getBloodSnapshotFromTest(existing);
+                                                const hasUserInput = !isBloodSnapshotEmpty(current);
+                                                const sameAsExisting =
+                                                    JSON.stringify(current) === JSON.stringify(existingSnapshot);
+                                                if (hasUserInput && !sameAsExisting) {
+                                                    const shouldFill = window.confirm(
+                                                        "Would you like to fill in the existing patient data or leave as is?",
+                                                    );
+                                                    if (!shouldFill) {
+                                                        setEditingTestId(null);
+                                                        return;
+                                                    }
+                                                }
                                                 handleRowClick({ testId: existing._id, raw: existing });
                                             } else {
                                                 setEditingTestId(null);
@@ -1172,9 +1246,31 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
                     </DrawerContent>
                     </Drawer>
                     ) : null}
+                    </div>
                 </CardAction>
             </CardHeader>
             <CardContent className="p-0">
+                <div className="flex justify-end pl-4 pr-0 pt-4">
+                    <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                        {(["in", "out", "all"] as LabsStatusFilter[]).map((option, idx) => {
+                            const active = statusFilter === option;
+                            return (
+                                <React.Fragment key={option}>
+                                    {idx > 0 && <div className="h-7 w-px bg-slate-300" />}
+                                    <button
+                                        type="button"
+                                        className={`px-4 py-2.5 text-sm font-semibold tracking-wide transition-colors ${
+                                            active ? "bg-primary text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"
+                                        }`}
+                                        onClick={() => setStatusFilter(option)}
+                                    >
+                                        {option.toUpperCase()}
+                                    </button>
+                                </React.Fragment>
+                            );
+                        })}
+                    </div>
+                </div>
                 <DataTable
                     columns={labColumns}
                     data={filteredPatients}

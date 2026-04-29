@@ -7,6 +7,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import { createLabTestApi, deleteLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
+  type LabsStatusFilter,
   prefetchRecentLabTestsPagesAhead,
   useAdultPatientsQuery,
   usePatientLabTestsQuery,
@@ -48,8 +49,11 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const queryClient = useQueryClient();
     const [labsPage, setLabsPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState("");
+    const [statusFilter, setStatusFilter] = useState<LabsStatusFilter>("in");
     const LABS_PAGE_SIZE = 10;
     const isCrUreaSection = activeLabSection === "labs-cr_urea";
+    const isInOutOverviewSection = !activeLabSection || activeLabSection === "labs-overall-status";
+    const effectiveStatusFilter: LabsStatusFilter = isInOutOverviewSection ? "all" : statusFilter;
 
     const recentLabsQuery = useRecentLabTestsQuery({
       page: labsPage,
@@ -57,6 +61,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
       search: searchTerm,
       testType: isCrUreaSection ? "cr_urea" : "",
       includeFinished: isCrUreaSection ? false : true,
+      statusFilter: effectiveStatusFilter,
     });
     const recentTests = recentLabsQuery.data?.data ?? [];
     const recentTestsPagination = recentLabsQuery.data?.pagination;
@@ -66,7 +71,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
 
     useEffect(() => {
         setLabsPage(1);
-    }, [searchTerm]);
+    }, [searchTerm, effectiveStatusFilter]);
 
     useEffect(() => {
         const totalPages = recentTestsPagination?.pages ?? 0;
@@ -78,13 +83,15 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             search: searchTerm,
             testType: isCrUreaSection ? "cr_urea" : "",
             includeFinished: isCrUreaSection ? false : true,
+            statusFilter: effectiveStatusFilter,
         });
-    }, [labsPage, LABS_PAGE_SIZE, queryClient, recentTestsPagination?.pages, searchTerm, isCrUreaSection]);
+    }, [labsPage, LABS_PAGE_SIZE, queryClient, recentTestsPagination?.pages, searchTerm, isCrUreaSection, effectiveStatusFilter]);
 
     // Hooks must run unconditionally — do not place early returns above local state/memo.
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isCrUreaDialogOpen, setIsCrUreaDialogOpen] = useState(false);
     const [patientId, setPatientId] = useState("");
+    const [labsStatus, setLabsStatus] = useState<LabStatusType>(null);
     const [bloodStatus, setBloodStatus] = useState<LabStatusType>(null);
     const [urineStatus, setUrineStatus] = useState<LabStatusType>(null);
     const [stoolStatus, setStoolStatus] = useState<LabStatusType>(null);
@@ -115,6 +122,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                 name: string;
                 time: string;
                 patientId: string;
+                labs?: string;
                 blood?: string;
                 urine?: string;
                 stool?: string;
@@ -142,6 +150,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             if (t.testType === "blood") row.blood = t.status;
             if (t.testType === "urine") row.urine = t.status;
             if (t.testType === "stool") row.stool = t.status;
+            if (t.testType === "labs") row.labs = t.status;
             if (t.testType === "cr_urea") {
                 row.cr_urea = t.status;
                 row.crUreaTestId = t._id;
@@ -206,11 +215,47 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     }
 
     const labTypes = [
+        { id: "labs", name: "Labs", status: labsStatus, setStatus: setLabsStatus },
         { id: "blood", name: "Blood", status: bloodStatus, setStatus: setBloodStatus },
         { id: "urine", name: "Urine", status: urineStatus, setStatus: setUrineStatus },
         { id: "stool", name: "Stool", status: stoolStatus, setStatus: setStoolStatus },
         { id: "cr_urea", name: "Cr/Urea", status: crUreaStatus, setStatus: setCrUreaStatus },
     ];
+    const hasAnySpecificLabIn =
+        bloodStatus === "in" ||
+        urineStatus === "in" ||
+        stoolStatus === "in" ||
+        crUreaStatus === "in";
+    const canSetSpecificLabIn = labsStatus === "in";
+
+    const handleLabStatusChange = (labId: string, newState: LabStatusType) => {
+        if (!patientId) return;
+        if (labId === "labs") {
+            if (newState === "out" && hasAnySpecificLabIn) {
+                toast.error("Set all specific labs to OUT first, then mark Labs OUT.");
+                return;
+            }
+            setLabsStatus(newState);
+            if (newState === "out") {
+                if (bloodStatus === "in") setBloodStatus("out");
+                if (urineStatus === "in") setUrineStatus("out");
+                if (stoolStatus === "in") setStoolStatus("out");
+                if (crUreaStatus === "in") setCrUreaStatus("out");
+            }
+            return;
+        }
+
+        if (newState === "in" && labsStatus !== "in") {
+            setLabsStatus("in");
+        }
+        const setterByLabId: Record<string, (v: LabStatusType) => void> = {
+            blood: setBloodStatus,
+            urine: setUrineStatus,
+            stool: setStoolStatus,
+            cr_urea: setCrUreaStatus,
+        };
+        setterByLabId[labId]?.(newState);
+    };
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -219,6 +264,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             return;
         }
         const statusByType: Array<{ testType: LabTest["testType"]; status: LabStatusType }> = [
+            { testType: "labs", status: labsStatus },
             { testType: "blood", status: bloodStatus },
             { testType: "urine", status: urineStatus },
             { testType: "stool", status: stoolStatus },
@@ -238,36 +284,42 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             return;
         }
         try {
+            const labsEntry = statusByType.find((x) => x.testType === "labs");
+            const nonLabsEntries = statusByType.filter((x) => x.testType !== "labs");
+            const orderedStatusByType =
+                labsEntry?.status === "in"
+                    ? [labsEntry, ...nonLabsEntries]
+                    : labsEntry?.status === "out"
+                        ? [...nonLabsEntries, labsEntry]
+                        : [...nonLabsEntries, ...(labsEntry ? [labsEntry] : [])];
             await runWithToast(
                 async () => {
-                    await Promise.all(
-                        statusByType.map(async ({ testType, status }) => {
-                            const existing = latestTestByPatientAndType.get(`${patientId}::${testType}`);
-                            if (status === null) {
-                                if (existing?._id) {
-                                    await deleteLabTestApi(existing._id);
-                                }
-                                return;
-                            }
-                            const nowTs = new Date().toISOString();
-                            const timestampPatch =
-                                status === "in"
-                                    ? { inTimestamp: nowTs }
-                                    : { outTimestamp: nowTs };
+                    for (const { testType, status } of orderedStatusByType) {
+                        const existing = latestTestByPatientAndType.get(`${patientId}::${testType}`);
+                        if (status === null) {
                             if (existing?._id) {
-                                await updateLabTestApi(existing._id, { status, ...timestampPatch });
-                                return;
+                                await deleteLabTestApi(existing._id);
                             }
-                            await createLabTestApi({
-                                patientId,
-                                patientName: p.patientName,
-                                patientCode: p.patientCode,
-                                testType,
-                                status,
-                                ...timestampPatch,
-                            });
-                        }),
-                    );
+                            continue;
+                        }
+                        const nowTs = new Date().toISOString();
+                        const timestampPatch =
+                            status === "in"
+                                ? { inTimestamp: nowTs }
+                                : { outTimestamp: nowTs };
+                        if (existing?._id) {
+                            await updateLabTestApi(existing._id, { status, ...timestampPatch });
+                            continue;
+                        }
+                        await createLabTestApi({
+                            patientId,
+                            patientName: p.patientName,
+                            patientCode: p.patientCode,
+                            testType,
+                            status,
+                            ...timestampPatch,
+                        });
+                    }
                 },
                 {
                     loading: "Saving lab in/out statuses...",
@@ -282,6 +334,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         }
         setIsDialogOpen(false);
         setPatientId("");
+        setLabsStatus(null);
         setBloodStatus(null);
         setUrineStatus(null);
         setStoolStatus(null);
@@ -296,6 +349,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
 
     const handleOverviewRowClick = (row: {
         patientId?: string;
+        labs?: string;
         blood?: string;
         urine?: string;
         stool?: string;
@@ -303,6 +357,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     }) => {
         if (!canEdit || !row.patientId) return;
         setPatientId(row.patientId);
+        setLabsStatus(statusToInOut(row.labs));
         setBloodStatus(statusToInOut(row.blood));
         setUrineStatus(statusToInOut(row.urine));
         setStoolStatus(statusToInOut(row.stool));
@@ -343,6 +398,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         if (!section || section === "labs-overall-status") {
             return [
                 ...baseColumns,
+                { key: "labs", header: "Labs", render: statusRender },
                 { key: "blood", header: "Blood", render: statusRender },
                 { key: "urine", header: "Urine", render: statusRender },
                 { key: "stool", header: "Stool", render: statusRender },
@@ -383,6 +439,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         <p className="text-sm text-slate-500 mt-1">Manage lab requests and results status</p>
                     </div>
                     <CardAction className="self-center">
+                        <div className="flex items-center gap-2">
                         {canEdit && activeLabSection === "labs-cr_urea" && (
                             <div className="flex gap-2">
                                 <Button
@@ -404,6 +461,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                     setIsDialogOpen(open);
                                     if (!open) {
                                         setPatientId("");
+                                        setLabsStatus(null);
                                         setBloodStatus(null);
                                         setUrineStatus(null);
                                         setStoolStatus(null);
@@ -454,11 +512,16 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                                 <InOutSelector
                                                                     key={`${patientId}-${lab.id}-${lab.status ?? "none"}`}
                                                                     initialState={lab.status}
-                                                                    onChange={(newState) => lab.setStatus(newState)}
+                                                                    disableIn={!patientId || (lab.id !== "labs" && !canSetSpecificLabIn)}
+                                                                    disableOut={!patientId || (lab.id === "labs" && hasAnySpecificLabIn)}
+                                                                    onChange={(newState) => handleLabStatusChange(lab.id, newState)}
                                                                 />
                                                             </div>
                                                         ))}
                                                     </div>
+                                                    <p className="text-xs text-slate-500">
+                                                        Flow: mark <strong>Labs</strong> IN first, then specific labs. You can mark <strong>Labs</strong> OUT only after all specific labs are OUT.
+                                                    </p>
                                                 </div>
                                                 <div className="space-y-3">
                                                     <Label className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -524,9 +587,33 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                 </DrawerContent>
                             </Drawer>
                         )}
+                        </div>
                     </CardAction>
                 </CardHeader>
                 <CardContent className="p-0">
+                    {!isInOutOverviewSection && (
+                        <div className="flex justify-end pl-4 pr-0 pt-4">
+                            <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                                {(["in", "out", "all"] as LabsStatusFilter[]).map((option, idx) => {
+                                    const active = statusFilter === option;
+                                    return (
+                                        <React.Fragment key={option}>
+                                            {idx > 0 && <div className="h-7 w-px bg-slate-300" />}
+                                            <button
+                                                type="button"
+                                                className={`px-4 py-2.5 text-sm font-semibold tracking-wide transition-colors ${
+                                                    active ? "bg-primary text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"
+                                                }`}
+                                                onClick={() => setStatusFilter(option)}
+                                            >
+                                                {option.toUpperCase()}
+                                            </button>
+                                        </React.Fragment>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                     <DataTable
                         columns={labColumns}
                         data={filteredPatients}

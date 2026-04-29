@@ -119,7 +119,7 @@ export type LabTest = {
   patientCode?: string;
   patientName: string;
   testDate: string;
-  testType: "blood" | "urine" | "stool" | "cr_urea";
+  testType: "labs" | "blood" | "urine" | "stool" | "cr_urea";
   status: "pending" | "completed" | "in" | "out";
   CBC?: Record<string, number | undefined>;
   urineAnalysis?: Record<string, string | number | boolean | undefined>;

@@ -10,6 +10,7 @@ import { runWithToast } from "../lib/mutationFeedback";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
+  type LabsStatusFilter,
   useAdultPatientsQuery,
   usePediatricPatientsQuery,
   useRecentLabTestsQuery,
@@ -69,12 +70,14 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   const queryClient = useQueryClient();
   const canEdit = useCanEdit();
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<LabsStatusFilter>("in");
   const recentLabsQuery = useRecentLabTestsQuery({
     page: 1,
     limit: 500,
     search: searchTerm,
     testType: "urine",
     includeFinished: false,
+    statusFilter,
   });
   const recentTests = recentLabsQuery.data?.data ?? [];
   const labsTableLoading = recentLabsQuery.isLoading;
@@ -179,6 +182,62 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   const [urineBacteria, setUrineBacteria] = useState("");
   const [urineYeast, setUrineYeast] = useState("");
   const [urineMucusThreads, setUrineMucusThreads] = useState("");
+  const getUrineSnapshotFromForm = () => ({
+    urineColour,
+    urineClarityState,
+    urineGlucose,
+    urineProtein,
+    urineKetone,
+    urineBlood,
+    urineSpecificGravity,
+    urinePH,
+    urineWBCs,
+    urineRBCs,
+  });
+  const getUrineSnapshotFromTest = (test: LabTest) => ({
+    urineColour: test.urineAnalysis?.color ?? "",
+    urineClarityState: test.urineAnalysis?.appearance ?? "",
+    urineGlucose: test.urineAnalysis?.glucose ?? "",
+    urineProtein: test.urineAnalysis?.protein ?? "",
+    urineKetone: test.urineAnalysis?.ketones ?? "",
+    urineBlood: test.urineAnalysis?.blood ?? "",
+    urineSpecificGravity:
+      test.urineAnalysis?.specificGravity !== undefined
+        ? String(test.urineAnalysis.specificGravity)
+        : "",
+    urinePH: test.urineAnalysis?.pH !== undefined ? String(test.urineAnalysis.pH) : "",
+    urineWBCs:
+      test.urineAnalysis?.WBC !== undefined ? String(test.urineAnalysis.WBC) : "",
+    urineRBCs:
+      test.urineAnalysis?.RBC !== undefined ? String(test.urineAnalysis.RBC) : "",
+  });
+  const isUrineSnapshotEmpty = (snap: Record<string, string>) =>
+    Object.values(snap).every((v) => String(v).trim() === "");
+  const hasUrineDraftData = () =>
+    Boolean(
+      editingTestId ||
+      urineColour ||
+      urineClarityState ||
+      urineOdour ||
+      urineGlucose ||
+      urineProtein ||
+      urineKetone ||
+      urineBilirubin ||
+      urineUrobilinogen ||
+      urineNitrite ||
+      urineLeukocyteEsterase ||
+      urineBlood ||
+      urineSpecificGravity ||
+      urinePH ||
+      urineWBCs ||
+      urineRBCs ||
+      urineEpithelialCells ||
+      urineCrystals ||
+      urineCasts ||
+      urineBacteria ||
+      urineYeast ||
+      urineMucusThreads
+    );
 
   const handleSubmitUrine = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -374,6 +433,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
           <p className="text-sm text-slate-500 mt-1">Manage lab requests and results status</p>
         </div>
         <CardAction className="self-center">
+          <div className="flex items-center gap-2">
           {canEdit ? (
           <Drawer direction="bottom" open={isUrineDialogOpen} onOpenChange={setIsUrineDialogOpen}>
           <DrawerTrigger asChild>
@@ -404,6 +464,20 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
                       setUrinePatientId(id);
                       const existing = existingUrineByPatient.get(id);
                       if (existing) {
+                        const current = getUrineSnapshotFromForm();
+                        const existingSnapshot = getUrineSnapshotFromTest(existing);
+                        const hasUserInput = !isUrineSnapshotEmpty(current);
+                        const sameAsExisting =
+                          JSON.stringify(current) === JSON.stringify(existingSnapshot);
+                        if (hasUserInput && !sameAsExisting) {
+                          const shouldFill = window.confirm(
+                            "Would you like to fill in the existing patient data or leave as is?",
+                          );
+                          if (!shouldFill) {
+                            setEditingTestId(null);
+                            return;
+                          }
+                        }
                         handleRowClick({ testId: existing._id, raw: existing });
                       } else {
                         setEditingTestId(null);
@@ -720,9 +794,31 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
           </DrawerContent>
           </Drawer>
           ) : null}
+          </div>
         </CardAction>
       </CardHeader>
       <CardContent className="p-0">
+        <div className="flex justify-end pl-4 pr-0 pt-4">
+          <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+            {(["in", "out", "all"] as LabsStatusFilter[]).map((option, idx) => {
+              const active = statusFilter === option;
+              return (
+                <React.Fragment key={option}>
+                  {idx > 0 && <div className="h-7 w-px bg-slate-300" />}
+                  <button
+                    type="button"
+                    className={`px-4 py-2.5 text-sm font-semibold tracking-wide transition-colors ${
+                      active ? "bg-primary text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                    onClick={() => setStatusFilter(option)}
+                  >
+                    {option.toUpperCase()}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
         <DataTable
           columns={labColumns}
           data={filteredPatients}
