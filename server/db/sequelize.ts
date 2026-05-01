@@ -1,10 +1,26 @@
 // db.ts
 import { Sequelize } from 'sequelize';
-import { logger } from '../app.js';
+import pino from 'pino';
 
 declare global {
   var sequelize: Sequelize | undefined;
 }
+
+const logger = pino({
+  level: process.env.LOG_LEVEL || 'info',
+  transport:
+    process.env.NODE_ENV === 'production'
+      ? undefined
+      : {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:yyyy-mm-dd HH:MM:ss.l',
+            ignore: 'pid,hostname',
+            singleLine: true,
+          },
+        },
+});
 
 /**
  * Validate required database configuration from environment variables
