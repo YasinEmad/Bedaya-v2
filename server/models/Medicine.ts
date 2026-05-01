@@ -20,7 +20,7 @@ export function initMedicine(sequelize: Sequelize) {
   Medicine.init(
     {
       _id: { type: DataTypes.UUID, primaryKey: true },
-      barcode: { type: DataTypes.STRING, allowNull: false, unique: true, index: true },
+      barcode: { type: DataTypes.STRING, allowNull: false, unique: true },
       name: { type: DataTypes.STRING, allowNull: false },
       createdAt: { type: DataTypes.STRING, allowNull: false },
       updatedAt: { type: DataTypes.STRING, allowNull: false },

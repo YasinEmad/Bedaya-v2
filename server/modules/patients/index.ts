@@ -35,7 +35,7 @@ function normalizeReferralTimestamps(
   previousData: Record<string, unknown>,
   nextData: Record<string, unknown>,
   ts: string,
-) {
+): Record<string, unknown> {
   const prevReferrals = (previousData.referrals as Record<string, unknown>) ?? {};
   const nextReferrals = (nextData.referrals as Record<string, unknown>) ?? {};
   const prevTs = (previousData.referralTimestamps as Record<string, unknown>) ?? {};

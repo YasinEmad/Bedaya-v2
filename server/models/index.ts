@@ -34,7 +34,7 @@ export { PediatricPatient } from './PediatricPatient.js';
 export { LabTest } from './LabTest.js';
 export { Medicine, type MedicineDoc } from './Medicine.js';
 export { Kind, type KindDoc, type MedicineType } from './Kind.js';
-export { Dispensing } from './Dispensing';
+export { Dispensing } from './Dispensing.js';
 export { StockMovement, type StockMovementDoc, type StockMovementDirection } from './StockMovement.js';
 export { ClinicVisit } from './ClinicVisit.js';
 export { AuditLog } from './AuditLog.js';

@@ -1,10 +1,10 @@
-import express from 'express';
+import express, { type Request, type Response } from 'express';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import pino from 'pino';
-import pinoHttp from 'pino-http';
+import { pinoHttp } from 'pino-http';
 import { randomUUID } from 'node:crypto';
 import { createV1Router } from './routes/v1.js';
 
@@ -90,14 +90,14 @@ export function createApp() {
   app.use(cors({ origin: parseCorsOrigin(), credentials: true }));
 
   app.use(
-    pinoHttp({
+    pinoHttp<Request, Response>({
       logger,
-      genReqId: (req) =>
+      genReqId: (req: Request) =>
         (req.headers['x-request-id'] as string) || randomUUID(),
-      customSuccessMessage: (req, res, responseTime) =>
+      customSuccessMessage: (req: Request, res: Response, responseTime: number) =>
         `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} (${responseTime}ms)`,
-      customErrorMessage: (req, _res, err, responseTime) =>
-        `${req.method} ${req.originalUrl ?? req.url} ${err.message} (${responseTime}ms)`,
+      customErrorMessage: (req: Request, _res: Response, err: Error) =>
+        `${req.method} ${req.originalUrl ?? req.url} ${err.message}`,
     }),
   );
   app.use(serverTimingMiddleware);
