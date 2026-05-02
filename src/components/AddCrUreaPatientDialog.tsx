@@ -53,6 +53,9 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
     page: 1,
     limit: 500,
     search: "",
+    testType: "cr_urea",
+    includeFinished: false,
+    statusFilter: "all",
   });
   const recentTests = recentLabsQuery.data?.data ?? [];
   const [selectedExistingTest, setSelectedExistingTest] = useState<LabTest | null>(null);
@@ -71,12 +74,16 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
 
   const patientOptions = useMemo(
     () => [
-      ...adultPatients.map((p) => ({
+      ...adultPatients
+        .filter((p) => existingCrUreaByPatient.get(p._id)?.status === "in")
+        .map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
         badgeLabel: existingCrUreaByPatient.has(p._id) ? "Existing" : undefined,
       })),
-      ...pediatricPatients.map((p) => ({
+      ...pediatricPatients
+        .filter((p) => existingCrUreaByPatient.get(p._id)?.status === "in")
+        .map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
         badgeLabel: existingCrUreaByPatient.has(p._id) ? "Existing" : undefined,

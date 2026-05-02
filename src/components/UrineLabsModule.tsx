@@ -79,7 +79,16 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     includeFinished: false,
     statusFilter,
   });
+  const urineStatusOptionsQuery = useRecentLabTestsQuery({
+    page: 1,
+    limit: 500,
+    search: "",
+    testType: "urine",
+    includeFinished: false,
+    statusFilter: "all",
+  });
   const recentTests = recentLabsQuery.data?.data ?? [];
+  const urineStatusOptionsTests = urineStatusOptionsQuery.data?.data ?? [];
   const labsTableLoading = recentLabsQuery.isLoading;
   const labsTableRefreshing =
     recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
@@ -102,7 +111,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   const pediatricPatients = pedPatientsQ.data?.data ?? [];
   const existingUrineByPatient = useMemo(() => {
     const map = new Map<string, LabTest>();
-    for (const test of recentTests) {
+    for (const test of urineStatusOptionsTests) {
       if (test.testType !== "urine" || !test.patientId) continue;
       const prev = map.get(test.patientId);
       const ts = test.testDate || test.createdAt || "";
@@ -110,16 +119,20 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
       if (!prev || ts > prevTs) map.set(test.patientId, test);
     }
     return map;
-  }, [recentTests]);
+  }, [urineStatusOptionsTests]);
 
   const patientOptions = useMemo(
     () => [
-      ...adultPatients.map((p) => ({
+      ...adultPatients
+        .filter((p) => existingUrineByPatient.get(p._id)?.status === "in")
+        .map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
         badgeLabel: existingUrineByPatient.has(p._id) ? "Existing" : undefined,
       })),
-      ...pediatricPatients.map((p) => ({
+      ...pediatricPatients
+        .filter((p) => existingUrineByPatient.get(p._id)?.status === "in")
+        .map((p) => ({
         id: p._id,
         label: `${p.patientName} (${p.patientCode})`,
         badgeLabel: existingUrineByPatient.has(p._id) ? "Existing" : undefined,

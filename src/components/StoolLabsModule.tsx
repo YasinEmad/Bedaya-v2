@@ -65,7 +65,16 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
       includeFinished: false,
       statusFilter,
     });
+    const stoolStatusOptionsQuery = useRecentLabTestsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      testType: "stool",
+      includeFinished: false,
+      statusFilter: "all",
+    });
     const recentTests = recentLabsQuery.data?.data ?? [];
+    const stoolStatusOptionsTests = stoolStatusOptionsQuery.data?.data ?? [];
     const labsTableLoading = recentLabsQuery.isLoading;
     const labsTableRefreshing =
       recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
@@ -88,7 +97,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
     const pediatricPatients = pedPatientsQ.data?.data ?? [];
     const existingStoolByPatient = useMemo(() => {
         const map = new Map<string, LabTest>();
-        for (const test of recentTests) {
+        for (const test of stoolStatusOptionsTests) {
             if (test.testType !== "stool" || !test.patientId) continue;
             const prev = map.get(test.patientId);
             const ts = test.testDate || test.createdAt || "";
@@ -96,16 +105,20 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
             if (!prev || ts > prevTs) map.set(test.patientId, test);
         }
         return map;
-    }, [recentTests]);
+    }, [stoolStatusOptionsTests]);
 
     const patientOptions = useMemo(
         () => [
-            ...adultPatients.map((p) => ({
+            ...adultPatients
+                .filter((p) => existingStoolByPatient.get(p._id)?.status === "in")
+                .map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
                 badgeLabel: existingStoolByPatient.has(p._id) ? "Existing" : undefined,
             })),
-            ...pediatricPatients.map((p) => ({
+            ...pediatricPatients
+                .filter((p) => existingStoolByPatient.get(p._id)?.status === "in")
+                .map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
                 badgeLabel: existingStoolByPatient.has(p._id) ? "Existing" : undefined,

@@ -66,7 +66,16 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
       includeFinished: false,
       statusFilter,
     });
+    const bloodStatusOptionsQuery = useRecentLabTestsQuery({
+      page: 1,
+      limit: 500,
+      search: "",
+      testType: "blood",
+      includeFinished: false,
+      statusFilter: "all",
+    });
     const recentTests = recentLabsQuery.data?.data ?? [];
+    const bloodStatusOptionsTests = bloodStatusOptionsQuery.data?.data ?? [];
     const labsTableLoading = recentLabsQuery.isLoading;
     const labsTableRefreshing =
       recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
@@ -88,7 +97,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
     const pediatricPatients = pedPatientsQ.data?.data ?? [];
     const existingBloodByPatient = useMemo(() => {
         const map = new Map<string, LabTest>();
-        for (const test of recentTests) {
+        for (const test of bloodStatusOptionsTests) {
             if (test.testType !== "blood" || !test.patientId) continue;
             const prev = map.get(test.patientId);
             const ts = test.testDate || test.createdAt || "";
@@ -96,16 +105,20 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
             if (!prev || ts > prevTs) map.set(test.patientId, test);
         }
         return map;
-    }, [recentTests]);
+    }, [bloodStatusOptionsTests]);
 
     const patientOptions = useMemo(
         () => [
-            ...adultPatients.map((p) => ({
+            ...adultPatients
+                .filter((p) => existingBloodByPatient.get(p._id)?.status === "in")
+                .map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
                 badgeLabel: existingBloodByPatient.has(p._id) ? "Existing" : undefined,
             })),
-            ...pediatricPatients.map((p) => ({
+            ...pediatricPatients
+                .filter((p) => existingBloodByPatient.get(p._id)?.status === "in")
+                .map((p) => ({
                 id: p._id,
                 label: `${p.patientName} (${p.patientCode})`,
                 badgeLabel: existingBloodByPatient.has(p._id) ? "Existing" : undefined,
