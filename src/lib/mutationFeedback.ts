@@ -1,19 +1,11 @@
 import { toast } from "sonner";
+import { toastPayloadFromError } from "./userFacingError";
 
 type ToastMessages<T> = {
   loading: string;
   success: string | ((result: T) => string);
   error?: string | ((error: unknown) => string);
 };
-
-function resolveError(error: unknown): string {
-  if (error && typeof error === 'object' && 'name' in error && (error as { name: string }).name === 'ApiError') {
-    const apiErr = error as { message?: string };
-    return apiErr.message || 'Operation failed';
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return "Operation failed";
-}
 
 export async function runWithToast<T>(
   action: () => Promise<T>,
@@ -26,11 +18,16 @@ export async function runWithToast<T>(
     toast.success(msg, { id });
     return result;
   } catch (error) {
-    const fallback = resolveError(error);
-    const msg = messages.error
-      ? (typeof messages.error === "function" ? messages.error(error) : messages.error)
-      : fallback;
-    toast.error(msg || fallback, { id });
+    const payload = toastPayloadFromError(error);
+    if (messages.error) {
+      if (typeof messages.error === "function") {
+        toast.error(messages.error(error), { id });
+      } else {
+        toast.error(messages.error, { id, description: payload.description });
+      }
+    } else {
+      toast.error(payload.title, { id, description: payload.description });
+    }
     throw error;
   }
 }

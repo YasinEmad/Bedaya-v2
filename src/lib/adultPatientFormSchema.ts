@@ -23,8 +23,8 @@ export const adultPatientFormSchema = z.object({
     .string()
     .trim()
     .min(1, { message: "House number is required" })
-    .refine((value) => /^[^A-Za-z]+$/.test(value), {
-      message: "House number may contain only numbers and symbols",
+    .refine((value) => /^[A-Za-z0-9\s]+$/.test(value), {
+      message: "House number may contain only letters and numbers",
     }),
   code: z
     .string()

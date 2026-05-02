@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastPayloadFromError } from "../lib/userFacingError";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -46,7 +47,8 @@ export function ClinicCatalogEditor({
       void queryClient.invalidateQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
     },
     onError: (err: unknown) => {
-      toast.error(err instanceof Error ? err.message : "Failed to save diagnosis");
+      const p = toastPayloadFromError(err, { fallbackTitle: "Failed to save diagnosis" });
+      toast.error(p.title, { description: p.description });
     },
   });
 
@@ -56,7 +58,8 @@ export function ClinicCatalogEditor({
       void queryClient.invalidateQueries({ queryKey: queryKeys.clinicCatalog.diagnoses(clinicType) });
     },
     onError: (err: unknown) => {
-      toast.error(err instanceof Error ? err.message : "Failed to remove diagnosis");
+      const p = toastPayloadFromError(err, { fallbackTitle: "Failed to remove diagnosis" });
+      toast.error(p.title, { description: p.description });
     },
   });
 

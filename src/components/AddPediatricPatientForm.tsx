@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from "@ui/radio-group";
 import { Textarea } from "@ui/textarea";
 import { X, Baby } from "lucide-react";
 import { toast } from "sonner";
+import { formatValidationMessages } from "../lib/userFacingError";
 
 interface PediatricFormData {
   // Header
@@ -281,6 +282,18 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   const [showComplaintDropdown, setShowComplaintDropdown] = useState(false);
   const [requiredFieldErrors, setRequiredFieldErrors] = useState<Partial<Record<"houseNumber" | "code" | "patientName" | "sex" | "mobileNumber", boolean>>>({});
   const [validationErrors, setValidationErrors] = useState<Partial<Record<"houseNumber" | "code" | "mobileNumber", string>>>({});
+  const clinicReferralKeys = [
+    "referralENT",
+    "referralCardio",
+    "referralOphthalmology",
+    "referralDerma",
+    "referralDental",
+    "referralSurgery",
+    "referralGyn",
+    "referralPharmacy",
+    "referralOther",
+  ] as const;
+  const previousClinicReferralsRef = useRef<Partial<Record<(typeof clinicReferralKeys)[number], boolean>> | null>(null);
   const complaintComboRef = useRef<HTMLDivElement>(null);
   useDismissOnPointerOutside(
     showComplaintDropdown,
@@ -373,7 +386,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     const trimmed = value.trim();
     if (field === "houseNumber") {
       if (!trimmed) return "House number is required";
-      if (/[A-Za-z]/.test(value)) return "House number may contain only numbers and symbols";
+      if (!/^[A-Za-z0-9\s]+$/.test(value)) return "House number may contain only letters and numbers";
       return "";
     }
 
@@ -407,7 +420,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
       "vitalBPDiastolic",
     ]);
     const nextValue = numericFields.has(field)
-      ? String(value).replace(/\D/g, "")
+      ? String(value).replace(/\D/g, "").slice(field === "mobileNumber" ? 11 : undefined)
       : value;
     setFormData(prev => ({ ...prev, [field]: nextValue }));
     if (field in requiredFieldErrors) {
@@ -433,26 +446,31 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
       setRequiredFieldErrors((prev) => ({ ...prev, sex: false }));
     }
 
-    // Referral mutual exclusivity: either clinics OR Go Home, not both
-    const clinicReferralKeys = [
-      "referralENT",
-      "referralCardio",
-      "referralOphthalmology",
-      "referralDerma",
-      "referralDental",
-      "referralSurgery",
-      "referralGyn",
-      "referralPharmacy",
-      "referralOther",
-    ] as const;
-
-    if (field === "referralGoHome" && nextChecked) {
-      // When Go Home is checked, uncheck all clinic referrals
-      clinicReferralKeys.forEach((clinicKey) => {
-        setFormData((prev) => ({ ...prev, [clinicKey]: false }));
+    // Referral mutual exclusivity: either clinics OR Go Home, not both.
+    // If Go Home gets unchecked, restore previous clinic selections.
+    if (field === "referralGoHome") {
+      setFormData((prev) => {
+        if (nextChecked) {
+          previousClinicReferralsRef.current = Object.fromEntries(
+            clinicReferralKeys.map((key) => [key, Boolean(prev[key])]),
+          ) as Partial<Record<(typeof clinicReferralKeys)[number], boolean>>;
+          const updates: Partial<PediatricFormData> = { referralGoHome: true };
+          clinicReferralKeys.forEach((key) => {
+            updates[key] = false;
+          });
+          return { ...prev, ...updates };
+        }
+        const restored = previousClinicReferralsRef.current ?? {};
+        const updates: Partial<PediatricFormData> = { referralGoHome: false };
+        clinicReferralKeys.forEach((key) => {
+          updates[key] = Boolean(restored[key]);
+        });
+        return { ...prev, ...updates };
       });
-    } else if (clinicReferralKeys.includes(field as any) && nextChecked) {
-      // When any clinic referral is checked, uncheck Go Home
+      return;
+    }
+
+    if (clinicReferralKeys.includes(field as any) && nextChecked) {
       setFormData((prev) => ({ ...prev, referralGoHome: false }));
     }
   };
@@ -552,9 +570,8 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     ];
 
     if (Object.values(nextErrors).some(Boolean) || invalidMessages.length > 0) {
-      toast.error("Please correct invalid fields", {
-        description: invalidMessages.join(" ") || "House number, code, name, sex, and mobile number are required.",
-      });
+      const payload = formatValidationMessages(invalidMessages);
+      toast.error(payload.title, { description: payload.description });
       return;
     }
 

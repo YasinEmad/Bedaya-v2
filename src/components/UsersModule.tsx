@@ -23,6 +23,7 @@ import {
 import { Badge } from '@ui/badge';
 import { Loader2, ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { toastPayloadFromError } from '../lib/userFacingError';
 import { CLINIC_OPTIONS } from '../constants/clinics';
 import { apiFetch, apiFetchJson } from '../lib/api';
 import type { AuthUser } from '../lib/types/domain';
@@ -55,7 +56,8 @@ export function UsersModule() {
       const res = await apiFetchJson<ApiData<AuthUser[]>>('/api/v1/users');
       setUsers(res.data);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to load users');
+      const p = toastPayloadFromError(e, { fallbackTitle: 'Failed to load users' });
+      toast.error(p.title, { description: p.description });
     } finally {
       setLoading(false);
     }
@@ -135,7 +137,8 @@ export function UsersModule() {
       setDialogOpen(false);
       void load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Save failed');
+      const p = toastPayloadFromError(e, { fallbackTitle: 'Save failed' });
+      toast.error(p.title, { description: p.description });
     } finally {
       setSaving(false);
     }
@@ -150,7 +153,8 @@ export function UsersModule() {
       toast.success('User deleted');
       void load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Delete failed');
+      const p = toastPayloadFromError(e, { fallbackTitle: 'Delete failed' });
+      toast.error(p.title, { description: p.description });
     }
   };
 

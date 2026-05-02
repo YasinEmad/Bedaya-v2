@@ -23,6 +23,7 @@ import {
 } from "@ui/drawer";
 import { RadioGroup, RadioGroupItem } from "@ui/radio-group";
 import { toast } from "sonner";
+import { collectFormErrorMessages, formatValidationMessages } from "../lib/userFacingError";
 
 export type FormData = AdultPatientFormData;
 
@@ -74,6 +75,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(adultPatientFormSchema),
+    mode: "onChange",
+    reValidateMode: "onChange",
     defaultValues: getDefaultAdultFormData() as any,
   });
 
@@ -81,6 +84,7 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
 
   useEffect(() => {
     if (!open) return;
+    previousClinicReferralsRef.current = null;
     const base = getDefaultAdultFormData() as FormData;
     if (initialData && Object.keys(initialData).length > 0) {
       reset({ ...base, ...initialData });
@@ -129,18 +133,33 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
     "referralOrtho",
     "referralDental",
   ] as const;
+  const previousClinicReferralsRef = useRef<Partial<Record<(typeof clinicReferralKeys)[number], boolean>> | null>(null);
 
   const handleCheckboxChange = (field: string, checked: boolean) => {
+    // Referral mutual exclusivity: either clinics OR Go Home, not both.
+    // If Go Home gets unchecked, restore previous clinic selections.
+    if (field === "referralGoHome") {
+      setValue("referralGoHome", checked, { shouldValidate: true, shouldDirty: true });
+      if (checked) {
+        previousClinicReferralsRef.current = Object.fromEntries(
+          clinicReferralKeys.map((key) => [key, Boolean(watch(key))]),
+        ) as Partial<Record<(typeof clinicReferralKeys)[number], boolean>>;
+        clinicReferralKeys.forEach((clinicKey) => {
+          setValue(clinicKey as any, false, { shouldValidate: true, shouldDirty: true });
+        });
+      } else if (previousClinicReferralsRef.current) {
+        clinicReferralKeys.forEach((clinicKey) => {
+          setValue(clinicKey as any, Boolean(previousClinicReferralsRef.current?.[clinicKey]), {
+            shouldValidate: true,
+            shouldDirty: true,
+          });
+        });
+      }
+      return;
+    }
+
     setValue(field as any, checked, { shouldValidate: true, shouldDirty: true });
-    
-    // Referral mutual exclusivity: either clinics OR Go Home, not both
-    if (field === "referralGoHome" && checked) {
-      // When Go Home is checked, uncheck all clinic referrals
-      clinicReferralKeys.forEach((clinicKey) => {
-        setValue(clinicKey as any, false, { shouldValidate: true, shouldDirty: true });
-      });
-    } else if (clinicReferralKeys.includes(field as any) && checked) {
-      // When any clinic referral is checked, uncheck Go Home
+    if (clinicReferralKeys.includes(field as any) && checked) {
       setValue("referralGoHome", false, { shouldValidate: true, shouldDirty: true });
     }
     
@@ -164,19 +183,10 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
 
   const submitForm = rhfSubmit(
     (data) => onSubmit(data as FormData),
-    () => {
-      const errorMessages = [
-        errors.houseNumber?.message,
-        errors.code?.message,
-        errors.patientName?.message,
-        errors.sex?.message,
-        errors.mobileNumber?.message,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      toast.error("Please correct invalid fields", {
-        description: errorMessages || "Please fill all required fields.",
-      });
+    (submitErrors) => {
+      const msgs = collectFormErrorMessages(submitErrors as Record<string, unknown>);
+      const payload = formatValidationMessages(msgs);
+      toast.error(payload.title, { description: payload.description });
     },
   );
 
@@ -290,7 +300,11 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                     Code <span className="text-red-600">*</span>
                   </Label>
                   <Input
-                    {...register("code")}
+                    {...register("code", {
+                      onChange: (event) => {
+                        event.target.value = String(event.target.value ?? "").replace(/\D/g, "");
+                      },
+                    })}
                     inputMode="numeric"
                     pattern="[0-9]*"
                     className={`h-9 text-sm ${fieldError("code")}`}
@@ -382,7 +396,13 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                       Mobile number <span className="text-red-600">*</span>
                     </Label>
                     <Input
-                      {...register("mobileNumber")}
+                      {...register("mobileNumber", {
+                        onChange: (event) => {
+                          event.target.value = String(event.target.value ?? "")
+                            .replace(/\D/g, "")
+                            .slice(0, 11);
+                        },
+                      })}
                       type="tel"
                       inputMode="numeric"
                       maxLength={11}
