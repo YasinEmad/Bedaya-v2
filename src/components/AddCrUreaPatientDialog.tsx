@@ -211,8 +211,15 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="flex flex-col flex-1 min-h-0 gap-6 overflow-y-auto p-4 items-center">
             <div className="flex flex-col gap-2 w-full">
-              <Label>Patient</Label>
+              <Label htmlFor="cr-urea-lab-patient">
+                Patient{" "}
+                <span className="text-destructive" aria-hidden>
+                  *
+                </span>
+              </Label>
               <PatientSelectCombobox
+                id="cr-urea-lab-patient"
+                required={!readOnly}
                 value={patientId}
                 onValueChange={(id) => {
                   setPatientId(id);
@@ -245,7 +252,10 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
 
             <div className="flex flex-col gap-2 w-full">
               <Label htmlFor="create-value" className="text-left w-40">
-                Creatinine
+                Creatinine{" "}
+                <span className="text-destructive" aria-hidden>
+                  *
+                </span>
               </Label>
               <Input
                 id="create-value"
@@ -254,13 +264,17 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
                 className="flex-1"
                 type="number"
                 step="0.01"
+                required={!readOnly}
                 disabled={readOnly || isSubmitting}
               />
             </div>
 
             <div className="flex flex-col gap-2 w-full">
               <Label htmlFor="urea-value" className="text-left w-40">
-                Urea
+                Urea{" "}
+                <span className="text-destructive" aria-hidden>
+                  *
+                </span>
               </Label>
               <Input
                 id="urea-value"
@@ -269,6 +283,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
                 className="flex-1"
                 type="number"
                 step="0.01"
+                required={!readOnly}
                 disabled={readOnly || isSubmitting}
               />
             </div>

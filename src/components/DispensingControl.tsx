@@ -6,6 +6,11 @@ import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
 import { Badge } from "@ui/badge";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ui/collapsible";
 import { DataTable } from "@ui/data-table";
 import {
   Drawer,
@@ -16,7 +21,7 @@ import {
   DrawerDescription,
   DrawerFooter,
 } from "@ui/drawer";
-import { Search, Plus, X, Pencil, Trash2 } from "lucide-react";
+import { Search, Plus, X, Pencil, Trash2, ChevronDown } from "lucide-react";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import {
@@ -58,6 +63,11 @@ import {
 } from "../lib/pharmacyUnits";
 import type { Kind } from "../lib/types/domain";
 
+type QuantityPartRow = {
+  dispenseTier: string;
+  tierAmount: string;
+};
+
 type MedLine = {
   dispensingId?: string;
   sourceMedicineId?: string;
@@ -66,10 +76,10 @@ type MedLine = {
   sourceDispensedBase?: number;
   medicineId: string;
   kindId: string;
-  /** Packaging tier for the amount field (box / strip / pill, etc.). */
-  dispenseTier: string;
-  /** Count in the selected tier (integer string). */
-  tierAmount: string;
+  /** Multiple quantity parts in different tiers, e.g. 1 box + 2 strips + 5 pills (deducts stock). */
+  quantityParts: QuantityPartRow[];
+  /** Pending fulfillment later — never deducted from stock. */
+  remainingQuantityParts: QuantityPartRow[];
   kindNameInput: string;
   showKindSuggestions: boolean;
 };
@@ -110,15 +120,18 @@ function tierLabelForDisplay(tier: string, amount: number): string {
 /** When a medicine has exactly one kind, pre-fill the line so the user does not have to pick it. */
 function singleKindDefaultsForMedicine(
   medicine: Medicine | undefined,
-): Pick<MedLine, "kindId" | "kindNameInput" | "showKindSuggestions" | "dispenseTier" | "tierAmount"> {
+): Pick<
+  MedLine,
+  "kindId" | "kindNameInput" | "showKindSuggestions" | "quantityParts" | "remainingQuantityParts"
+> {
   const kinds = medicine?.kinds ?? [];
   if (kinds.length !== 1) {
     return {
       kindId: "",
       kindNameInput: "",
       showKindSuggestions: false,
-      dispenseTier: "pill",
-      tierAmount: "",
+      quantityParts: [{ dispenseTier: "pill", tierAmount: "" }],
+      remainingQuantityParts: [],
     };
   }
   const k = kinds[0];
@@ -126,8 +139,8 @@ function singleKindDefaultsForMedicine(
     kindId: k._id,
     kindNameInput: formatKindOptionLabel(k),
     showKindSuggestions: false,
-    dispenseTier: defaultDispenseTier(k.medicineType),
-    tierAmount: "",
+    quantityParts: [{ dispenseTier: defaultDispenseTier(k.medicineType), tierAmount: "" }],
+    remainingQuantityParts: [],
   };
 }
 
@@ -139,11 +152,20 @@ function emptyMedLine(): MedLine {
     sourceDispensedBase: undefined,
     medicineId: "",
     kindId: "",
-    dispenseTier: "pill",
-    tierAmount: "",
+    quantityParts: [{ dispenseTier: "pill", tierAmount: "" }],
+    remainingQuantityParts: [],
     kindNameInput: "",
     showKindSuggestions: false,
   };
+}
+
+function serializeRemainingPartsForApi(
+  line: MedLine,
+): Array<{ dispenseTier: string; tierAmount: number }> {
+  return (line.remainingQuantityParts ?? []).map((p) => ({
+    dispenseTier: p.dispenseTier,
+    tierAmount: parseTierAmountInput(p.tierAmount) ?? 0,
+  }));
 }
 
 function lineBaseQuantity(
@@ -155,19 +177,54 @@ function lineBaseQuantity(
   if (!kind) {
     return { ok: false, error: "Kind not found" };
   }
-  let tier = line.dispenseTier;
-  if (!isDispenseTierValid(kind.medicineType, tier)) {
-    tier = defaultDispenseTier(kind.medicineType);
+  if (!Array.isArray(line.quantityParts) || line.quantityParts.length === 0) {
+    return { ok: false, error: "Add at least one quantity line" };
   }
-  const raw = parseTierAmountInput(line.tierAmount);
-  if (raw === null) {
-    return { ok: false, error: "Enter a valid non-negative integer amount" };
+  let totalBase = 0;
+  for (const part of line.quantityParts) {
+    let tier = part.dispenseTier;
+    if (!isDispenseTierValid(kind.medicineType, tier)) {
+      tier = defaultDispenseTier(kind.medicineType);
+    }
+    const raw = parseTierAmountInput(part.tierAmount);
+    const amt = raw ?? 0;
+    const conv = toBaseQuantity(kind, tier, amt);
+    if (!conv.ok) {
+      return conv;
+    }
+    totalBase += conv.base;
   }
-  const conv = toBaseQuantity(kind, tier, raw);
-  if (!conv.ok) {
-    return conv;
+  return { ok: true, base: totalBase, kind };
+}
+
+function remainingPartsBaseQuantity(
+  line: MedLine,
+  medicines: Medicine[],
+): { ok: true; base: number; kind: Kind } | { ok: false; error: string } {
+  const medicine = medicines.find((m) => m._id === line.medicineId);
+  const kind = medicine?.kinds?.find((k) => k._id === line.kindId);
+  if (!kind) {
+    return { ok: false, error: "Kind not found" };
   }
-  return { ok: true, base: conv.base, kind };
+  const parts = line.remainingQuantityParts ?? [];
+  if (parts.length === 0) {
+    return { ok: true, base: 0, kind };
+  }
+  let totalBase = 0;
+  for (const part of parts) {
+    let tier = part.dispenseTier;
+    if (!isDispenseTierValid(kind.medicineType, tier)) {
+      tier = defaultDispenseTier(kind.medicineType);
+    }
+    const raw = parseTierAmountInput(part.tierAmount);
+    const amt = raw ?? 0;
+    const conv = toBaseQuantity(kind, tier, amt);
+    if (!conv.ok) {
+      return conv;
+    }
+    totalBase += conv.base;
+  }
+  return { ok: true, base: totalBase, kind };
 }
 
 function formatDispensedAtInline(value: string): string {
@@ -247,8 +304,8 @@ function DispensingKindField({
                     kindId: kind._id,
                     kindNameInput: formatKindOptionLabel(kind),
                     showKindSuggestions: false,
-                    dispenseTier: defaultDispenseTier(kind.medicineType),
-                    tierAmount: "",
+                    quantityParts: [{ dispenseTier: defaultDispenseTier(kind.medicineType), tierAmount: "" }],
+                    remainingQuantityParts: [],
                   });
                 }}
               >
@@ -380,6 +437,34 @@ export function DispensingControl() {
       lines.map((line) => {
         const medicine = dispensableMedicines.find((m) => m._id === line.medicineId);
         const kind = medicine?.kinds?.find((k) => k._id === line.kindId);
+        const remainingQuantityParts = (() => {
+          const rp = line.remainingQuantityParts;
+          if (Array.isArray(rp) && rp.length > 0) {
+            return rp.map((p) => {
+              const tierRaw = String(p.dispenseTier ?? "");
+              const tier =
+                kind && isDispenseTierValid(kind.medicineType, tierRaw)
+                  ? tierRaw
+                  : kind
+                    ? defaultDispenseTier(kind.medicineType)
+                    : tierRaw || "pill";
+              return {
+                dispenseTier: tier,
+                tierAmount: String(p.tierAmount ?? ""),
+              };
+            });
+          }
+          const rq = line.remainingQuantity;
+          if (typeof rq === "number" && rq > 0 && kind) {
+            return [
+              {
+                dispenseTier: defaultDispenseTier(kind.medicineType),
+                tierAmount: String(rq),
+              },
+            ];
+          }
+          return [];
+        })();
         return {
           dispensingId: line._id,
           sourceMedicineId: line.medicineId,
@@ -387,10 +472,13 @@ export function DispensingControl() {
           sourceDispensedBase: line.quantity,
           medicineId: line.medicineId,
           kindId: line.kindId,
-          dispenseTier: kind
-            ? defaultDispenseTier(kind.medicineType)
-            : "pill",
-          tierAmount: String(line.quantity),
+          quantityParts: [
+            {
+              dispenseTier: kind ? defaultDispenseTier(kind.medicineType) : "pill",
+              tierAmount: String(line.quantity),
+            },
+          ],
+          remainingQuantityParts,
           kindNameInput: kind ? formatKindOptionLabel(kind) : line.kindName || "",
           showKindSuggestions: false,
         };
@@ -404,6 +492,90 @@ export function DispensingControl() {
   ) => {
     setMedsToDispense((prev) =>
       prev.map((item, i) => (i === index ? { ...item, ...updates } : item))
+    );
+  };
+
+  const handleQuantityPartChange = (
+    medIndex: number,
+    partIndex: number,
+    updates: Partial<MedLine["quantityParts"][number]>,
+  ) => {
+    setMedsToDispense((prev) =>
+      prev.map((line, i) => {
+        if (i !== medIndex) return line;
+        const nextParts = line.quantityParts.map((part, j) =>
+          j === partIndex ? { ...part, ...updates } : part,
+        );
+        return { ...line, quantityParts: nextParts };
+      }),
+    );
+  };
+
+  const handleAddQuantityPart = (medIndex: number, medicineType?: Kind["medicineType"]) => {
+    setMedsToDispense((prev) =>
+      prev.map((line, i) => {
+        if (i !== medIndex) return line;
+        const defaultTier = medicineType ? defaultDispenseTier(medicineType) : "pill";
+        return {
+          ...line,
+          quantityParts: [...line.quantityParts, { dispenseTier: defaultTier, tierAmount: "" }],
+        };
+      }),
+    );
+  };
+
+  const handleRemoveQuantityPart = (medIndex: number, partIndex: number) => {
+    setMedsToDispense((prev) =>
+      prev.map((line, i) => {
+        if (i !== medIndex) return line;
+        const next = line.quantityParts.filter((_, j) => j !== partIndex);
+        return {
+          ...line,
+          quantityParts: next.length > 0 ? next : [{ dispenseTier: "pill", tierAmount: "" }],
+        };
+      }),
+    );
+  };
+
+  const handleRemainingPartChange = (
+    medIndex: number,
+    partIndex: number,
+    updates: Partial<QuantityPartRow>,
+  ) => {
+    setMedsToDispense((prev) =>
+      prev.map((line, i) => {
+        if (i !== medIndex) return line;
+        const nextParts = line.remainingQuantityParts.map((part, j) =>
+          j === partIndex ? { ...part, ...updates } : part,
+        );
+        return { ...line, remainingQuantityParts: nextParts };
+      }),
+    );
+  };
+
+  const handleAddRemainingPart = (medIndex: number, medicineType?: Kind["medicineType"]) => {
+    setMedsToDispense((prev) =>
+      prev.map((line, i) => {
+        if (i !== medIndex) return line;
+        const defaultTier = medicineType ? defaultDispenseTier(medicineType) : "pill";
+        return {
+          ...line,
+          remainingQuantityParts: [
+            ...line.remainingQuantityParts,
+            { dispenseTier: defaultTier, tierAmount: "" },
+          ],
+        };
+      }),
+    );
+  };
+
+  const handleRemoveRemainingPart = (medIndex: number, partIndex: number) => {
+    setMedsToDispense((prev) =>
+      prev.map((line, i) => {
+        if (i !== medIndex) return line;
+        const next = line.remainingQuantityParts.filter((_, j) => j !== partIndex);
+        return { ...line, remainingQuantityParts: next };
+      }),
     );
   };
 
@@ -446,17 +618,21 @@ export function DispensingControl() {
         toast.error(conv.error);
         return;
       }
-      if (!assertWholeDispenseBaseAmount(conv.base)) {
+      const rem = remainingPartsBaseQuantity(line, dispensableMedicines);
+      if (!rem.ok) {
+        toast.error(rem.error);
+        return;
+      }
+      if (conv.base <= 0 && rem.base <= 0) {
+        toast.error("Each line needs amount given now and/or remaining later");
+        return;
+      }
+      if (conv.base > 0 && !assertWholeDispenseBaseAmount(conv.base)) {
         toast.error("Dispensed amount must be a positive whole number in base units");
         return;
       }
-      const maxForLine =
-        conv.kind.quantity +
-        (typeof line.sourceDispensedBase === "number" ? line.sourceDispensedBase : 0);
-      if (conv.base > maxForLine) {
-        toast.error(
-          `Insufficient stock for ${conv.kind.kindName}: need ${conv.base} ${baseUnitLabel(conv.kind.medicineType)}, at most ${maxForLine} available for this line`,
-        );
+      if (rem.base > 0 && !assertWholeDispenseBaseAmount(rem.base)) {
+        toast.error("Remaining-later total must be a positive whole number in base units");
         return;
       }
     }
@@ -468,11 +644,16 @@ export function DispensingControl() {
         if (!conv.ok) {
           throw new Error(conv.error);
         }
+        const rem = remainingPartsBaseQuantity(line, dispensableMedicines);
+        if (!rem.ok) {
+          throw new Error(rem.error);
+        }
         const medicine = dispensableMedicines.find((m) => m._id === line.medicineId);
         const kind = conv.kind;
         return {
           kindId: line.kindId,
           quantity: conv.base,
+          remainingQuantityParts: serializeRemainingPartsForApi(line),
           notes: `Dispensed from ${medicine?.name} - ${kind.kindName}${kind.expirationDate ? ` (Exp: ${kind.expirationDate})` : ""}`,
         };
       };
@@ -495,7 +676,12 @@ export function DispensingControl() {
         const lineIdsToDelete = new Set(
           editingPatientDispense.lineIds.filter((id) => !submittedExistingIds.has(id)),
         );
-        const linesToUpdate: Array<{ id: string; quantity: number; notes: string }> = [];
+        const linesToUpdate: Array<{
+          id: string;
+          quantity: number;
+          notes: string;
+          remainingQuantityParts: Array<{ dispenseTier: string; tierAmount: number }>;
+        }> = [];
         const linesToCreate: MedLine[] = [];
 
         for (const line of medsToDispense) {
@@ -528,6 +714,7 @@ export function DispensingControl() {
             id: line.dispensingId,
             quantity: baseQty,
             notes,
+            remainingQuantityParts: serializeRemainingPartsForApi(line),
           });
         }
 
@@ -535,7 +722,12 @@ export function DispensingControl() {
           await deleteDispensingApi(lineId);
         }
         for (const line of linesToUpdate) {
-          await updateDispensingApi(line.id, line.quantity, line.notes);
+          await updateDispensingApi(
+            line.id,
+            line.quantity,
+            line.notes,
+            line.remainingQuantityParts,
+          );
         }
         if (linesToCreate.length > 0) {
           await dispenseMedicineApi({
@@ -577,7 +769,7 @@ export function DispensingControl() {
     );
     if (next === null) return;
     const quantity = Number.parseInt(String(next).trim(), 10);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
+    if (!Number.isInteger(quantity) || quantity < 0) {
       toast.error("Invalid quantity");
       return;
     }
@@ -649,6 +841,7 @@ export function DispensingControl() {
           medicineName: string;
           kindName: string;
           quantity: number;
+          remainingQuantity?: number;
           dispensedAt: string;
           notes?: string;
         }>;
@@ -671,6 +864,8 @@ export function DispensingControl() {
         medicineName: record.medicineName || "Unknown medicine",
         kindName: record.kindName || "Unknown kind",
         quantity: record.quantity,
+        remainingQuantity:
+          typeof record.remainingQuantity === "number" ? record.remainingQuantity : undefined,
         dispensedAt: record.dispensedAt,
         notes: record.notes,
       };
@@ -701,7 +896,14 @@ export function DispensingControl() {
             const qtyText = kind
               ? formatBaseQuantityWithModules(kind, line.quantity)
               : `${line.quantity} ${medicineTypeForKindInMedicines(medicines, line.kindId) ? baseUnitLabel(medicineTypeForKindInMedicines(medicines, line.kindId)!) : "units"}`;
-            return `${line.medicineName} - ${line.kindName} × ${qtyText} — ${formatDispensedAtInline(line.dispensedAt)}`;
+            const pend =
+              typeof line.remainingQuantity === "number" &&
+              line.remainingQuantity > 0 &&
+              kind
+                ? formatBaseQuantityWithModules(kind, line.remainingQuantity)
+                : "";
+            const pendSuffix = pend ? ` · pending ${pend}` : "";
+            return `${line.medicineName} - ${line.kindName} · given ${qtyText}${pendSuffix} — ${formatDispensedAtInline(line.dispensedAt)}`;
           })
           .join(", "),
       }))
@@ -736,6 +938,7 @@ export function DispensingControl() {
             medicineName: string;
             kindName: string;
             quantity: number;
+            remainingQuantity?: number;
             dispensedAt: string;
             notes?: string;
           }>;
@@ -750,7 +953,14 @@ export function DispensingControl() {
                   const qtyText = kind
                     ? formatBaseQuantityWithModules(kind, line.quantity)
                     : `${line.quantity}`;
-                  return `${line.medicineName} - ${line.kindName} × ${qtyText} — ${formatDispensedAtInline(line.dispensedAt)}`;
+                  const pend =
+                    typeof line.remainingQuantity === "number" &&
+                    line.remainingQuantity > 0 &&
+                    kind
+                      ? formatBaseQuantityWithModules(kind, line.remainingQuantity)
+                      : "";
+                  const pendSuffix = pend ? ` · pending ${pend}` : "";
+                  return `${line.medicineName} - ${line.kindName} · given ${qtyText}${pendSuffix} — ${formatDispensedAtInline(line.dispensedAt)}`;
                 })()}
               </Badge>
               {canEdit && (
@@ -940,83 +1150,203 @@ export function DispensingControl() {
                               (m) => m._id === medItem.medicineId,
                             );
                             const kind = medicine?.kinds?.find((k) => k._id === medItem.kindId);
-                            const tierForSelect =
-                              kind &&
-                              isDispenseTierValid(kind.medicineType, medItem.dispenseTier)
-                                ? medItem.dispenseTier
-                                : kind
-                                  ? defaultDispenseTier(kind.medicineType)
-                                  : medItem.dispenseTier;
-                            const rawAmt = parseTierAmountInput(medItem.tierAmount);
-                            const preview =
-                              kind && rawAmt !== null
-                                ? toBaseQuantity(kind, tierForSelect, rawAmt)
+                            const parts = medItem.quantityParts ?? [];
+                            const partPreviews = parts.map((part) => {
+                              const tierForSelect =
+                                kind &&
+                                isDispenseTierValid(kind.medicineType, part.dispenseTier)
+                                  ? part.dispenseTier
+                                  : kind
+                                    ? defaultDispenseTier(kind.medicineType)
+                                    : part.dispenseTier;
+                              const rawAmt = parseTierAmountInput(part.tierAmount);
+                              // For live preview/status, treat blank input as 0 so status updates immediately.
+                              const normalizedAmount = rawAmt ?? 0;
+                              const conv = kind
+                                ? toBaseQuantity(kind, tierForSelect, normalizedAmount)
                                 : null;
-                            const stockInTier =
-                              kind ? convertBaseQuantityToTier(kind, tierForSelect, kind.quantity) : null;
+                              return { tierForSelect, rawAmt, normalizedAmount, conv };
+                            });
+                            const totalPreview = partPreviews.reduce<{
+                              ok: boolean;
+                              total: number;
+                              error?: string;
+                            }>(
+                              (acc, part) => {
+                                if (!acc.ok) return acc;
+                                if (!part.conv) {
+                                  return { ok: false, total: 0, error: "Select kind and amount" };
+                                }
+                                if (!part.conv.ok) {
+                                  return { ok: false, total: 0, error: part.conv.error };
+                                }
+                                return { ok: true, total: acc.total + part.conv.base };
+                              },
+                              { ok: true, total: 0 },
+                            );
+                            const totalPillsBreakdown =
+                              kind?.medicineType === "Pills"
+                                ? partPreviews
+                                    .filter(
+                                      (part) =>
+                                        part.tierForSelect !== "pill" && part.conv && part.conv.ok,
+                                    )
+                                    .map((part) => {
+                                      const selected = tierLabelForDisplay(
+                                        part.tierForSelect,
+                                        part.normalizedAmount,
+                                      );
+                                      const pills = part.conv!.ok ? part.conv!.base : 0;
+                                      return `${selected} (${pills} pills)`;
+                                    })
+                                    .join(" + ")
+                                : "";
+                            const remainingBaseBeforeEachPart: number[] = [];
+                            let runningRemainingBase = kind?.quantity ?? 0;
+                            for (const part of partPreviews) {
+                              remainingBaseBeforeEachPart.push(runningRemainingBase);
+                              if (part.conv?.ok) {
+                                runningRemainingBase = runningRemainingBase - part.conv.base;
+                              }
+                            }
                             return (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
-                                <div className="flex flex-col gap-1.5">
-                                  <Label className="text-xs font-semibold text-slate-500">
-                                    Unit
-                                  </Label>
-                                  {kind ? (
-                                    <Select
-                                      value={tierForSelect}
-                                      onValueChange={(v) =>
-                                        handleMedicationChange(index, { dispenseTier: v })
-                                      }
-                                      disabled={isMutating}
+                              <div className="space-y-4">
+                                {parts.map((part, partIndex) => {
+                                  const partPreview = partPreviews[partIndex];
+                                  const remainingBaseBeforePart = remainingBaseBeforeEachPart[partIndex] ?? 0;
+                                  const remainingInTier =
+                                    kind
+                                      ? convertBaseQuantityToTier(
+                                          kind,
+                                          partPreview.tierForSelect,
+                                          remainingBaseBeforePart,
+                                        )
+                                      : null;
+                                  return (
+                                    <div
+                                      key={partIndex}
+                                      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] gap-4 items-end"
                                     >
-                                      <SelectTrigger className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg h-8">
-                                        <SelectValue placeholder="Unit" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {dispenseTierOptions(kind.medicineType).map((opt) => (
-                                          <SelectItem key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  ) : (
-                                    <div className="h-12 flex items-center px-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 text-sm text-slate-400">
-                                      Select kind first
+                                      <div className="flex flex-col gap-1.5">
+                                        <Label className="text-xs font-semibold text-slate-500">
+                                          Unit
+                                        </Label>
+                                        {kind ? (
+                                          <Select
+                                            value={partPreview.tierForSelect}
+                                            onValueChange={(v) =>
+                                              handleQuantityPartChange(index, partIndex, { dispenseTier: v })
+                                            }
+                                            disabled={isMutating}
+                                          >
+                                            <SelectTrigger className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg h-8">
+                                              <SelectValue placeholder="Unit" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {dispenseTierOptions(kind.medicineType).map((opt) => (
+                                                <SelectItem key={opt.value} value={opt.value}>
+                                                  {opt.label}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        ) : (
+                                          <div className="h-12 flex items-center px-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 text-sm text-slate-400">
+                                            Select kind first
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-col gap-1.5">
+                                        <Label className="text-xs font-semibold text-slate-500">
+                                          Amount
+                                        </Label>
+                                        <Input
+                                          type="text"
+                                          inputMode="numeric"
+                                          value={part.tierAmount}
+                                          onChange={(e) =>
+                                            handleQuantityPartChange(index, partIndex, {
+                                              tierAmount: e.target.value,
+                                            })
+                                          }
+                                          className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
+                                          placeholder="0"
+                                          disabled={isMutating}
+                                        />
+                                      </div>
+                                      <div className="flex flex-col gap-1.5">
+                                        <Label className="text-xs font-semibold text-slate-500">
+                                          Status
+                                        </Label>
+                                        <div className="h-8 flex items-center text-xs text-slate-500 dark:text-slate-400">
+                                          {kind && partPreview.conv?.ok ? (
+                                            <span>
+                                              {tierLabelForDisplay(partPreview.tierForSelect, partPreview.normalizedAmount)}
+                                              {kind.medicineType === "Pills" &&
+                                              partPreview.tierForSelect !== "pill"
+                                                ? ` (${partPreview.conv.base} pills)`
+                                                : ""}{" "}
+                                              out of{" "}
+                                              {kind.medicineType === "Pills"
+                                                ? `${remainingBaseBeforePart} pills`
+                                                : remainingInTier?.ok
+                                                  ? tierLabelForDisplay(
+                                                      partPreview.tierForSelect,
+                                                      Math.max(0, Math.floor(remainingInTier.base)),
+                                                    )
+                                                  : `${remainingBaseBeforePart} ${baseUnitLabel(kind.medicineType)}`}{" "}
+                                              (deducts {partPreview.conv.base}{" "}
+                                              {baseUnitLabel(kind.medicineType)})
+                                            </span>
+                                          ) : kind && partPreview.conv && !partPreview.conv.ok ? (
+                                            <span className="text-amber-600 dark:text-amber-500">
+                                              {partPreview.conv.error}
+                                            </span>
+                                          ) : (
+                                            <span className="text-slate-400">Set unit and amount for this row</span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        {parts.length > 1 && (
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 text-red-500"
+                                            onClick={() => handleRemoveQuantityPart(index, partIndex)}
+                                            disabled={isMutating}
+                                          >
+                                            <X className="w-4 h-4" />
+                                          </Button>
+                                        )}
+                                      </div>
                                     </div>
-                                  )}
-                                </div>
-                                <div className="flex flex-col gap-1.5">
-                                  <Label className="text-xs font-semibold text-slate-500">
-                                    Amount
-                                  </Label>
-                                  <Input
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={medItem.tierAmount}
-                                    onChange={(e) =>
-                                      handleMedicationChange(index, {
-                                        tierAmount: e.target.value,
-                                      })
-                                    }
-                                    className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
-                                    placeholder="0"
-                                    disabled={isMutating}
-                                  />
-                                </div>
-                                <div className="flex flex-col gap-1 text-sm text-slate-600 dark:text-slate-400 pb-2 min-h-[3rem] justify-end">
-                                  {kind && preview?.ok ? (
+                                  );
+                                })}
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="h-8 w-full"
+                                  onClick={() => handleAddQuantityPart(index, kind?.medicineType)}
+                                  disabled={isMutating}
+                                >
+                                  <Plus className="w-4 h-4 mr-2" />
+                                  Add quantity line
+                                </Button>
+                                <div className="flex flex-col gap-1 text-sm text-slate-600 dark:text-slate-400 min-h-[3rem] justify-end">
+                                  {kind && totalPreview.ok ? (
                                     <span>
-                                      {tierLabelForDisplay(tierForSelect, rawAmt ?? 0)} out of{" "}
-                                      {stockInTier?.ok
-                                        ? tierLabelForDisplay(
-                                            tierForSelect,
-                                            Math.max(0, Math.floor(stockInTier.base)),
-                                          )
-                                        : `${kind.quantity} ${baseUnitLabel(kind.medicineType)}`}
+                                      Total: {formatBaseQuantityWithModules(kind, totalPreview.total)} out of{" "}
+                                      {formatBaseQuantityWithModules(kind, kind.quantity)}
+                                      {kind.medicineType === "Pills"
+                                        ? ` = ${totalPreview.total} pills, remaining ${kind.quantity - totalPreview.total} pills`
+                                        : ""}
+                                      {totalPillsBreakdown ? ` (${totalPillsBreakdown})` : ""}
                                     </span>
-                                  ) : kind && preview && !preview.ok ? (
+                                  ) : kind && !totalPreview.ok ? (
                                     <span className="text-amber-600 dark:text-amber-500">
-                                      {preview.error}
+                                      {totalPreview.error}
                                     </span>
                                   ) : (
                                     <span className="text-slate-400">Select kind and amount</span>
@@ -1025,6 +1355,187 @@ export function DispensingControl() {
                               </div>
                             );
                           })()}
+
+                          <Collapsible
+                            defaultOpen={(medItem.remainingQuantityParts?.length ?? 0) > 0}
+                            className="rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-white/60 dark:bg-slate-900/40"
+                          >
+                            <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80 rounded-lg [&[data-state=open]>svg]:rotate-180">
+                              <span>Remaining later (optional — does not deduct stock)</span>
+                              <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200" />
+                            </CollapsibleTrigger>
+                            <CollapsibleContent className="px-3 pb-3 pt-0 space-y-4">
+                              {(() => {
+                                const medicine = dispensableMedicines.find(
+                                  (m) => m._id === medItem.medicineId,
+                                );
+                                const kind = medicine?.kinds?.find((k) => k._id === medItem.kindId);
+                                const remParts = medItem.remainingQuantityParts ?? [];
+                                const remPreviews = remParts.map((part) => {
+                                  const tierForSelect =
+                                    kind &&
+                                    isDispenseTierValid(kind.medicineType, part.dispenseTier)
+                                      ? part.dispenseTier
+                                      : kind
+                                        ? defaultDispenseTier(kind.medicineType)
+                                        : part.dispenseTier;
+                                  const rawAmt = parseTierAmountInput(part.tierAmount);
+                                  const normalizedAmount = rawAmt ?? 0;
+                                  const conv = kind
+                                    ? toBaseQuantity(kind, tierForSelect, normalizedAmount)
+                                    : null;
+                                  return { tierForSelect, normalizedAmount, conv };
+                                });
+                                const remTotal = remPreviews.reduce<{
+                                  ok: boolean;
+                                  total: number;
+                                  error?: string;
+                                }>(
+                                  (acc, part) => {
+                                    if (!acc.ok) return acc;
+                                    if (!part.conv) {
+                                      return { ok: false, total: 0, error: "Select kind and amounts" };
+                                    }
+                                    if (!part.conv.ok) {
+                                      return { ok: false, total: 0, error: part.conv.error };
+                                    }
+                                    return { ok: true, total: acc.total + part.conv.base };
+                                  },
+                                  { ok: true, total: 0 },
+                                );
+                                return (
+                                  <>
+                                    {remParts.length === 0 ? (
+                                      <p className="text-xs text-slate-500 dark:text-slate-400 py-1">
+                                        No pending remainder. Use “Add pending line” if the patient should collect more later.
+                                      </p>
+                                    ) : (
+                                      remParts.map((part, remIdx) => {
+                                        const rp = remPreviews[remIdx];
+                                        return (
+                                          <div
+                                            key={`rem-${remIdx}`}
+                                            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] gap-4 items-end"
+                                          >
+                                            <div className="flex flex-col gap-1.5">
+                                              <Label className="text-xs font-semibold text-slate-500">
+                                                Unit
+                                              </Label>
+                                              {kind ? (
+                                                <Select
+                                                  value={rp.tierForSelect}
+                                                  onValueChange={(v) =>
+                                                    handleRemainingPartChange(index, remIdx, {
+                                                      dispenseTier: v,
+                                                    })
+                                                  }
+                                                  disabled={isMutating}
+                                                >
+                                                  <SelectTrigger className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg h-8">
+                                                    <SelectValue placeholder="Unit" />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {dispenseTierOptions(kind.medicineType).map((opt) => (
+                                                      <SelectItem key={opt.value} value={opt.value}>
+                                                        {opt.label}
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>
+                                              ) : (
+                                                <div className="h-12 flex items-center px-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 text-sm text-slate-400">
+                                                  Select kind first
+                                                </div>
+                                              )}
+                                            </div>
+                                            <div className="flex flex-col gap-1.5">
+                                              <Label className="text-xs font-semibold text-slate-500">
+                                                Amount
+                                              </Label>
+                                              <Input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={part.tierAmount}
+                                                onChange={(e) =>
+                                                  handleRemainingPartChange(index, remIdx, {
+                                                    tierAmount: e.target.value,
+                                                  })
+                                                }
+                                                className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 rounded-lg"
+                                                placeholder="0"
+                                                disabled={isMutating}
+                                              />
+                                            </div>
+                                            <div className="flex flex-col gap-1.5">
+                                              <Label className="text-xs font-semibold text-slate-500">
+                                                Status
+                                              </Label>
+                                              <div className="h-8 flex items-center text-xs text-amber-700 dark:text-amber-500">
+                                                {kind && rp.conv?.ok ? (
+                                                  <span>
+                                                    Pending{" "}
+                                                    {tierLabelForDisplay(rp.tierForSelect, rp.normalizedAmount)}
+                                                    {kind.medicineType === "Pills" &&
+                                                    rp.tierForSelect !== "pill"
+                                                      ? ` (${rp.conv.base} pills)`
+                                                      : ""}{" "}
+                                                    — does not affect stock
+                                                  </span>
+                                                ) : kind && rp.conv && !rp.conv.ok ? (
+                                                  <span className="text-amber-600">{rp.conv.error}</span>
+                                                ) : (
+                                                  <span className="text-slate-400">Set unit and amount</span>
+                                                )}
+                                              </div>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                              <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8 text-red-500"
+                                                onClick={() => handleRemoveRemainingPart(index, remIdx)}
+                                                disabled={isMutating}
+                                              >
+                                                <X className="w-4 h-4" />
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        );
+                                      })
+                                    )}
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      className="h-8 w-full border-dashed"
+                                      onClick={() =>
+                                        handleAddRemainingPart(index, kind?.medicineType)
+                                      }
+                                      disabled={isMutating}
+                                    >
+                                      <Plus className="w-4 h-4 mr-2" />
+                                      Add pending line
+                                    </Button>
+                                    <div className="text-xs text-slate-600 dark:text-slate-400">
+                                      {kind && remTotal.ok && remTotal.total > 0 ? (
+                                        <span>
+                                          Pending total:{" "}
+                                          {formatBaseQuantityWithModules(kind, remTotal.total)} (informational
+                                          only)
+                                        </span>
+                                      ) : kind && !remTotal.ok ? (
+                                        <span className="text-amber-600">{remTotal.error}</span>
+                                      ) : (
+                                        <span className="text-slate-400">
+                                          Pending remainder optional — never deducted until you dispense it later.
+                                        </span>
+                                      )}
+                                    </div>
+                                  </>
+                                );
+                              })()}
+                            </CollapsibleContent>
+                          </Collapsible>
                         </div>
                       ))}
 

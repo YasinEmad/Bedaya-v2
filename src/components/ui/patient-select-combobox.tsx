@@ -31,6 +31,8 @@ export interface PatientSelectComboboxProps {
   initialVisibleLimit?: number;
   maxSearchResults?: number;
   id?: string;
+  /** Marks the control as required for assistive tech (pair with a visible * on the label). */
+  required?: boolean;
   triggerClassName?: string;
   popoverContentClassName?: string;
   align?: "start" | "center" | "end";
@@ -78,6 +80,7 @@ export function PatientSelectCombobox({
   initialVisibleLimit = DEFAULT_INITIAL_VISIBLE,
   maxSearchResults = DEFAULT_MAX_SEARCH_RESULTS,
   id,
+  required = false,
   triggerClassName,
   popoverContentClassName,
   align = "start",
@@ -120,6 +123,7 @@ export function PatientSelectCombobox({
           role="combobox"
           aria-expanded={open}
           aria-haspopup="listbox"
+          aria-required={required || undefined}
           disabled={disabled}
           className={cn(
             "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-input-background px-3 py-2 text-sm font-normal shadow-none transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 h-8 hover:bg-input-background",

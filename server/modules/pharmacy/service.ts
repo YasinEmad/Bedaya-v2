@@ -41,11 +41,31 @@ export async function createStockMovement(params: {
   );
 }
 
+export type RemainingQuantityPart = { dispenseTier: string; tierAmount: number };
+
 export function parseDispensingLine(data: Record<string, unknown>) {
+  const rq = Number(data.remainingQuantity ?? 0);
+  const rawParts = data.remainingQuantityParts;
+  let remainingQuantityParts: RemainingQuantityPart[] = [];
+  if (Array.isArray(rawParts)) {
+    remainingQuantityParts = rawParts
+      .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object')
+      .map((rec) => {
+        const n = Number(rec.tierAmount ?? 0);
+        const tierAmount =
+          Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+        return {
+          dispenseTier: String(rec.dispenseTier ?? ''),
+          tierAmount,
+        };
+      });
+  }
   return {
     kindId: String(data.kindId || ''),
     medicineId: String(data.medicineId || ''),
     quantity: Number(data.quantity ?? 0),
+    remainingQuantity: Number.isFinite(rq) && rq >= 0 ? Math.floor(rq) : 0,
+    remainingQuantityParts,
     notes: data.notes,
   };
 }

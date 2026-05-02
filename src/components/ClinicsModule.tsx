@@ -354,8 +354,42 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       treatment: Array.isArray(v.treatment) ? v.treatment : [],
       patientId: v.patientId,
       clinicType: v.clinicType,
+      status: v.status ?? "completed",
     }));
   }, [clinicVisits, adultPatients, pediatricPatients]);
+
+  const renderClinicVisitStatusBadge = (status: string | undefined) => {
+    const s = status ?? "completed";
+    if (s === "check-again") {
+      return (
+        <Badge variant="orange" className="font-semibold">
+          Need to check again
+        </Badge>
+      );
+    }
+    if (s === "follow-up") {
+      return (
+        <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+          Follow-up
+        </Badge>
+      );
+    }
+    if (s === "referred") {
+      return (
+        <Badge variant="outline" className="border-violet-300 bg-violet-50 text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">
+          Referred
+        </Badge>
+      );
+    }
+    return (
+      <Badge
+        variant="default"
+        className="border-transparent bg-green-500 text-white shadow-sm hover:bg-green-600 dark:bg-green-600 dark:text-white dark:hover:bg-green-600"
+      >
+        Completed
+      </Badge>
+    );
+  };
 
   const eligibleFlaggedPatientIds = useMemo(() => {
     if (!selectedClinic) return undefined;
@@ -439,6 +473,13 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
       ),
     },
     {
+      key: "status",
+      header: "Status",
+      width: "w-44",
+      sortable: false,
+      render: (value: string) => renderClinicVisitStatusBadge(value),
+    },
+    {
       key: "diagnosis",
       header: "Diagnosis",
       width: "flex-1",
@@ -501,16 +542,21 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
     setIsMutating(true);
     try {
       if (editingVisit) {
+        const outcome = data.visitOutcome ?? "completed";
         await runWithToast(
           () =>
             updateClinicVisitApi(editingVisit._id, {
               diagnosis: data.selectedDiagnoses,
               treatment: data.selectedTreatments,
               patientName: data.patientName,
+              status: outcome === "check-again" ? "check-again" : "completed",
             }),
           {
             loading: "Updating clinic visit...",
-            success: `Visit updated — ${data.patientName}`,
+            success:
+              outcome === "check-again"
+                ? `Saved — ${data.patientName} marked check again (labs / return)`
+                : `Visit updated — ${data.patientName}`,
             error: "Failed to update visit",
           },
         );

@@ -33,6 +33,8 @@ export interface ClinicQueueSubmitPayload {
   patientName: string;
   selectedDiagnoses: string[];
   selectedTreatments: string[];
+  /** Edit mode only: persist visit status after save. Defaults to completed when omitted. */
+  visitOutcome?: "completed" | "check-again";
 }
 
 interface AddPatientToClinicFormProps {
@@ -229,7 +231,10 @@ export function AddPatientToClinicForm({
         ];
     }, [patientOptions, selectedPatientId, initialData?.patientName]);
 
-    const handleSubmit = (e?: React.FormEvent) => {
+    const handleSubmit = (
+        e?: React.FormEvent,
+        visitOutcome: ClinicQueueSubmitPayload["visitOutcome"] = "completed",
+    ) => {
         e?.preventDefault();
         if (!selectedPatientId) {
             toast.error("Select a patient");
@@ -245,6 +250,7 @@ export function AddPatientToClinicForm({
             patientName: opt?.name ?? initialData?.patientName ?? "",
             selectedDiagnoses,
             selectedTreatments,
+            ...(mode === "edit" ? { visitOutcome } : {}),
         });
     };
 
@@ -623,11 +629,22 @@ export function AddPatientToClinicForm({
                 </div>
 
                 <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex-shrink-0">
-                    <div className="flex justify-end gap-3">
+                    <div className="flex flex-wrap justify-end gap-3">
                         <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
                             Cancel
                         </Button>
-                        <Button type="button" onClick={handleSubmit} disabled={isSubmitting}>
+                        {mode === "edit" ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="border-orange-500 text-orange-700 hover:bg-orange-50 dark:border-orange-500 dark:text-orange-400 dark:hover:bg-orange-950/40"
+                                disabled={isSubmitting}
+                                onClick={(e) => handleSubmit(e, "check-again")}
+                            >
+                                Need to check again
+                            </Button>
+                        ) : null}
+                        <Button type="button" onClick={(e) => handleSubmit(e, "completed")} disabled={isSubmitting}>
                             {mode === "edit" ? "Save Changes" : "Add to Queue"}
                         </Button>
                     </div>

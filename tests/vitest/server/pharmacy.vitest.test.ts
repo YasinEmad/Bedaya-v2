@@ -124,6 +124,102 @@ describe('Pharmacy Stock Ledger API (Node/Vitest)', () => {
     expect(balanceAfterDelete.body.data.ledgerBalance).toBe(5);
   });
 
+  it('remaining later does not reduce cached quantity', async () => {
+    const app = createApp();
+    const dispense = await request(app)
+      .post('/api/v1/pharmacy/dispensing')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        patientId: 'patient-1',
+        patientName: 'Test Patient',
+        lines: [
+          {
+            kindId,
+            quantity: 2,
+            remainingQuantityParts: [{ dispenseTier: 'pill', tierAmount: 50 }],
+            notes: 'partial now',
+          },
+        ],
+      });
+    expect(dispense.status).toBe(201);
+    expect(dispense.body.data[0].quantity).toBe(2);
+    expect(dispense.body.data[0].remainingQuantity).toBe(50);
+
+    const balance = await request(app)
+      .get(`/api/v1/pharmacy/kinds/${kindId}/balance`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(balance.body.data.cachedQuantity).toBe(8);
+  });
+
+  it('dispensing with quantity zero and remaining creates no OUT movement', async () => {
+    const app = createApp();
+    const dispense = await request(app)
+      .post('/api/v1/pharmacy/dispensing')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        patientId: 'patient-2',
+        patientName: 'Later Patient',
+        lines: [
+          {
+            kindId,
+            quantity: 0,
+            remainingQuantityParts: [{ dispenseTier: 'pill', tierAmount: 3 }],
+          },
+        ],
+      });
+    expect(dispense.status).toBe(201);
+    expect(dispense.body.data[0].quantity).toBe(0);
+    expect(dispense.body.data[0].remainingQuantity).toBe(3);
+    expect(dispense.body.data[0].stockMovementId).toBeUndefined();
+
+    const balance = await request(app)
+      .get(`/api/v1/pharmacy/kinds/${kindId}/balance`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(balance.body.data.cachedQuantity).toBe(10);
+    expect(balance.body.data.movementCount).toBe(0);
+  });
+
+  it('PUT updates remaining without changing stock when quantity unchanged', async () => {
+    const app = createApp();
+    const dispense = await request(app)
+      .post('/api/v1/pharmacy/dispensing')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        patientId: 'patient-1',
+        patientName: 'Test Patient',
+        lines: [
+          {
+            kindId,
+            quantity: 4,
+            remainingQuantityParts: [{ dispenseTier: 'pill', tierAmount: 5 }],
+          },
+        ],
+      });
+    expect(dispense.status).toBe(201);
+    const id = dispense.body.data[0]._id;
+
+    const midBal = await request(app)
+      .get(`/api/v1/pharmacy/kinds/${kindId}/balance`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(midBal.body.data.cachedQuantity).toBe(6);
+
+    const edit = await request(app)
+      .put(`/api/v1/pharmacy/dispensing/${id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        quantity: 4,
+        remainingQuantityParts: [{ dispenseTier: 'pill', tierAmount: 20 }],
+      });
+    expect(edit.status).toBe(200);
+    expect(edit.body.data.quantity).toBe(4);
+    expect(edit.body.data.remainingQuantity).toBe(20);
+
+    const after = await request(app)
+      .get(`/api/v1/pharmacy/kinds/${kindId}/balance`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(after.body.data.cachedQuantity).toBe(6);
+  });
+
   it('blocks deprecated direct quantity endpoint', async () => {
     const app = createApp();
     const res = await request(app)

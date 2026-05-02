@@ -113,11 +113,18 @@ export async function deleteKindApi(kindId: string) {
   return kindId;
 }
 
+export type DispenseMedicineLine = {
+  kindId: string;
+  quantity: number;
+  notes?: string;
+  remainingQuantityParts?: Array<{ dispenseTier: string; tierAmount: number }>;
+};
+
 export type DispenseMedicineData = {
   patientId: string;
   patientName: string;
   patientCode?: string;
-  lines: Array<{ kindId: string; quantity: number; notes?: string }>;
+  lines: DispenseMedicineLine[];
 };
 
 export async function dispenseMedicineApi(dispensingData: DispenseMedicineData) {
@@ -128,11 +135,20 @@ export async function dispenseMedicineApi(dispensingData: DispenseMedicineData) 
   });
 }
 
-export async function updateDispensingApi(dispensingId: string, quantity: number, notes?: string) {
+export async function updateDispensingApi(
+  dispensingId: string,
+  quantity: number,
+  notes?: string,
+  remainingQuantityParts?: Array<{ dispenseTier: string; tierAmount: number }>,
+) {
+  const body: Record<string, unknown> = { quantity, notes };
+  if (remainingQuantityParts !== undefined) {
+    body.remainingQuantityParts = remainingQuantityParts;
+  }
   return apiFetchJson<ApiDataResponse<DispensingRecord>>(`/api/v1/pharmacy/dispensing/${dispensingId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ quantity, notes }),
+    body: JSON.stringify(body),
   });
 }
 

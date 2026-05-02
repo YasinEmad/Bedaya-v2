@@ -74,7 +74,8 @@ export type ClinicVisit = {
   followUpDate?: string;
   notes?: string;
   doctorName: string;
-  status: "completed" | "follow-up" | "referred";
+  /** `check-again`: patient stepped out (e.g. labs) and should return — same visit row, visible for security */
+  status: "completed" | "follow-up" | "referred" | "check-again";
   vitals?: {
     BP?: string;
     HR?: number;
@@ -120,7 +121,7 @@ export type LabTest = {
   patientName: string;
   testDate: string;
   testType: "labs" | "blood" | "urine" | "stool" | "cr_urea";
-  status: "pending" | "completed" | "in" | "out";
+  status: "pending" | "completed" | "in" | "out" | "required";
   CBC?: Record<string, number | undefined>;
   urineAnalysis?: Record<string, string | number | boolean | undefined>;
   stoolAnalysis?: Record<string, string | boolean | undefined>;
@@ -198,6 +199,11 @@ export type Medicine = {
   updatedAt: string;
 };
 
+export type DispensingRemainingPart = {
+  dispenseTier: string;
+  tierAmount: number;
+};
+
 export type DispensingRecord = {
   _id: string;
   patientId: string;
@@ -209,6 +215,9 @@ export type DispensingRecord = {
   kindName: string;
   /** Dispensed amount in the same base units as `Kind.quantity` for this kind. */
   quantity: number;
+  /** Pending amount for later fulfillment — informational only; never deducted from stock. */
+  remainingQuantity?: number;
+  remainingQuantityParts?: DispensingRemainingPart[];
   dosage: string;
   instructions: string;
   dispensedBy: string;

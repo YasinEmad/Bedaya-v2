@@ -31,6 +31,7 @@ import {
 import { Label } from "@ui/label";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { InOutSelector } from "@ui/in-out-selector";
+import type { DualLabStatus, TripleLabStatus } from "@ui/in-out-selector";
 
 import { UrineLabsModule } from "./UrineLabsModule";
 import { StoolLabsModule } from "./StoolLabsModule";
@@ -42,7 +43,8 @@ interface LabsModuleProps {
     activeLabSection?: string; // e.g., "labs", "labs-blood", "labs-urine"
 }
 
-type LabStatusType = "in" | "out" | null;
+type LabsOverviewStatus = DualLabStatus;
+type SpecificLabStatus = TripleLabStatus;
 
 export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const canEdit = useCanEdit();
@@ -91,11 +93,11 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isCrUreaDialogOpen, setIsCrUreaDialogOpen] = useState(false);
     const [patientId, setPatientId] = useState("");
-    const [labsStatus, setLabsStatus] = useState<LabStatusType>(null);
-    const [bloodStatus, setBloodStatus] = useState<LabStatusType>(null);
-    const [urineStatus, setUrineStatus] = useState<LabStatusType>(null);
-    const [stoolStatus, setStoolStatus] = useState<LabStatusType>(null);
-    const [crUreaStatus, setCrUreaStatus] = useState<LabStatusType>(null);
+    const [labsStatus, setLabsStatus] = useState<LabsOverviewStatus>(null);
+    const [bloodStatus, setBloodStatus] = useState<SpecificLabStatus>(null);
+    const [urineStatus, setUrineStatus] = useState<SpecificLabStatus>(null);
+    const [stoolStatus, setStoolStatus] = useState<SpecificLabStatus>(null);
+    const [crUreaStatus, setCrUreaStatus] = useState<SpecificLabStatus>(null);
     const [selectedCrUreaTest, setSelectedCrUreaTest] = useState<LabTest | null>(null);
     const patientHistoryQuery = usePatientLabTestsQuery(patientId || null, isDialogOpen && Boolean(patientId));
 
@@ -214,6 +216,9 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         return <StoolLabsModule activeLabSection={activeLabSection} />;
     }
 
+    /** Blood, urine, stool, Cr/Urea: optional triple selector (overall Labs stays In/Out only). */
+    const LAB_ROWS_THREE_OPTIONS = new Set(["blood", "urine", "stool", "cr_urea"]);
+
     const labTypes = [
         { id: "labs", name: "Labs", status: labsStatus, setStatus: setLabsStatus },
         { id: "blood", name: "Blood", status: bloodStatus, setStatus: setBloodStatus },
@@ -226,35 +231,47 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         urineStatus === "in" ||
         stoolStatus === "in" ||
         crUreaStatus === "in";
+    /** Matches server: Labs cannot go OUT until every specific lab row is OUT-like. */
+    const hasAnySpecificLabBlockingLabsOut =
+        [bloodStatus, urineStatus, stoolStatus, crUreaStatus].some(
+            (s) => s !== null && s !== "out",
+        );
     const canSetSpecificLabIn = labsStatus === "in";
 
-    const handleLabStatusChange = (labId: string, newState: LabStatusType) => {
+    const handleLabStatusChange = (
+        labId: string,
+        newState: LabsOverviewStatus | SpecificLabStatus,
+    ) => {
         if (!patientId) return;
         if (labId === "labs") {
-            if (newState === "out" && hasAnySpecificLabIn) {
-                toast.error("Set all specific labs to OUT first, then mark Labs OUT.");
+            const overviewState = newState as LabsOverviewStatus;
+            if (overviewState === "out" && hasAnySpecificLabBlockingLabsOut) {
+                toast.error(
+                    "Set Blood, Urine, Stool, and Cr/Urea to OUT first, then mark Labs OUT.",
+                );
                 return;
             }
-            setLabsStatus(newState);
-            if (newState === "out") {
-                if (bloodStatus === "in") setBloodStatus("out");
-                if (urineStatus === "in") setUrineStatus("out");
-                if (stoolStatus === "in") setStoolStatus("out");
-                if (crUreaStatus === "in") setCrUreaStatus("out");
+            setLabsStatus(overviewState);
+            if (overviewState === "out") {
+                if (bloodStatus !== null && bloodStatus !== "out") setBloodStatus("out");
+                if (urineStatus !== null && urineStatus !== "out") setUrineStatus("out");
+                if (stoolStatus !== null && stoolStatus !== "out") setStoolStatus("out");
+                if (crUreaStatus !== null && crUreaStatus !== "out") setCrUreaStatus("out");
             }
             return;
         }
 
-        if (newState === "in" && labsStatus !== "in") {
+        const specificState = newState as SpecificLabStatus;
+        if (specificState === "in" && labsStatus !== "in") {
             setLabsStatus("in");
         }
-        const setterByLabId: Record<string, (v: LabStatusType) => void> = {
+        const setterByLabId: Record<string, (v: SpecificLabStatus) => void> = {
             blood: setBloodStatus,
             urine: setUrineStatus,
             stool: setStoolStatus,
             cr_urea: setCrUreaStatus,
         };
-        setterByLabId[labId]?.(newState);
+        setterByLabId[labId]?.(specificState);
     };
 
     const handleSubmit = async (event: React.FormEvent) => {
@@ -263,16 +280,29 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
             toast.error("Select a patient");
             return;
         }
-        const statusByType: Array<{ testType: LabTest["testType"]; status: LabStatusType }> = [
+        const statusByType: Array<{
+            testType: LabTest["testType"];
+            status: LabsOverviewStatus | SpecificLabStatus;
+        }> = [
             { testType: "labs", status: labsStatus },
             { testType: "blood", status: bloodStatus },
             { testType: "urine", status: urineStatus },
             { testType: "stool", status: stoolStatus },
             { testType: "cr_urea", status: crUreaStatus },
         ];
+        /** Only persist rows that changed vs latest stored test — avoids wiping untouched labs when the form is partly empty. */
         const hasActionableChange = statusByType.some(({ testType, status }) => {
             const existing = latestTestByPatientAndType.get(`${patientId}::${testType}`);
-            return status !== null || Boolean(existing?._id);
+            if (testType === "labs") {
+                const stored = existing?._id ? statusToOverview(existing.status) : null;
+                const desired = status as LabsOverviewStatus;
+                if (desired !== null) return stored !== desired;
+                return Boolean(existing?._id);
+            }
+            const stored = existing?._id ? statusToSpecific(existing.status) : null;
+            const desired = status as SpecificLabStatus;
+            if (desired !== null) return stored !== desired;
+            return Boolean(existing?._id);
         });
         if (!hasActionableChange) {
             toast.error("No lab status changes to save");
@@ -306,7 +336,9 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                         const timestampPatch =
                             status === "in"
                                 ? { inTimestamp: nowTs }
-                                : { outTimestamp: nowTs };
+                                : status === "out"
+                                  ? { outTimestamp: nowTs }
+                                  : {};
                         if (existing?._id) {
                             await updateLabTestApi(existing._id, { status, ...timestampPatch });
                             continue;
@@ -341,7 +373,14 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         setCrUreaStatus(null);
     };
 
-    const statusToInOut = (value: string | undefined): LabStatusType => {
+    const statusToOverview = (value: string | undefined): LabsOverviewStatus => {
+        if (value === "in" || value === "pending") return "in";
+        if (value === "out" || value === "completed") return "out";
+        return null;
+    };
+
+    const statusToSpecific = (value: string | undefined): SpecificLabStatus => {
+        if (value === "required") return "required";
         if (value === "in" || value === "pending") return "in";
         if (value === "out" || value === "completed") return "out";
         return null;
@@ -357,15 +396,22 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     }) => {
         if (!canEdit || !row.patientId) return;
         setPatientId(row.patientId);
-        setLabsStatus(statusToInOut(row.labs));
-        setBloodStatus(statusToInOut(row.blood));
-        setUrineStatus(statusToInOut(row.urine));
-        setStoolStatus(statusToInOut(row.stool));
-        setCrUreaStatus(statusToInOut(row.cr_urea));
+        setLabsStatus(statusToOverview(row.labs));
+        setBloodStatus(statusToSpecific(row.blood));
+        setUrineStatus(statusToSpecific(row.urine));
+        setStoolStatus(statusToSpecific(row.stool));
+        setCrUreaStatus(statusToSpecific(row.cr_urea));
         setIsDialogOpen(true);
     };
 
     const renderLabStatusBadge = (value: string | null | undefined) => {
+        if (value === "required") {
+            return (
+                <Badge variant="orange">
+                    Required
+                </Badge>
+            );
+        }
         if (value === "in" || value === "pending") {
             return <Badge variant="default" className="bg-green-500 hover:bg-green-600 text-white shadow-sm">In</Badge>;
         }
@@ -491,10 +537,18 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
                                             <div className="flex flex-col gap-8 p-8 overflow-y-auto flex-1">
                                                 <div className="flex items-center gap-4">
-                                                    <Label className="text-left w-40 shrink-0 font-semibold text-slate-900 dark:text-slate-100">
-                                                        Patient
+                                                    <Label
+                                                        htmlFor="lab-overview-patient"
+                                                        className="text-left w-40 shrink-0 font-semibold text-slate-900 dark:text-slate-100"
+                                                    >
+                                                        Patient{" "}
+                                                        <span className="text-destructive" aria-hidden>
+                                                            *
+                                                        </span>
                                                     </Label>
                                                     <PatientSelectCombobox
+                                                        id="lab-overview-patient"
+                                                        required
                                                         value={patientId}
                                                         onValueChange={setPatientId}
                                                         options={patientOptions}
@@ -504,23 +558,65 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
                                                 </div>
 
                                                 <div className="space-y-4">
-                                                    <Label className="text-base font-semibold text-slate-900 dark:text-slate-100">Lab Status Updates</Label>
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                        {labTypes.map((lab) => (
-                                                            <div key={lab.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between">
-                                                                <span className="font-medium text-slate-700 dark:text-slate-200">{lab.name}</span>
-                                                                <InOutSelector
-                                                                    key={`${patientId}-${lab.id}-${lab.status ?? "none"}`}
-                                                                    initialState={lab.status}
-                                                                    disableIn={!patientId || (lab.id !== "labs" && !canSetSpecificLabIn)}
-                                                                    disableOut={!patientId || (lab.id === "labs" && hasAnySpecificLabIn)}
-                                                                    onChange={(newState) => handleLabStatusChange(lab.id, newState)}
-                                                                />
-                                                            </div>
-                                                        ))}
+                                                    <div className="space-y-1">
+                                                        <Label className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                                                            Lab status
+                                                        </Label>
+                                                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                                                            Set only the labs that apply — Blood, Urine, Stool, and Cr/Urea use{" "}
+                                                            <span className="font-medium text-slate-700 dark:text-slate-200">Required</span>,{" "}
+                                                            <span className="font-medium text-slate-700 dark:text-slate-200">In</span>, then{" "}
+                                                            <span className="font-medium text-slate-700 dark:text-slate-200">Out</span>. Overall{" "}
+                                                            <strong>Labs</strong> is optional (In / Out only).
+                                                        </p>
                                                     </div>
-                                                    <p className="text-xs text-slate-500">
-                                                        Flow: mark <strong>Labs</strong> IN first, then specific labs. You can mark <strong>Labs</strong> OUT only after all specific labs are OUT.
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                        {labTypes.map((lab) => {
+                                                            const rowTripleOptions = LAB_ROWS_THREE_OPTIONS.has(lab.id);
+                                                            const rowLabelId = `lab-status-row-${lab.id}`;
+                                                            return (
+                                                            <div key={lab.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-between gap-3 flex-wrap">
+                                                                <span id={rowLabelId} className="font-medium text-slate-700 dark:text-slate-200">
+                                                                    {lab.name}
+                                                                </span>
+                                                                <div className="flex items-center gap-2 sm:gap-3 shrink-0 justify-end">
+                                                                    {rowTripleOptions ? (
+                                                                        <InOutSelector
+                                                                            variant="triple"
+                                                                            key={`${patientId}-${lab.id}-${lab.status ?? "none"}`}
+                                                                            initialState={lab.status as TripleLabStatus}
+                                                                            ariaLabelledBy={rowLabelId}
+                                                                            disableRequired={!patientId}
+                                                                            disableIn={!patientId || !canSetSpecificLabIn}
+                                                                            disableOut={!patientId}
+                                                                            onChange={(newState) =>
+                                                                                handleLabStatusChange(lab.id, newState)
+                                                                            }
+                                                                        />
+                                                                    ) : (
+                                                                        <InOutSelector
+                                                                            key={`${patientId}-${lab.id}-${lab.status ?? "none"}`}
+                                                                            initialState={lab.status as LabsOverviewStatus}
+                                                                            ariaLabelledBy={rowLabelId}
+                                                                            disableIn={!patientId}
+                                                                            disableOut={
+                                                                                !patientId ||
+                                                                                (lab.id === "labs" &&
+                                                                                    hasAnySpecificLabBlockingLabsOut)
+                                                                            }
+                                                                            onChange={(newState) =>
+                                                                                handleLabStatusChange(lab.id, newState)
+                                                                            }
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                                        Flow: mark <strong>Labs</strong> IN before setting a specific lab to IN; mark{" "}
+                                                        <strong>Labs</strong> OUT only after every specific lab that is not OUT has been cleared or set OUT.
                                                     </p>
                                                 </div>
                                                 <div className="space-y-3">

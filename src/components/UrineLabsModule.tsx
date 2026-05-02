@@ -377,6 +377,13 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
   };
 
   const renderLabStatusBadge = (value: string) => {
+    if (value === "required") {
+      return (
+        <Badge variant="orange">
+          Required
+        </Badge>
+      );
+    }
     if (value === "in" || value === "pending") {
       return <Badge variant="default" className="bg-green-500 hover:bg-green-500">In</Badge>;
     }
@@ -470,8 +477,15 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
             <form onSubmit={handleSubmitUrine} className="w-full px-4 md:px-6 pb-6">
               <div className="flex flex-col gap-4 py-4 w-full [&>div]:border-b [&>div]:border-slate-100 [&>div]:pb-3 dark:[&>div]:border-slate-800">
                 <div className="flex items-center gap-4">
-                  <Label className="text-left w-40">Patient</Label>
+                  <Label htmlFor="urine-lab-patient" className="text-left w-40">
+                    Patient{" "}
+                    <span className="text-destructive" aria-hidden>
+                      *
+                    </span>
+                  </Label>
                   <PatientSelectCombobox
+                    id="urine-lab-patient"
+                    required
                     value={urinePatientId}
                     onValueChange={(id) => {
                       setUrinePatientId(id);

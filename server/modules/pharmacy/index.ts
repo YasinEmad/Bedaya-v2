@@ -12,6 +12,8 @@ import {
   updateKindSchema,
   updateMedicineSchema,
 } from '../../../shared/schemas/medicine.js';
+import type { KindLike } from '../../../shared/pharmacyTierQuantity.js';
+import { sumTierPartsToBase } from '../../../shared/pharmacyTierQuantity.js';
 import { pushAuditLog } from '../audit/service.js';
 import { Dispensing, Kind, Medicine, StockMovement } from './model.js';
 import {
@@ -20,6 +22,43 @@ import {
   parseDispensingLine,
   signedMovementQuantity,
 } from './service.js';
+
+function kindLikeRow(kind: Kind): KindLike {
+  return {
+    medicineType: kind.medicineType,
+    pillsPerStrip: kind.pillsPerStrip ?? undefined,
+    stripsPerBox: kind.stripsPerBox ?? undefined,
+    sachetsPerBox: kind.sachetsPerBox ?? undefined,
+  };
+}
+
+/** Payload parser for remaining tier rows (given later — does not affect stock). */
+function parseRemainingPartsPayload(raw: unknown):
+  | { ok: false; error: string }
+  | { ok: true; parts: Array<{ dispenseTier: string; tierAmount: number }> } {
+  if (raw === undefined || raw === null) return { ok: true, parts: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: 'remainingQuantityParts must be an array' };
+  const parts: Array<{ dispenseTier: string; tierAmount: number }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') {
+      return { ok: false, error: 'Invalid remainingQuantityParts entry' };
+    }
+    const rec = item as Record<string, unknown>;
+    const tier = String(rec.dispenseTier ?? '').trim();
+    const tam = rec.tierAmount;
+    const amt =
+      typeof tam === 'number'
+        ? tam
+        : typeof tam === 'string' && /^\d+$/.test(tam.trim())
+          ? Number.parseInt(tam.trim(), 10)
+          : NaN;
+    if (!Number.isInteger(amt) || amt < 0) {
+      return { ok: false, error: 'Invalid tierAmount in remainingQuantityParts' };
+    }
+    parts.push({ dispenseTier: tier, tierAmount: amt });
+  }
+  return { ok: true, parts };
+}
 
 export function createPharmacyRouter() {
   const router = Router();
@@ -741,18 +780,54 @@ export function createPharmacyRouter() {
         }
 
         const kindMap = new Map(kinds.map((k) => [k._id, k]));
+        const linePrepared: Array<{
+          kindId: string;
+          qty: number;
+          remainingParts: Array<{ dispenseTier: string; tierAmount: number }>;
+          remainingQty: number;
+          notes: unknown;
+        }> = [];
+
         for (const line of lines) {
           const kindId = String(line.kindId || '');
-          const qty = Number(line.quantity ?? 0);
-          if (qty <= 0) {
+          const qtyRaw = Number(line.quantity ?? 0);
+          const qty = Number.isFinite(qtyRaw) ? Math.floor(qtyRaw) : NaN;
+          if (!Number.isInteger(qty) || qty < 0) {
             await t.rollback();
             return fail(res, 400, 'Invalid quantity');
           }
+
+          const parsedRemaining = parseRemainingPartsPayload(line.remainingQuantityParts);
+          if (!parsedRemaining.ok) {
+            await t.rollback();
+            return fail(res, 400, parsedRemaining.error);
+          }
+
           const kind = kindMap.get(kindId);
           if (!kind) {
             await t.rollback();
             return fail(res, 404, 'Kind not found');
           }
+
+          const remainingSum = sumTierPartsToBase(kindLikeRow(kind), parsedRemaining.parts);
+          if (!remainingSum.ok) {
+            await t.rollback();
+            return fail(res, 400, remainingSum.error);
+          }
+          const remainingQty = remainingSum.base;
+
+          if (qty <= 0 && remainingQty <= 0) {
+            await t.rollback();
+            return fail(res, 400, 'Each line needs quantity given now and/or remaining later');
+          }
+
+          linePrepared.push({
+            kindId,
+            qty,
+            remainingParts: parsedRemaining.parts,
+            remainingQty,
+            notes: line.notes,
+          });
         }
 
         const medicineIds = [...new Set(kinds.map((k) => k.medicineId))];
@@ -767,68 +842,106 @@ export function createPharmacyRouter() {
         const medicineMap = new Map(medicines.map((m) => [m._id, m]));
         const ts = nowIso();
 
-        for (const line of lines) {
-          const kindId = String(line.kindId || '');
-          const qty = Number(line.quantity ?? 0);
+        for (const prepared of linePrepared) {
+          const { kindId, qty, remainingParts, remainingQty, notes } = prepared;
           const kind = kindMap.get(kindId)!;
           const medicine = medicineMap.get(kind.medicineId)!;
 
-          if (qty > kind.quantity) {
-            await t.rollback();
-            return fail(res, 400, 'Insufficient stock');
-          }
+          let stockMovementId: string | undefined;
 
-          kind.quantity -= qty;
-          kind.updatedAt = ts;
-          await kind.save({ transaction: t });
+          if (qty > 0) {
+            kind.quantity -= qty;
+            kind.updatedAt = ts;
+            await kind.save({ transaction: t });
 
-          const stockMovement = await createStockMovement({
-            kindId: kind._id,
-            medicineId: medicine._id,
-            direction: 'OUT',
-            quantity: qty,
-            reason: 'dispensing',
-            referenceType: 'dispensing',
-            createdBy: req.authUser?.id,
-            transaction: t,
-          });
+            const stockMovement = await createStockMovement({
+              kindId: kind._id,
+              medicineId: medicine._id,
+              direction: 'OUT',
+              quantity: qty,
+              reason: 'dispensing',
+              referenceType: 'dispensing',
+              createdBy: req.authUser?.id,
+              transaction: t,
+            });
+            stockMovementId = stockMovement._id;
 
-          const id = randomUUID();
-          const record = {
-            _id: id,
-            patientId,
-            patientName,
-            patientCode,
-            medicineId: medicine._id,
-            medicineName: medicine.name,
-            kindId,
-            kindName: kind.kindName,
-            quantity: qty,
-            dispensedBy: 'pharmacy',
-            dispensedAt: ts,
-            notes: line.notes,
-            stockMovementId: stockMovement._id,
-            createdAt: ts,
-          };
-          await stockMovement.update({ referenceId: id }, { transaction: t });
-          await Dispensing.create(
-            {
+            const id = randomUUID();
+            const record = {
               _id: id,
               patientId,
+              patientName,
+              patientCode,
               medicineId: medicine._id,
-              data: record,
+              medicineName: medicine.name,
+              kindId,
+              kindName: kind.kindName,
+              quantity: qty,
+              remainingQuantity: remainingQty,
+              remainingQuantityParts: remainingParts,
+              dispensedBy: 'pharmacy',
+              dispensedAt: ts,
+              notes,
+              stockMovementId,
               createdAt: ts,
-            },
-            { transaction: t },
-          );
-          records.push(record);
-          await pushAuditLog({
-            domain: 'pharmacy',
-            action: 'create',
-            entity: 'dispensing',
-            entityId: id,
-            actor: req.authUser,
-          });
+            };
+            await stockMovement.update({ referenceId: id }, { transaction: t });
+            await Dispensing.create(
+              {
+                _id: id,
+                patientId,
+                medicineId: medicine._id,
+                data: record,
+                createdAt: ts,
+              },
+              { transaction: t },
+            );
+            records.push(record);
+            await pushAuditLog({
+              domain: 'pharmacy',
+              action: 'create',
+              entity: 'dispensing',
+              entityId: id,
+              actor: req.authUser,
+            });
+          } else {
+            const id = randomUUID();
+            const record = {
+              _id: id,
+              patientId,
+              patientName,
+              patientCode,
+              medicineId: medicine._id,
+              medicineName: medicine.name,
+              kindId,
+              kindName: kind.kindName,
+              quantity: 0,
+              remainingQuantity: remainingQty,
+              remainingQuantityParts: remainingParts,
+              dispensedBy: 'pharmacy',
+              dispensedAt: ts,
+              notes,
+              createdAt: ts,
+            };
+            await Dispensing.create(
+              {
+                _id: id,
+                patientId,
+                medicineId: medicine._id,
+                data: record,
+                createdAt: ts,
+              },
+              { transaction: t },
+            );
+            records.push(record);
+            await pushAuditLog({
+              domain: 'pharmacy',
+              action: 'create',
+              entity: 'dispensing',
+              entityId: id,
+              actor: req.authUser,
+            });
+          }
         }
 
         await t.commit();
@@ -845,11 +958,7 @@ export function createPharmacyRouter() {
   router.put('/pharmacy/dispensing/:dispensingId', async (req: Request, res: Response) => {
     try {
       const dispensingId = req.params.dispensingId;
-      const nextQty = Number((req.body as { quantity?: number }).quantity);
-      const nextNotes = (req.body as { notes?: unknown }).notes;
-      if (!Number.isFinite(nextQty) || nextQty <= 0) {
-        return fail(res, 400, 'Invalid quantity');
-      }
+      const body = req.body as Record<string, unknown>;
 
       const t = await sequelize.transaction();
       try {
@@ -860,9 +969,33 @@ export function createPharmacyRouter() {
         }
         const data = row.data as Record<string, unknown>;
         const parsed = parseDispensingLine(data);
-        if (!parsed.kindId || !parsed.medicineId || parsed.quantity <= 0) {
+        if (!parsed.kindId || !parsed.medicineId) {
           await t.rollback();
           return fail(res, 400, 'Dispensing data is malformed');
+        }
+        if (!Number.isFinite(parsed.quantity) || parsed.quantity < 0 || !Number.isInteger(parsed.quantity)) {
+          await t.rollback();
+          return fail(res, 400, 'Dispensing data is malformed');
+        }
+
+        const nextQtyRaw =
+          body.quantity !== undefined ? Number(body.quantity) : Number(parsed.quantity ?? 0);
+        const nextQty = Number.isFinite(nextQtyRaw) ? Math.floor(nextQtyRaw) : NaN;
+        if (!Number.isInteger(nextQty) || nextQty < 0) {
+          await t.rollback();
+          return fail(res, 400, 'Invalid quantity');
+        }
+
+        const nextNotes = body.notes !== undefined ? body.notes : parsed.notes;
+
+        let nextRemainingParts = parsed.remainingQuantityParts;
+        if (Object.prototype.hasOwnProperty.call(body, 'remainingQuantityParts')) {
+          const pr = parseRemainingPartsPayload(body.remainingQuantityParts);
+          if (!pr.ok) {
+            await t.rollback();
+            return fail(res, 400, pr.error);
+          }
+          nextRemainingParts = pr.parts;
         }
 
         const kind = await Kind.findByPk(parsed.kindId, { transaction: t, lock: true });
@@ -870,49 +1003,66 @@ export function createPharmacyRouter() {
           await t.rollback();
           return fail(res, 404, 'Kind not found');
         }
-        const medicine = await Medicine.findByPk(parsed.medicineId, { transaction: t });
-        if (!medicine) {
+
+        const remainingSum = sumTierPartsToBase(kindLikeRow(kind), nextRemainingParts);
+        if (!remainingSum.ok) {
           await t.rollback();
-          return fail(res, 404, 'Medicine not found');
+          return fail(res, 400, remainingSum.error);
+        }
+        const nextRemainingQty = remainingSum.base;
+
+        if (nextQty <= 0 && nextRemainingQty <= 0) {
+          await t.rollback();
+          return fail(res, 400, 'Quantity given now and remaining later cannot both be empty');
         }
 
         const ts = nowIso();
-        kind.quantity += parsed.quantity;
-        kind.updatedAt = ts;
-        await kind.save({ transaction: t });
-        const reverseMovement = await createStockMovement({
-          kindId: kind._id,
-          medicineId: kind.medicineId,
-          direction: 'IN',
-          quantity: parsed.quantity,
-          reason: 'dispensing-edit-reversal',
-          referenceType: 'dispensing-edit',
-          referenceId: dispensingId,
-          createdBy: req.authUser?.id,
-          transaction: t,
-        });
+        const movementIds: string[] = [];
 
-        kind.quantity -= nextQty;
-        kind.updatedAt = ts;
-        await kind.save({ transaction: t });
-        const applyMovement = await createStockMovement({
-          kindId: kind._id,
-          medicineId: kind.medicineId,
-          direction: 'OUT',
-          quantity: nextQty,
-          reason: 'dispensing-edit-apply',
-          referenceType: 'dispensing-edit',
-          referenceId: dispensingId,
-          createdBy: req.authUser?.id,
-          transaction: t,
-        });
+        if (parsed.quantity > 0) {
+          kind.quantity += parsed.quantity;
+          kind.updatedAt = ts;
+          await kind.save({ transaction: t });
+          const reverseMovement = await createStockMovement({
+            kindId: kind._id,
+            medicineId: kind.medicineId,
+            direction: 'IN',
+            quantity: parsed.quantity,
+            reason: 'dispensing-edit-reversal',
+            referenceType: 'dispensing-edit',
+            referenceId: dispensingId,
+            createdBy: req.authUser?.id,
+            transaction: t,
+          });
+          movementIds.push(reverseMovement._id);
+        }
+
+        if (nextQty > 0) {
+          kind.quantity -= nextQty;
+          kind.updatedAt = ts;
+          await kind.save({ transaction: t });
+          const applyMovement = await createStockMovement({
+            kindId: kind._id,
+            medicineId: kind.medicineId,
+            direction: 'OUT',
+            quantity: nextQty,
+            reason: 'dispensing-edit-apply',
+            referenceType: 'dispensing-edit',
+            referenceId: dispensingId,
+            createdBy: req.authUser?.id,
+            transaction: t,
+          });
+          movementIds.push(applyMovement._id);
+        }
 
         const updatedData = {
           ...data,
           quantity: nextQty,
+          remainingQuantity: nextRemainingQty,
+          remainingQuantityParts: nextRemainingParts,
           notes: nextNotes ?? parsed.notes,
           updatedAt: ts,
-          stockAdjustmentMovementIds: [reverseMovement._id, applyMovement._id],
+          ...(movementIds.length > 0 ? { stockAdjustmentMovementIds: movementIds } : {}),
         };
         row.data = updatedData;
         await row.save({ transaction: t });
@@ -947,7 +1097,11 @@ export function createPharmacyRouter() {
         }
         const data = row.data as Record<string, unknown>;
         const parsed = parseDispensingLine(data);
-        if (!parsed.kindId || !parsed.medicineId || parsed.quantity <= 0) {
+        if (!parsed.kindId || !parsed.medicineId) {
+          await t.rollback();
+          return fail(res, 400, 'Dispensing data is malformed');
+        }
+        if (!Number.isFinite(parsed.quantity) || parsed.quantity < 0 || !Number.isInteger(parsed.quantity)) {
           await t.rollback();
           return fail(res, 400, 'Dispensing data is malformed');
         }
@@ -959,21 +1113,23 @@ export function createPharmacyRouter() {
         }
 
         const ts = nowIso();
-        kind.quantity += parsed.quantity;
-        kind.updatedAt = ts;
-        await kind.save({ transaction: t });
+        if (parsed.quantity > 0) {
+          kind.quantity += parsed.quantity;
+          kind.updatedAt = ts;
+          await kind.save({ transaction: t });
 
-        await createStockMovement({
-          kindId: kind._id,
-          medicineId: parsed.medicineId,
-          direction: 'IN',
-          quantity: parsed.quantity,
-          reason: 'dispensing-delete-reversal',
-          referenceType: 'dispensing-delete',
-          referenceId: dispensingId,
-          createdBy: req.authUser?.id,
-          transaction: t,
-        });
+          await createStockMovement({
+            kindId: kind._id,
+            medicineId: parsed.medicineId,
+            direction: 'IN',
+            quantity: parsed.quantity,
+            reason: 'dispensing-delete-reversal',
+            referenceType: 'dispensing-delete',
+            referenceId: dispensingId,
+            createdBy: req.authUser?.id,
+            transaction: t,
+          });
+        }
 
         await row.destroy({ transaction: t });
         await t.commit();
