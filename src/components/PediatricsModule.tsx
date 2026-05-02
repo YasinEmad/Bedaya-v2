@@ -190,7 +190,6 @@ export function PediatricsModule() {
           obstetricGynecology: formData.referralGyn || false,
           pharmacy: formData.referralPharmacy || false,
           goHome: formData.referralGoHome || false,
-          other: formData.referralOther || false,
           pediatrics: true,
         },
       };

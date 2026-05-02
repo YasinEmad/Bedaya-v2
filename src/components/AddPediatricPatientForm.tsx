@@ -121,7 +121,7 @@ interface PediatricFormData {
   abdominalExamination: string;
   tonsilsExamination: string;
   generalExamination: string;
-  // Referral to other clinics
+  // Referral or convoy clinics
   referralENT: boolean;
   referralCardio: boolean;
   referralOphthalmology: boolean;
@@ -131,7 +131,6 @@ interface PediatricFormData {
   referralGyn: boolean;
   referralPharmacy: boolean;
   referralGoHome: boolean;
-  referralOther: boolean;
   referralPediatrics: boolean;
 }
 
@@ -240,7 +239,6 @@ const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
   referralGyn: false,
   referralPharmacy: false,
   referralGoHome: false,
-  referralOther: false,
   referralPediatrics: true,
 };
 
@@ -291,7 +289,6 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
     "referralSurgery",
     "referralGyn",
     "referralPharmacy",
-    "referralOther",
   ] as const;
   const previousClinicReferralsRef = useRef<Partial<Record<(typeof clinicReferralKeys)[number], boolean>> | null>(null);
   const complaintComboRef = useRef<HTMLDivElement>(null);
@@ -312,6 +309,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
 
   useEffect(() => {
     if (!open) return;
+    previousClinicReferralsRef.current = null;
     if (initialData) {
       // Map API response format to form format
       const vitals = (initialData as any).vitals || {};
@@ -372,7 +370,6 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
         referralGyn: referrals.obstetricGynecology || referrals.gynecology || false,
         referralPharmacy: referrals.pharmacy || false,
         referralGoHome: referrals.goHome || false,
-        referralOther: referrals.other || false,
         referralPediatrics: true,
         neonatalNICUReason: (initialData as any).neonatalNICUReason || "",
       };
@@ -406,22 +403,14 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
   };
 
   const handleInputChange = (field: keyof PediatricFormData, value: any) => {
-    const numericFields = new Set<keyof PediatricFormData>([
-      "code",
-      "mobileNumber",
-      "vitalHR",
-      "vitalRR",
-      "vitalTemp",
-      "vitalCRT",
-      "vitalRBS",
-      "vitalHb",
-      "spo2",
-      "vitalBPSystolic",
-      "vitalBPDiastolic",
-    ]);
-    const nextValue = numericFields.has(field)
-      ? String(value).replace(/\D/g, "").slice(field === "mobileNumber" ? 11 : undefined)
-      : value;
+    let nextValue: unknown = value;
+    if (field === "code") {
+      nextValue = String(value).replace(/\D/g, "");
+    } else if (field === "mobileNumber") {
+      nextValue = String(value).replace(/\D/g, "").slice(0, 11);
+    } else if (field === "vitalBPSystolic" || field === "vitalBPDiastolic") {
+      nextValue = String(value).replace(/\D/g, "").slice(0, 3);
+    }
     setFormData(prev => ({ ...prev, [field]: nextValue }));
     if (field in requiredFieldErrors) {
       setRequiredFieldErrors((prev) => ({ ...prev, [field]: false }));
@@ -609,8 +598,9 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
           </div>
         </DrawerHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="space-y-6 max-w-full">
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-7xl px-6 py-6">
+            <div className="space-y-6">
             
             {/* Header Info */}
             <div className="grid grid-cols-3 gap-4 pb-4 border-b border-slate-200">
@@ -640,6 +630,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                     value={formData.code}
                     onChange={(e) => handleInputChange("code", e.target.value)}
                     inputMode="numeric"
+                    pattern="[0-9]*"
                     className={`h-8 text-sm w-32 ${validationErrors.code || requiredFieldErrors.code ? "border-red-500 focus-visible:ring-red-500" : ""}`}
                   />
                   {(validationErrors.code || requiredFieldErrors.code) && (
@@ -658,71 +649,89 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
               </div>
             </div>
 
-            {/* Patient Info */}
-            <div className="space-y-3 pb-4 border-b border-slate-200">
-              <div className="flex items-center gap-3">
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
-                  Patient&apos;s Name: <span className="text-red-600">*</span>
-                </Label>
-                <Input 
-                  value={formData.patientName}
-                  onChange={(e) => handleInputChange("patientName", e.target.value)}
-                  className={`h-8 text-sm flex-1 ${requiredFieldErrors.patientName ? "border-red-500 focus-visible:ring-red-500" : ""}`}
-                  placeholder="Full name..."
-                />
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">
-                  Sex: <span className="text-red-600">*</span>
-                </Label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.sex === "M"}
-                    onCheckedChange={(checked) => handleInputChange("sex", checked ? "M" : "")}
+            {/* Patient Info — grid matches AddAdultPatientForm */}
+            <div className="space-y-4 pb-4 border-b border-slate-200">
+              <div className="grid grid-cols-12 gap-4">
+                <div className="col-span-5">
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                    Patient&apos;s name <span className="text-red-600">*</span>
+                  </Label>
+                  <Input 
+                    value={formData.patientName}
+                    onChange={(e) => handleInputChange("patientName", e.target.value)}
+                    className={`h-9 text-sm ${requiredFieldErrors.patientName ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                    placeholder="Full name"
                   />
-                  <span className="text-sm font-medium">M</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <Checkbox 
-                    checked={formData.sex === "F"}
-                    onCheckedChange={(checked) => handleInputChange("sex", checked ? "F" : "")}
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                    Sex <span className="text-red-600">*</span>
+                  </Label>
+                  <div
+                    className={`flex items-center space-x-4 h-9 rounded-md px-1 ${requiredFieldErrors.sex ? "ring-2 ring-red-500 ring-offset-1" : ""}`}
+                  >
+                    <label className="flex items-center space-x-1.5 cursor-pointer">
+                      <Checkbox 
+                        checked={formData.sex === "M"}
+                        onCheckedChange={(checked) => handleInputChange("sex", checked ? "M" : "")}
+                      />
+                      <span className="text-sm">Male</span>
+                    </label>
+                    <label className="flex items-center space-x-1.5 cursor-pointer">
+                      <Checkbox 
+                        checked={formData.sex === "F"}
+                        onCheckedChange={(checked) => handleInputChange("sex", checked ? "F" : "")}
+                      />
+                      <span className="text-sm">Female</span>
+                    </label>
+                  </div>
+                  {requiredFieldErrors.sex && (
+                    <span className="text-xs text-red-600 mt-1 block">Required</span>
+                  )}
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Age</Label>
+                  <Input 
+                    type="number"
+                    min={0}
+                    value={formData.age}
+                    onChange={(e) => handleInputChange("age", e.target.value)}
+                    className="h-9 text-sm"
+                    placeholder="Years"
                   />
-                  <span className="text-sm font-medium">F</span>
-                </label>
-                {requiredFieldErrors.sex && (
-                  <span className="text-xs text-red-600">Required</span>
-                )}
+                </div>
+                <div className="col-span-3">
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Father occupation</Label>
+                  <Input 
+                    value={formData.fatherOccupation}
+                    onChange={(e) => handleInputChange("fatherOccupation", e.target.value)}
+                    className="h-9 text-sm"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap">Age:</Label>
-                <Input 
-                  value={formData.age}
-                  onChange={(e) => handleInputChange("age", e.target.value)}
-                  className="h-8 text-sm max-w-[20%]"
-                />
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">Father Occupation:</Label>
-                <Input 
-                  value={formData.fatherOccupation}
-                  onChange={(e) => handleInputChange("fatherOccupation", e.target.value)}
-                  className="h-8 text-sm max-w-[20%]"
-                />
-                <Label className="text-xs font-medium text-slate-700 whitespace-nowrap ml-4">
-                  Mobile Number: <span className="text-red-600">*</span>
-                </Label>
-                <div className="flex flex-col">
-                  <Input 
-                    value={formData.mobileNumber}
-                    onChange={(e) => handleInputChange("mobileNumber", e.target.value)}
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={11}
-                    className={`h-8 text-sm w-40 ${validationErrors.mobileNumber || requiredFieldErrors.mobileNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
-                    placeholder="0"
-                  />
-                  {(validationErrors.mobileNumber || requiredFieldErrors.mobileNumber) && (
-                    <p className="text-xs text-red-600 mt-1">
-                      {validationErrors.mobileNumber || "Mobile number is required."}
-                    </p>
-                  )}
+              <div className="grid grid-cols-12 gap-4">
+                <div className="col-span-4">
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">
+                    Mobile number <span className="text-red-600">*</span>
+                  </Label>
+                  <div className="flex flex-col">
+                    <Input 
+                      value={formData.mobileNumber}
+                      onChange={(e) => handleInputChange("mobileNumber", e.target.value)}
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={11}
+                      className={`h-9 text-sm ${validationErrors.mobileNumber || requiredFieldErrors.mobileNumber ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                      placeholder="11 digits"
+                      autoComplete="tel"
+                    />
+                    {(validationErrors.mobileNumber || requiredFieldErrors.mobileNumber) && (
+                      <p className="text-xs text-red-600 mt-1">
+                        {validationErrors.mobileNumber || "Mobile number is required."}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1283,58 +1292,64 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
             {/* General Examination & Screening */}
             <div className="grid grid-cols-2 gap-6">
               {/* General Examination */}
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-slate-900">General Examination</h3>
                 
-                {/* Vital Data */}
+                {/* Vital Data — labels above inputs (matches adult form) */}
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-2 block">Vital Data</Label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {/* Column 1: HR + Temp */}
+                  <div className="grid grid-cols-4 gap-3">
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">HR:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">HR</Label>
                         <Input 
+                          type="number"
+                          min={0}
                           value={formData.vitalHR}
                           onChange={(e) => handleInputChange("vitalHR", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
+                          placeholder="bpm"
                         />
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">Temp:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">Temp</Label>
                         <Input 
+                          type="number"
+                          step={0.1}
                           value={formData.vitalTemp}
                           onChange={(e) => handleInputChange("vitalTemp", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
+                          placeholder="°C"
                         />
                       </div>
                     </div>
-                    
-                    {/* Column 2: RR + CRT */}
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">RR:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">RR</Label>
                         <Input 
+                          type="number"
+                          min={0}
                           value={formData.vitalRR}
                           onChange={(e) => handleInputChange("vitalRR", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
                         />
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">CRT:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">CRT</Label>
                         <Input 
+                          type="number"
+                          min={0}
+                          step={0.1}
                           value={formData.vitalCRT}
                           onChange={(e) => handleInputChange("vitalCRT", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
                         />
                       </div>
                     </div>
-                    
-                    {/* Column 3: BP + RBS */}
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">BP:</Label>
-                        <div className="flex items-center gap-2 flex-1">
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">BP</Label>
+                        <div className="flex items-center gap-2">
                           <Input
                             value={formData.vitalBPSystolic}
                             onChange={(e) => handleInputChange("vitalBPSystolic", e.target.value)}
@@ -1342,9 +1357,10 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                             type="tel"
                             maxLength={3}
                             placeholder="SYS"
-                            className="h-7 text-sm w-20 rounded-md border border-slate-300 bg-white px-2 text-slate-900"
+                            className="h-8 text-xs w-20 min-w-0"
+                            autoComplete="off"
                           />
-                          <span className="text-xs text-slate-600">/</span>
+                          <span className="text-xs text-slate-600 shrink-0">/</span>
                           <Input
                             value={formData.vitalBPDiastolic}
                             onChange={(e) => handleInputChange("vitalBPDiastolic", e.target.value)}
@@ -1352,153 +1368,154 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                             type="tel"
                             maxLength={3}
                             placeholder="DIA"
-                            className="h-7 text-sm w-20 rounded-md border border-slate-300 bg-white px-2 text-slate-900"
+                            className="h-8 text-xs w-20 min-w-0"
                           />
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">RBS:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">RBS</Label>
                         <Input 
+                          type="number"
+                          min={0}
+                          step={0.01}
                           value={formData.vitalRBS}
                           onChange={(e) => handleInputChange("vitalRBS", e.target.value)}
-                          inputMode="numeric"
-                          type="tel"
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
+                          placeholder="mg/dL"
                         />
                       </div>
                     </div>
-                    
-                    {/* Column 4: SpO2 + Hb */}
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">SpO2:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">SpO2</Label>
                         <Input 
+                          type="number"
+                          min={0}
+                          max={100}
                           value={formData.spo2}
                           onChange={(e) => handleInputChange("spo2", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
+                          placeholder="%"
                         />
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">Hb:</Label>
+                      <div>
+                        <Label className="text-xs text-slate-600 mb-1 block">Hb</Label>
                         <Input 
+                          type="number"
+                          min={0}
+                          step={0.1}
                           value={formData.vitalHb}
                           onChange={(e) => handleInputChange("vitalHb", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-xs"
                         />
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Complexions */}
+                {/* Complexions — grid matches adult form */}
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-2 block">Complexions</Label>
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.pallor}
-                        onCheckedChange={(checked) => handleCheckboxChange("pallor", checked as boolean)}
-                      />
-                      <span className="text-sm">Pallor</span>
-                    </label>
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.jaundice}
-                        onCheckedChange={(checked) => handleCheckboxChange("jaundice", checked as boolean)}
-                      />
-                      <span className="text-sm">Jaundice</span>
-                    </label>
-                    <Label className="text-xs font-medium text-slate-700 ml-2">Cyanosis:</Label>
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.cyanosisCentral}
-                        onCheckedChange={(checked) => handleCheckboxChange("cyanosisCentral", checked as boolean)}
-                      />
-                      <span className="text-sm">Central</span>
-                    </label>
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <Checkbox 
-                        checked={formData.cyanosisPeripheral}
-                        onCheckedChange={(checked) => handleCheckboxChange("cyanosisPeripheral", checked as boolean)}
-                      />
-                      <span className="text-sm">Peripheral</span>
-                    </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { key: "cyanosisPeripheral" as const, label: "Cyanosis Peripheral" },
+                      { key: "pallor" as const, label: "Pallor" },
+                      { key: "cyanosisCentral" as const, label: "Cyanosis Central" },
+                      { key: "jaundice" as const, label: "Jaundice" },
+                    ].map((item) => (
+                      <label key={item.key} className="flex items-center space-x-1.5 cursor-pointer">
+                        <Checkbox 
+                          checked={formData[item.key]}
+                          onCheckedChange={(checked) => handleCheckboxChange(item.key, checked as boolean)}
+                        />
+                        <span className="text-sm">{item.label}</span>
+                      </label>
+                    ))}
                   </div>
                 </div>
 
-                {/* Anthropometry */}
+                {/* Anthropometry — labels above inputs (matches adult anthropometric pattern) */}
                 <div>
                   <Label className="text-xs font-medium text-slate-700 mb-2 block">Anthropometry</Label>
-                  <div className="grid grid-cols-3 gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs text-slate-600 whitespace-nowrap">Weight:</Label>
+                  <div className="grid grid-cols-3 gap-3 mb-3">
+                    <div>
+                      <Label className="text-xs text-slate-600 mb-1 block">Weight (kg)</Label>
                       <Input 
+                        type="number"
+                        min={0}
+                        step={0.01}
                         value={formData.weight}
                         onChange={(e) => handleInputChange("weight", e.target.value)}
-                        className="h-7 text-sm flex-1"
+                        className="h-8 text-sm"
+                        placeholder="kg"
                       />
-                      <span className="text-xs text-slate-600">kg</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs text-slate-600 whitespace-nowrap">Height:</Label>
+                    <div>
+                      <Label className="text-xs text-slate-600 mb-1 block">Height (cm)</Label>
                       <Input 
+                        type="number"
+                        min={0}
+                        step={0.1}
                         value={formData.height}
                         onChange={(e) => handleInputChange("height", e.target.value)}
-                        className="h-7 text-sm flex-1"
+                        className="h-8 text-sm"
+                        placeholder="cm"
                       />
-                      <span className="text-xs text-slate-600">cm</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs text-slate-600 whitespace-nowrap">OFC:</Label>
+                    <div>
+                      <Label className="text-xs text-slate-600 mb-1 block">OFC (cm)</Label>
                       <Input 
+                        type="number"
+                        min={0}
+                        step={0.1}
                         value={formData.ofc}
                         onChange={(e) => handleInputChange("ofc", e.target.value)}
-                        className="h-7 text-sm flex-1"
+                        className="h-8 text-sm"
+                        placeholder="cm"
                       />
-                      <span className="text-xs text-slate-600">cm</span>
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs text-slate-600 whitespace-nowrap">Weight for Age:</Label>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div>
+                      <Label className="text-xs text-slate-600 mb-1 block">Weight for age</Label>
                       <Input 
                         value={formData.weightForAge}
                         onChange={(e) => handleInputChange("weightForAge", e.target.value)}
-                        className="h-7 text-sm w-16"
+                        className="h-8 text-sm"
                       />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs text-slate-600 whitespace-nowrap">Height for Age:</Label>
+                    <div>
+                      <Label className="text-xs text-slate-600 mb-1 block">Height for age</Label>
                       <Input 
                         value={formData.heightForAge}
                         onChange={(e) => handleInputChange("heightForAge", e.target.value)}
-                        className="h-7 text-sm w-16"
+                        className="h-8 text-sm"
                       />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs text-slate-600 whitespace-nowrap">Weight for Height:</Label>
+                    <div>
+                      <Label className="text-xs text-slate-600 mb-1 block">Weight for height</Label>
                       <Input 
                         value={formData.weightForHeight}
                         onChange={(e) => handleInputChange("weightForHeight", e.target.value)}
-                        className="h-7 text-sm w-16"
+                        className="h-8 text-sm"
                       />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <label className="flex items-center space-x-2 cursor-pointer">
+                    <div className="flex flex-col justify-end">
+                      <label className="flex items-center space-x-2 cursor-pointer pb-2">
                         <Checkbox 
                           checked={formData.deformity}
                           onCheckedChange={(checked) => handleCheckboxChange("deformity", checked as boolean)}
                         />
-                        <span className="text-sm font-medium">Deformity</span>
+                        <span className="text-sm">Deformity</span>
                       </label>
                     </div>
                     {formData.deformity && (
-                      <div className="flex items-center gap-2">
-                        <Label className="text-xs text-slate-600 whitespace-nowrap">Details:</Label>
+                      <div className="col-span-2 sm:col-span-4">
+                        <Label className="text-xs text-slate-600 mb-1 block">Deformity details</Label>
                         <Input
                           value={formData.deformityDetails}
                           onChange={(e) => handleInputChange("deformityDetails", e.target.value)}
-                          className="h-7 text-sm flex-1"
+                          className="h-8 text-sm"
                           placeholder="Describe deformity..."
                         />
                       </div>
@@ -1508,33 +1525,29 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
               </div>
 
               {/* Screening */}
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-slate-900">Screening</h3>
                 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label className="text-xs font-medium text-slate-700">( ) Rickets screening (6m – 5y)</Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="text-xs text-slate-600 whitespace-nowrap">Result:</Label>
+                  <Label className="text-xs font-medium text-slate-700 block">( ) Rickets screening (6m – 5y)</Label>
+                  <div>
+                    <Label className="text-xs text-slate-600 mb-1 block">Result</Label>
                     <Input 
                       value={formData.ricketsScreeningResult}
                       onChange={(e) => handleInputChange("ricketsScreeningResult", e.target.value)}
-                      className="h-8 text-sm flex-1"
+                      className="h-8 text-sm"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label className="text-xs font-medium text-slate-700">( ) parasites screening</Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="text-xs text-slate-600 whitespace-nowrap">Result:</Label>
+                  <Label className="text-xs font-medium text-slate-700 block">( ) parasites screening</Label>
+                  <div>
+                    <Label className="text-xs text-slate-600 mb-1 block">Result</Label>
                     <Input 
                       value={formData.parasitesScreeningResult}
                       onChange={(e) => handleInputChange("parasitesScreeningResult", e.target.value)}
-                      className="h-8 text-sm flex-1"
+                      className="h-8 text-sm"
                     />
                   </div>
                 </div>
@@ -1549,55 +1562,55 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
               <h3 className="text-sm font-semibold text-slate-900">Local Examination</h3>
               
               <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <Label className="text-xs font-medium text-slate-700 w-40">General:</Label>
+                <div>
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">General</Label>
                   <Input
                     value={formData.generalExamination}
                     onChange={(e) => handleInputChange("generalExamination", e.target.value)}
-                    className="h-8 text-sm flex-1"
+                    className="h-8 text-sm"
                     placeholder="General examination findings..."
                   />
                 </div>
-                <div className="flex items-center gap-3">
-                  <Label className="text-xs font-medium text-slate-700 w-40">Cardiac Examination:</Label>
+                <div>
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Cardiac examination</Label>
                   <Input
                     value={formData.cardiacExamination}
                     onChange={(e) => handleInputChange("cardiacExamination", e.target.value)}
-                    className="h-8 text-sm flex-1"
+                    className="h-8 text-sm"
                     placeholder="Cardiac findings..."
                   />
                 </div>
-                <div className="flex items-center gap-3">
-                  <Label className="text-xs font-medium text-slate-700 w-40">Chest Examination:</Label>
+                <div>
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Chest examination</Label>
                   <Input
                     value={formData.chestExamination}
                     onChange={(e) => handleInputChange("chestExamination", e.target.value)}
-                    className="h-8 text-sm flex-1"
+                    className="h-8 text-sm"
                     placeholder="Chest findings..."
                   />
                 </div>
-                <div className="flex items-center gap-3">
-                  <Label className="text-xs font-medium text-slate-700 w-40">Abdominal Examination:</Label>
+                <div>
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Abdominal examination</Label>
                   <Input
                     value={formData.abdominalExamination}
                     onChange={(e) => handleInputChange("abdominalExamination", e.target.value)}
-                    className="h-8 text-sm flex-1"
+                    className="h-8 text-sm"
                     placeholder="Abdominal findings..."
                   />
                 </div>
-                <div className="flex items-center gap-3">
-                  <Label className="text-xs font-medium text-slate-700 w-40">Tonsils Examination:</Label>
+                <div>
+                  <Label className="text-xs font-medium text-slate-700 mb-1.5 block">Tonsils examination</Label>
                   <Input
                     value={formData.tonsilsExamination}
                     onChange={(e) => handleInputChange("tonsilsExamination", e.target.value)}
-                    className="h-8 text-sm flex-1"
+                    className="h-8 text-sm"
                     placeholder="Tonsils findings..."
                   />
                 </div>
               </div>
             </div>
 
-            {/* Referral to other clinics */}
+            {/* Referral or convoy clinics */}
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-slate-900">Referral or Convoy Clinics</h3>
               <div className="grid grid-cols-5 gap-3">
@@ -1611,7 +1624,6 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
                   { key: "referralGyn", label: "Gyn" },
                   { key: "referralPharmacy", label: "Pharmacy" },
                   { key: "referralGoHome", label: "Go Home!" },
-                  { key: "referralOther", label: "Other" }
                 ].map(item => (
                   <label key={item.key} className="flex items-center space-x-1.5 cursor-pointer">
                     <Checkbox 
@@ -1624,17 +1636,20 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
               </div>
             </div>
 
+            </div>
           </div>
         </div>
 
         {/* Footer Actions */}
-        <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex justify-end gap-3 flex-shrink-0">
+        <DrawerFooter className="flex-shrink-0 border-t border-slate-200 px-6 py-4">
+          <div className="mx-auto flex w-full max-w-7xl justify-end gap-3">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting} className="bg-green-600 hover:bg-green-700">
             Save Pediatric Patient
           </Button>
+          </div>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

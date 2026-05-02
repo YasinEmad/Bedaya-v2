@@ -277,7 +277,7 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
 
         {/* Form Content - Scrollable */}
         <div className="flex-1 overflow-y-auto">
-          <form id="adult-patient-form" onSubmit={submitForm} className="max-w-7xl mx-auto p-6">
+          <form id="adult-patient-form" onSubmit={submitForm} className="mx-auto w-full max-w-7xl p-6">
             <div className="bg-white rounded-lg border border-slate-200 p-6 space-y-6">
               
               {/* Top Header Row */}
@@ -895,25 +895,25 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
                   <div>
                     <Label className="text-xs font-medium text-slate-700 mb-2 block">Vital Data</Label>
                     <div className="grid grid-cols-3 gap-3">
-                      {/* Column 1: BP Systolic/Diastolic */}
+                      {/* Column 1: BP (sys / dia boxes) */}
                       <div className="space-y-2">
                         <div>
-                          <Label className="text-xs text-slate-600 mb-1 block">BP Systolic</Label>
-                          <Input
-                            type="number"
-                            {...register("vitalBPSystolic", { valueAsNumber: true })}
-                            className="h-8 text-xs"
-                            placeholder="120"
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs text-slate-600 mb-1 block">BP Diastolic</Label>
-                          <Input
-                            type="number"
-                            {...register("vitalBPDiastolic", { valueAsNumber: true })}
-                            className="h-8 text-xs"
-                            placeholder="80"
-                          />
+                          <Label className="text-xs text-slate-600 mb-1 block">BP</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="number"
+                              {...register("vitalBPSystolic", { valueAsNumber: true })}
+                              className="h-8 text-xs w-20 min-w-0"
+                              placeholder="SYS"
+                            />
+                            <span className="text-xs text-slate-600 shrink-0">/</span>
+                            <Input
+                              type="number"
+                              {...register("vitalBPDiastolic", { valueAsNumber: true })}
+                              className="h-8 text-xs w-20 min-w-0"
+                              placeholder="DIA"
+                            />
+                          </div>
                         </div>
                       </div>
                       
@@ -1062,8 +1062,8 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
           </form>
         </div>
         
-        <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex-shrink-0">
-          <div className="flex justify-end gap-3">
+        <DrawerFooter className="flex-shrink-0 border-t border-slate-200 px-6 py-4">
+          <div className="mx-auto flex w-full max-w-7xl justify-end gap-3">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>
