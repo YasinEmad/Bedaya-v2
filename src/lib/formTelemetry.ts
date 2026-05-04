@@ -121,27 +121,41 @@ export function useFormTelemetry(
     const markInteraction = (event: Event) => {
       if (interactedRef.current) return;
 
-      // Ignore programmatic events (e.g. dispatched from React internals)
+      // Ignore programmatic / synthetic events
       if (event.isTrusted === false) return;
 
-      const target = event.target as Node | null;
-      // Ignore interactions on the document body itself (e.g. clicks on the
-      // backdrop) — we want input/change/keydown to come from inside the form.
+      // For keydown, ignore navigation/modifier keys that don't change form data
       if (event.type === "keydown") {
         const e = event as KeyboardEvent;
-        // Pure modifier keys aren't interactions
-        if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape"].includes(e.key)) {
+        if (
+          [
+            "Shift",
+            "Control",
+            "Alt",
+            "Meta",
+            "CapsLock",
+            "Tab",
+            "Escape",
+            "Enter",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+            "Home",
+            "End",
+            "PageUp",
+            "PageDown",
+          ].includes(e.key)
+        ) {
           return;
         }
-      }
-      if (event.type === "pointerdown") {
-        // Only count pointer events on form controls inside an interactive element
-        const el = target as HTMLElement | null;
-        if (!el || typeof el.closest !== "function") return;
-        const interactive = el.closest(
-          "input, textarea, select, button, [role='button'], [role='option'], [role='menuitem'], [role='checkbox'], [role='radio'], [role='switch'], [role='tab'], [contenteditable='true']",
+        // The keydown must originate inside an editable control; otherwise it's
+        // just the user pressing keys with no field focused.
+        const target = event.target as HTMLElement | null;
+        const editable = target?.closest?.(
+          "input, textarea, select, [contenteditable='true']",
         );
-        if (!interactive) return;
+        if (!editable) return;
       }
 
       interactedRef.current = true;
@@ -159,16 +173,18 @@ export function useFormTelemetry(
       }
     };
 
+    // We deliberately do NOT listen to `pointerdown` / `click`. Clicking
+    // Cancel, X, or any non-data button must not count as interaction. Real
+    // data changes always fire `input` (text typing) or `change` (checkbox /
+    // radio / select / Radix bubble inputs), and field typing fires `keydown`.
     document.addEventListener("keydown", markInteraction, true);
     document.addEventListener("input", markInteraction, true);
     document.addEventListener("change", markInteraction, true);
-    document.addEventListener("pointerdown", markInteraction, true);
 
     return () => {
       document.removeEventListener("keydown", markInteraction, true);
       document.removeEventListener("input", markInteraction, true);
       document.removeEventListener("change", markInteraction, true);
-      document.removeEventListener("pointerdown", markInteraction, true);
     };
   }, [open, formId, formLabel]);
 
