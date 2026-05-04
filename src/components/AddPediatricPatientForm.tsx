@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetchJson } from "../lib/api";
 import { queryKeys, usePediatricComplaintsQuery } from "../lib/queries";
@@ -244,6 +245,7 @@ const INITIAL_PEDIATRIC_FORM_DATA: PediatricFormData = {
 
 export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmitting = false, initialData }: AddPediatricPatientFormProps) {
   const queryClient = useQueryClient();
+  const { markSubmitted } = useFormTelemetry("add-pediatric-patient", "Add / Edit Pediatric Patient", open);
   const complaintsQuery = usePediatricComplaintsQuery();
   const pediatricComplaints = complaintsQuery.data ?? DEFAULT_PEDIATRIC_COMPLAINTS;
   const educationOptions = EDUCATION_OPTIONS;
@@ -571,6 +573,7 @@ export function AddPediatricPatientForm({ open, onOpenChange, onSubmit, isSubmit
         : formData.vitalBP,
     };
 
+    markSubmitted();
     onSubmit(submitData);
   };
 

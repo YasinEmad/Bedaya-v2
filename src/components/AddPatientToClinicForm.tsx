@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { toast } from "sonner";
 import type { ClinicVisit, Medicine } from "../lib/types/domain";
 import { saveClinicDiagnosisApi } from "../lib/clinicCatalogApi";
@@ -79,6 +80,11 @@ export function AddPatientToClinicForm({
     onExistingPatientSelected,
 }: AddPatientToClinicFormProps) {
     const queryClient = useQueryClient();
+    const { markSubmitted } = useFormTelemetry(
+        "add-patient-to-clinic",
+        `Add Patient to ${clinicName || "Clinic"}`,
+        open,
+    );
     const adultQ = useAdultPatientsQuery({ page: 1, limit: 500, search: "", enabled: open });
     const pedQ = usePediatricPatientsQuery({ page: 1, limit: 500, search: "", enabled: open });
     const medicinesQuery = useMedicinesQuery({ enabled: open });
@@ -245,6 +251,7 @@ export function AddPatientToClinicForm({
             return;
         }
         const opt = patientOptionsWithInitial.find((o) => o.id === selectedPatientId);
+        markSubmitted();
         onSubmit({
             patientId: selectedPatientId,
             patientName: opt?.name ?? initialData?.patientName ?? "",

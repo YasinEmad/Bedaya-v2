@@ -34,6 +34,61 @@ export type AuditLog = {
   actorDisplayName?: string;
 };
 
+export type FormTelemetryOutcome = "submitted" | "cancelled" | "abandoned" | "open";
+
+export type FormTelemetryRow = {
+  id: string;
+  sessionId: string;
+  formId: string;
+  formLabel: string;
+  userId: string;
+  userEmail: string;
+  userDisplayName: string | null;
+  openedAt: string;
+  closedAt: string | null;
+  durationMs: number | null;
+  outcome: FormTelemetryOutcome;
+};
+
+export type FormTelemetryAggregates = {
+  totalOpens: number;
+  totalSubmitted: number;
+  totalCancelled: number;
+  totalAbandoned: number;
+  totalOpen: number;
+  averageDurationMs: number;
+  topFormId: string | null;
+  topFormLabel: string | null;
+  totalsByForm: Array<{
+    formId: string;
+    formLabel: string;
+    opens: number;
+    totalDurationMs: number;
+    avgDurationMs: number;
+  }>;
+  totalsByUser: Array<{
+    userId: string;
+    userEmail: string;
+    userDisplayName: string | null;
+    opens: number;
+    totalDurationMs: number;
+  }>;
+  outcomeBreakdown: Array<{ outcome: FormTelemetryOutcome; count: number }>;
+  perFormPerUser: Array<{
+    formId: string;
+    formLabel: string;
+    userId: string;
+    userDisplayName: string | null;
+    userEmail: string;
+    totalDurationMs: number;
+  }>;
+};
+
+export type FormTelemetryResponse = {
+  rows: FormTelemetryRow[];
+  aggregates: FormTelemetryAggregates;
+};
+
 type PaginationInfo = {
   total: number;
   page: number;
@@ -121,6 +176,11 @@ export const queryKeys = {
   logs: {
     all: ["logs"] as const,
     list: (limit: number) => ["logs", "list", limit] as const,
+  },
+  telemetry: {
+    all: ["telemetry"] as const,
+    forms: (params: { from: string | null; to: string | null }) =>
+      ["telemetry", "forms", params] as const,
   },
   report: {
     all: ["report"] as const,
@@ -427,6 +487,28 @@ export function useAuditLogsQuery(limit = 200) {
   return useQuery({
     queryKey: queryKeys.logs.list(limit),
     queryFn: () => fetchJson<ApiDataResponse<AuditLog[]>>(`/api/v1/logs?limit=${limit}`),
+  });
+}
+
+export function useFormTelemetryQuery(params: {
+  from: string | null;
+  to: string | null;
+  enabled?: boolean;
+}) {
+  const enabled = params.enabled ?? true;
+  return useQuery({
+    queryKey: queryKeys.telemetry.forms({ from: params.from, to: params.to }),
+    enabled,
+    refetchInterval: 30_000,
+    queryFn: () => {
+      const search = new URLSearchParams();
+      if (params.from) search.set("from", params.from);
+      if (params.to) search.set("to", params.to);
+      search.set("limit", "1000");
+      return fetchJson<ApiDataResponse<FormTelemetryResponse>>(
+        `/api/v1/telemetry/forms?${search.toString()}`,
+      );
+    },
   });
 }
 

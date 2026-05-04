@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { requireAdmin } from "../../middleware/auth.js";
 import { fail, ok } from "../../utils/http.js";
 import { buildReportSummary, getReportConfig, updateReportConfig } from "./service.js";
 
@@ -13,7 +14,7 @@ export function createReportRouter() {
     }
   });
 
-  router.put("/report/config", async (req: Request, res: Response) => {
+  router.put("/report/config", requireAdmin, async (req: Request, res: Response) => {
     try {
       const convoyStartDate = String(req.body?.convoyStartDate || "").trim();
       if (!convoyStartDate) return fail(res, 400, "convoyStartDate is required");

@@ -28,6 +28,7 @@ import { CLINIC_OPTIONS } from '../constants/clinics';
 import { apiFetch, apiFetchJson } from '../lib/api';
 import type { AuthUser } from '../lib/types/domain';
 import { useAuditLogsQuery } from '../lib/queries';
+import { useFormTelemetry } from '../lib/formTelemetry';
 import { formatLocalDateTime } from '../utils/dateTime';
 
 type ApiData<T> = { success: boolean; data: T; message?: string };
@@ -37,6 +38,11 @@ export function UsersModule() {
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AuthUser | null>(null);
+  const { markSubmitted: markUserDialogSubmitted } = useFormTelemetry(
+    "add-edit-user",
+    "Add / Edit User",
+    dialogOpen,
+  );
   const [saving, setSaving] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const logsQuery = useAuditLogsQuery(300);
@@ -134,6 +140,7 @@ export function UsersModule() {
         if (!res.ok || !j.success) throw new Error(j.message || 'Create failed');
         toast.success('User created');
       }
+      markUserDialogSubmitted();
       setDialogOpen(false);
       void load();
     } catch (e) {

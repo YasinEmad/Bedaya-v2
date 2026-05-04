@@ -8,6 +8,7 @@ import { apiFetchJson } from "../lib/api";
 import { queryKeys, useAdultComplaintsQuery } from "../lib/queries";
 import { DEFAULT_ADULT_COMPLAINTS } from "../constants/commonFormDefaults";
 import { useDismissOnPointerOutside } from "../hooks/useDismissOnPointerOutside";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { Label } from "@ui/label";
@@ -37,6 +38,7 @@ interface AddAdultPatientFormProps {
 
 export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData, isSubmitting = false }: AddAdultPatientFormProps) {
   const queryClient = useQueryClient();
+  const { markSubmitted } = useFormTelemetry("add-adult-patient", "Add / Edit Adult Patient", open);
   const complaintsQuery = useAdultComplaintsQuery();
   const adultComplaints = complaintsQuery.data ?? DEFAULT_ADULT_COMPLAINTS;
 
@@ -182,7 +184,10 @@ export function AddAdultPatientForm({ open, onOpenChange, onSubmit, initialData,
   };
 
   const submitForm = rhfSubmit(
-    (data) => onSubmit(data as FormData),
+    (data) => {
+      markSubmitted();
+      onSubmit(data as FormData);
+    },
     (submitErrors) => {
       const msgs = collectFormErrorMessages(submitErrors as Record<string, unknown>);
       const payload = formatValidationMessages(msgs);

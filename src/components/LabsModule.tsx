@@ -4,6 +4,7 @@ import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { createLabTestApi, deleteLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
@@ -92,6 +93,11 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
     // Hooks must run unconditionally — do not place early returns above local state/memo.
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isCrUreaDialogOpen, setIsCrUreaDialogOpen] = useState(false);
+    const { markSubmitted: markLabStatusSubmitted } = useFormTelemetry(
+      "add-patient-to-lab-status",
+      "Add Patient to Lab Status",
+      isDialogOpen,
+    );
     const [patientId, setPatientId] = useState("");
     const [labsStatus, setLabsStatus] = useState<LabsOverviewStatus>(null);
     const [bloodStatus, setBloodStatus] = useState<SpecificLabStatus>(null);
@@ -364,6 +370,7 @@ export function LabsModule({ activeLabSection }: LabsModuleProps) {
         } catch {
             return;
         }
+        markLabStatusSubmitted();
         setIsDialogOpen(false);
         setPatientId("");
         setLabsStatus(null);

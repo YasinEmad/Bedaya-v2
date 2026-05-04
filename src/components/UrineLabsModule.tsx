@@ -7,6 +7,7 @@ import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../lib/types/domain";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
@@ -95,6 +96,11 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
 
   // Urine Test Dialog States
   const [isUrineDialogOpen, setIsUrineDialogOpen] = useState(false);
+  const { markSubmitted: markUrineSubmitted } = useFormTelemetry(
+    "enter-urine-results",
+    "Enter Urine Lab Results",
+    isUrineDialogOpen,
+  );
   const adultPatientsQ = useAdultPatientsQuery({
     page: 1,
     limit: 500,
@@ -324,6 +330,7 @@ export function UrineLabsModule({ activeLabSection }: UrineLabsModuleProps) {
     } finally {
       setIsSubmitting(false);
     }
+    markUrineSubmitted();
     setIsUrineDialogOpen(false);
     setEditingTestId(null);
     setUrinePatientId("");

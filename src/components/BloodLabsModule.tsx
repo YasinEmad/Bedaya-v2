@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
@@ -81,6 +82,11 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
       recentLabsQuery.isFetching && !recentLabsQuery.isLoading && Boolean(recentLabsQuery.data);
 
     const [isBloodDialogOpen, setIsBloodDialogOpen] = useState(false);
+    const { markSubmitted: markBloodSubmitted } = useFormTelemetry(
+      "enter-blood-results",
+      "Enter Blood Lab Results",
+      isBloodDialogOpen,
+    );
     const adultPatientsQ = useAdultPatientsQuery({
       page: 1,
       limit: 500,
@@ -405,6 +411,7 @@ export function BloodLabsModule({ activeLabSection }: BloodLabsModuleProps) {
         } finally {
             setIsSubmitting(false);
         }
+        markBloodSubmitted();
         setIsBloodDialogOpen(false);
         setEditingTestId(null);
         setBloodPatientId("");

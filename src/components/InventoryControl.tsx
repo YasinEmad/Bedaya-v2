@@ -29,6 +29,7 @@ import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { apiFetch } from "../lib/api";
 import {
   addKindApi,
@@ -114,6 +115,32 @@ export function InventoryControl() {
   const [medicineMovementsLoading, setMedicineMovementsLoading] = useState(false);
 
   const [editingKind, setEditingKind] = useState<(Kind & { medicineName?: string }) | null>(null);
+
+  const { markSubmitted: markAddMedicineSubmitted } = useFormTelemetry(
+    "add-medicine",
+    "Add Medicine",
+    isAddMedicineOpen,
+  );
+  const { markSubmitted: markAddKindSubmitted } = useFormTelemetry(
+    "add-kind",
+    "Add Kind",
+    isAddKindOpen,
+  );
+  const { markSubmitted: markEditMedicineSubmitted } = useFormTelemetry(
+    "edit-medicine",
+    "Edit Medicine",
+    Boolean(editingMedicine),
+  );
+  const { markSubmitted: markEditKindSubmitted } = useFormTelemetry(
+    "edit-kind",
+    "Edit Kind",
+    Boolean(editingKind),
+  );
+  const { markSubmitted: markStockMovementSubmitted } = useFormTelemetry(
+    "stock-movement",
+    "Replenish Stock",
+    Boolean(stockDialog),
+  );
   const [kindEditForm, setKindEditForm] = useState({
     kindName: "",
     expirationDate: "",
@@ -209,6 +236,7 @@ export function InventoryControl() {
         success: "Medicine added with kinds",
         error: "Failed to add medicine",
       });
+      markAddMedicineSubmitted();
       setIsAddMedicineOpen(false);
       setMedicineForm({
         barcode: "",
@@ -327,6 +355,7 @@ export function InventoryControl() {
           error: "Failed to add kind",
         }
       );
+      markAddKindSubmitted();
       setIsAddKindOpen(false);
       setSelectedMedicineForKind(null);
       setKindForm({
@@ -383,6 +412,7 @@ export function InventoryControl() {
           error: "Failed to replenish stock",
         }
       );
+      markStockMovementSubmitted();
       setStockDialog(null);
       setReplenishAmount("");
       invalidatePharmacyMedicines();
@@ -533,6 +563,7 @@ export function InventoryControl() {
           error: (err) => (err instanceof Error ? err.message : "Failed to update medicine"),
         }
       );
+      markEditMedicineSubmitted();
       invalidatePharmacyMedicines();
       void fetchMedicineTransactions(editingMedicine._id);
     } catch {
@@ -598,6 +629,7 @@ export function InventoryControl() {
           error: (err) => (err instanceof Error ? err.message : "Failed to update kind"),
         }
       );
+      markEditKindSubmitted();
       invalidatePharmacyMedicines();
       void fetchKindTransactions(editingKind._id);
     } catch {

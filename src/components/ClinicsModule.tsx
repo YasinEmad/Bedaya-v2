@@ -43,6 +43,7 @@ import {
 } from "@ui/select";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import type { AuthUser, ClinicVisit } from "../lib/types/domain";
 import { createClinicVisitApi, deleteClinicVisitApi, updateClinicVisitApi } from "../lib/clinicsApi";
 import {
@@ -186,6 +187,11 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
   const [isPhysicianDialogOpen, setIsPhysicianDialogOpen] = useState(false);
   const [physicianClinicId, setPhysicianClinicId] = useState<ClinicVisit["clinicType"] | null>(null);
   const [pendingPhysicianId, setPendingPhysicianId] = useState<string>("unassigned");
+  const { markSubmitted: markPhysicianSubmitted } = useFormTelemetry(
+    "clinic-physician",
+    "Assign Clinic Physician",
+    isPhysicianDialogOpen,
+  );
   const CLINIC_PAGE_SIZE = 10;
 
   useEffect(() => {
@@ -331,6 +337,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
         },
       );
       setPhysicianAssignments(nextAssignments);
+      markPhysicianSubmitted();
       setIsPhysicianDialogOpen(false);
     } catch {
       // toast handled by helper

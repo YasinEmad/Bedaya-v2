@@ -17,6 +17,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { queryKeys, useAdultPatientsQuery, usePediatricPatientsQuery, useRecentLabTestsQuery } from "../lib/queries";
 import type { LabTest } from "../lib/types/domain";
 
@@ -35,6 +36,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
   readOnly = false,
 }) => {
   const queryClient = useQueryClient();
+  const { markSubmitted } = useFormTelemetry("add-cr-urea-test", "Add / Edit Cr/Urea Lab", isOpen);
   const adultPatientsQ = useAdultPatientsQuery({
     page: 1,
     limit: 500,
@@ -173,6 +175,7 @@ export const AddCrUreaPatientDialog: React.FC<AddCrUreaPatientDialogProps> = ({
       );
       void queryClient.invalidateQueries({ queryKey: ["labs", "recent"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.labs.statistics });
+      markSubmitted();
       onClose();
       setSelectedExistingTest(null);
       setPatientId("");

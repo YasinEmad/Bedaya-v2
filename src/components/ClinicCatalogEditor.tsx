@@ -17,6 +17,7 @@ import { Trash2 } from "lucide-react";
 import type { ClinicVisit } from "../lib/types/domain";
 import { deleteClinicDiagnosisApi, saveClinicDiagnosisApi } from "../lib/clinicCatalogApi";
 import { queryKeys, useClinicDiagnosesQuery } from "../lib/queries";
+import { useFormTelemetry } from "../lib/formTelemetry";
 
 interface ClinicCatalogEditorProps {
   open: boolean;
@@ -32,6 +33,11 @@ export function ClinicCatalogEditor({
   clinicName,
 }: ClinicCatalogEditorProps) {
   const queryClient = useQueryClient();
+  const { markSubmitted } = useFormTelemetry(
+    "clinic-catalog-editor",
+    `Clinic Catalog Editor — ${clinicName}`,
+    open,
+  );
   const diagnosesQuery = useClinicDiagnosesQuery(clinicType, open);
   const loading = diagnosesQuery.isLoading;
   const [newDiagnosis, setNewDiagnosis] = useState("");
@@ -68,6 +74,7 @@ export function ClinicCatalogEditor({
     if (!value) return;
     try {
       await saveMutation.mutateAsync(value);
+      markSubmitted();
       setNewDiagnosis("");
     } catch {
       /* toast in onError */
@@ -77,6 +84,7 @@ export function ClinicCatalogEditor({
   const removeDiagnosis = async (value: string) => {
     try {
       await deleteMutation.mutateAsync(value);
+      markSubmitted();
     } catch {
       /* toast in onError */
     }

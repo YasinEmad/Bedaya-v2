@@ -34,6 +34,7 @@ import {
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import type { Medicine } from "../lib/types/domain";
 import {
   deleteDispensingApi,
@@ -333,6 +334,11 @@ export function DispensingControl() {
   const canEdit = useCanEdit();
 
   const [isDispenseDialogOpen, setIsDispenseDialogOpen] = useState(false);
+  const { markSubmitted: markDispenseSubmitted } = useFormTelemetry(
+    "dispense",
+    "Dispense Medicines",
+    isDispenseDialogOpen,
+  );
   const [isMutating, setIsMutating] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [editingPatientDispense, setEditingPatientDispense] = useState<{
@@ -742,6 +748,7 @@ export function DispensingControl() {
         success: editingPatientDispense ? "Dispensing updated" : "Dispensed",
         error: editingPatientDispense ? "Update failed — please try again" : "Dispense failed — please try again",
       });
+      markDispenseSubmitted();
       setIsDispenseDialogOpen(false);
       setSelectedPatientId("");
       setEditingPatientDispense(null);

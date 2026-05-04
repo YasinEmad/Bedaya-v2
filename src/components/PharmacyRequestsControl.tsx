@@ -28,6 +28,7 @@ import { Plus, PackageCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { apiFetch } from "../lib/api";
 import { addKindApi, createMedicineByNameApi, fetchMedicinesList } from "../lib/pharmacyApi";
 import { queryKeys, usePharmacyMedicinesListQuery } from "../lib/queries";
@@ -63,6 +64,17 @@ export function PharmacyRequestsControl() {
   const [movingMedicine, setMovingMedicine] = useState<Medicine | null>(null);
   const [moveName, setMoveName] = useState("");
   const [moveBarcode, setMoveBarcode] = useState("");
+
+  const { markSubmitted: markCreateRequestSubmitted } = useFormTelemetry(
+    "unlisted-medicine-request",
+    "Create Unlisted Medicine Request",
+    isCreateOpen,
+  );
+  const { markSubmitted: markMoveMedicineSubmitted } = useFormTelemetry(
+    "convert-medicine-request",
+    "Convert Unlisted Medicine to Inventory",
+    Boolean(movingMedicine),
+  );
 
   const [kindForm, setKindForm] = useState<CreateKindData>({
     kindName: "",
@@ -113,6 +125,7 @@ export function PharmacyRequestsControl() {
         success: "Unlisted medicine saved",
         error: "Failed to create unlisted medicine",
       });
+      markCreateRequestSubmitted();
       setRequestName("");
       setIsCreateOpen(false);
       void refreshMedicines();
@@ -166,6 +179,7 @@ export function PharmacyRequestsControl() {
           error: (err) => (err instanceof Error ? err.message : "Failed to move medicine"),
         },
       );
+      markMoveMedicineSubmitted();
       setMovingMedicine(null);
       void refreshMedicines();
     } catch {
@@ -232,6 +246,7 @@ export function PharmacyRequestsControl() {
           error: "Failed to add kind",
         },
       );
+      markMoveMedicineSubmitted();
       resetKindForm();
       const latest = await refreshMedicines();
       const updated = latest.find((medicine) => medicine._id === movingMedicine._id);

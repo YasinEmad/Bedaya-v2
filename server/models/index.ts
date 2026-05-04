@@ -11,6 +11,7 @@ import { initStockMovement } from './StockMovement.js';
 import { initClinicVisit } from './ClinicVisit.js';
 import { initAuditLog } from './AuditLog.js';
 import { initCommonItem } from './CommonItem.js';
+import { initFormTelemetry } from './FormTelemetry.js';
 
 export function initModels(sequelize: Sequelize) {
   initUser(sequelize);
@@ -25,6 +26,7 @@ export function initModels(sequelize: Sequelize) {
   initClinicVisit(sequelize);
   initAuditLog(sequelize);
   initCommonItem(sequelize);
+  initFormTelemetry(sequelize);
 }
 
 export { User, type UserDoc } from './User.js';
@@ -39,3 +41,4 @@ export { StockMovement, type StockMovementDoc, type StockMovementDirection } fro
 export { ClinicVisit } from './ClinicVisit.js';
 export { AuditLog } from './AuditLog.js';
 export { CommonItem } from './CommonItem.js';
+export { FormTelemetry, type FormTelemetryOutcome } from './FormTelemetry.js';

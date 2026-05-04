@@ -93,6 +93,7 @@ export function Sidebar({
         const adminSubItems = [
             ...(user?.isAdmin ? [{ id: "users" as const, name: "Users" }] : []),
             { id: "logs" as const, name: "Logs" },
+            ...(user?.isAdmin ? [{ id: "telemetry" as const, name: "Telemetry" }] : []),
         ];
 
         const core: Array<{

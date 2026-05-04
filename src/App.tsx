@@ -32,6 +32,9 @@ const UsersModule = lazy(() =>
 const ReportModule = lazy(() =>
   import("./components/ReportModule").then((m) => ({ default: m.ReportModule })),
 );
+const TelemetryModule = lazy(() =>
+  import("./components/TelemetryModule").then((m) => ({ default: m.TelemetryModule })),
+);
 
 function NoClinicAccess() {
   return (
@@ -74,6 +77,7 @@ const routeToModuleMap: Record<string, string> = {
   "/pharmacy/unlisted-medicines": "pharmacy-requests",
   "/admin/logs": "logs",
   "/admin/users": "users",
+  "/admin/telemetry": "telemetry",
   "/report": "report",
 };
 
@@ -95,6 +99,7 @@ const moduleToRouteMap: Record<string, string> = {
   admin: "/admin/logs",
   logs: "/admin/logs",
   users: "/admin/users",
+  telemetry: "/admin/telemetry",
   report: "/report",
 };
 
@@ -177,6 +182,15 @@ export default function App() {
           );
         }
         return <UsersModule />;
+      case "telemetry":
+        if (!user?.isAdmin) {
+          return (
+            <div className="flex flex-col items-center justify-center min-h-[40vh] gap-2 text-center p-6 text-slate-600">
+              You do not have permission to view telemetry.
+            </div>
+          );
+        }
+        return <TelemetryModule />;
       case "report":
         return <ReportModule />;
       default:

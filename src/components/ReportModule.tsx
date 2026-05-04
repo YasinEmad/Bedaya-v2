@@ -296,10 +296,12 @@ export function ReportModule() {
           <PanelTop className="w-4 h-4" />
           Panel
         </Button>
-        <Button variant="outline" className="gap-2" disabled title="Export will be enabled later">
-          <FileOutput className="w-4 h-4" />
-          Export
-        </Button>
+        {user?.isAdmin ? (
+          <Button variant="outline" className="gap-2" disabled title="Export will be enabled later">
+            <FileOutput className="w-4 h-4" />
+            Export
+          </Button>
+        ) : null}
       </div>
 
       <div className="text-center">

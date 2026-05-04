@@ -7,6 +7,7 @@ import { formatLocalDateTime } from "../utils/dateTime";
 import type { LabTest } from "../lib/types/domain";
 import { useCanEdit } from "../hooks/useCanEdit";
 import { runWithToast } from "../lib/mutationFeedback";
+import { useFormTelemetry } from "../lib/formTelemetry";
 import { createLabTestApi, updateLabTestApi } from "../lib/labsApi";
 import {
   queryKeys,
@@ -81,6 +82,11 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
 
     // Stool Test Dialog States
     const [isStoolDialogOpen, setIsStoolDialogOpen] = useState(false);
+    const { markSubmitted: markStoolSubmitted } = useFormTelemetry(
+      "enter-stool-results",
+      "Enter Stool Lab Results",
+      isStoolDialogOpen,
+    );
     const adultPatientsQ = useAdultPatientsQuery({
       page: 1,
       limit: 500,
@@ -290,6 +296,7 @@ export function StoolLabsModule({ activeLabSection }: StoolLabsModuleProps) {
         } finally {
             setIsSubmitting(false);
         }
+        markStoolSubmitted();
         setIsStoolDialogOpen(false);
         setEditingTestId(null);
         setStoolPatientId("");

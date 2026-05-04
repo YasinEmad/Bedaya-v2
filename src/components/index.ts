@@ -17,6 +17,7 @@ export * from './PediatricsModule';
 export * from './PharmacyModule';
 export { Sidebar as AppSidebar } from './Sidebar';
 export * from './StoolLabsModule';
+export * from './TelemetryModule';
 export * from './TopBar';
 export * from './UrineLabsModule';
 export * from './UsersModule';
