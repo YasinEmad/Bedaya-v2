@@ -5,6 +5,7 @@ import { createAuditRouter } from '../../modules/audit/index.js';
 import { createAuthRouter } from '../../modules/auth/index.js';
 import { createClinicsRouter } from '../../modules/clinics/index.js';
 import { createCommonRouter } from '../../modules/common/index.js';
+import { createExportsRouter } from '../../modules/exports/index.js';
 import { createLabsRouter } from '../../modules/labs/index.js';
 import { createPatientsRouter } from '../../modules/patients/index.js';
 import { createPharmacyRouter } from '../../modules/pharmacy/index.js';
@@ -31,6 +32,7 @@ export function createV1Router() {
   router.use(createClinicsRouter());
   router.use(createReportRouter());
   router.use(createTelemetryRouter());
+  router.use(createExportsRouter());
 
   return router;
 }

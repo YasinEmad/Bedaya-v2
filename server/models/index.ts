@@ -12,6 +12,7 @@ import { initClinicVisit } from './ClinicVisit.js';
 import { initAuditLog } from './AuditLog.js';
 import { initCommonItem } from './CommonItem.js';
 import { initFormTelemetry } from './FormTelemetry.js';
+import { initExportPreset } from './ExportPreset.js';
 
 export function initModels(sequelize: Sequelize) {
   initUser(sequelize);
@@ -27,6 +28,7 @@ export function initModels(sequelize: Sequelize) {
   initAuditLog(sequelize);
   initCommonItem(sequelize);
   initFormTelemetry(sequelize);
+  initExportPreset(sequelize);
 }
 
 export { User, type UserDoc } from './User.js';
@@ -42,3 +44,4 @@ export { ClinicVisit } from './ClinicVisit.js';
 export { AuditLog } from './AuditLog.js';
 export { CommonItem } from './CommonItem.js';
 export { FormTelemetry, type FormTelemetryOutcome } from './FormTelemetry.js';
+export { ExportPreset } from './ExportPreset.js';

@@ -308,3 +308,141 @@ export type CreateMedicineData = {
   name: string;
   kinds: CreateKindData[];
 };
+
+/* ----------------------------- Export builder ----------------------------- */
+
+export type ExportEntityKey =
+  | "adult_patients"
+  | "pediatric_patients"
+  | "clinic_visits"
+  | "lab_tests"
+  | "dispensing"
+  | "medicines"
+  | "kinds"
+  | "stock_movements"
+  | "audit_logs"
+  | "form_telemetry"
+  | "users";
+
+export type ExportFieldType = "string" | "number" | "boolean" | "date" | "array" | "auto";
+
+export type ExportFieldDescriptor = {
+  path: string;
+  label: string;
+  type: ExportFieldType;
+  group?: string;
+  enum?: string[];
+};
+
+export type ExportRelationshipDescriptor = {
+  key: string;
+  label: string;
+  to: ExportEntityKey;
+  from: string;
+  toField: string;
+  alsoMatchPatientCode?: boolean;
+};
+
+export type ExportEntityDescriptor = {
+  key: ExportEntityKey;
+  label: string;
+  defaultDateField: string;
+  fields: ExportFieldDescriptor[];
+  relationships: ExportRelationshipDescriptor[];
+  /** Paths discovered dynamically by sampling JSONB rows. */
+  discoveredPaths: string[];
+};
+
+export type ExportSchemaCatalog = {
+  entities: ExportEntityDescriptor[];
+};
+
+export type ExportFilterOp =
+  | "equals"
+  | "notEquals"
+  | "contains"
+  | "notContains"
+  | "startsWith"
+  | "endsWith"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "between"
+  | "in"
+  | "notIn"
+  | "isEmpty"
+  | "isNotEmpty"
+  | "isTrue"
+  | "isFalse"
+  | "dateOn"
+  | "dateBefore"
+  | "dateAfter"
+  | "dateBetween";
+
+export type ExportFilterRule = {
+  kind: "rule";
+  /** "primary" or a join key registered on the primary entity. */
+  source: string;
+  path: string;
+  op: ExportFilterOp;
+  value?: unknown;
+  values?: unknown[];
+};
+
+export type ExportFilterGroup = {
+  kind: "group";
+  logic: "AND" | "OR";
+  rules: Array<ExportFilterRule | ExportFilterGroup>;
+};
+
+export type ExportColumn = {
+  source: string;
+  path: string;
+  label: string;
+};
+
+export type ExportSort = {
+  source: string;
+  path: string;
+  direction: "asc" | "desc";
+};
+
+export type ExportRange =
+  | { mode: "all" }
+  | { mode: "today" }
+  | { mode: "custom"; from?: string | null; to?: string | null }
+  | { mode: "convoyDay"; day: number }
+  | { mode: "convoyDays"; days: number[] };
+
+export type ExportDefinition = {
+  primaryEntity: ExportEntityKey;
+  joins?: Array<{ relationship: string; alias?: string }>;
+  columns?: ExportColumn[];
+  filters?: ExportFilterGroup;
+  range?: ExportRange;
+  rangeField?: string;
+  sort?: ExportSort[];
+  limit?: number;
+};
+
+export type ExportPreset = {
+  id: string;
+  name: string;
+  description: string | null;
+  definition: ExportDefinition;
+  createdBy: string | null;
+  createdByName: string | null;
+  updatedBy: string | null;
+  updatedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ExportPreviewResult = {
+  columns: ExportColumn[];
+  rows: Array<Record<string, unknown>>;
+  total: number;
+  rangeApplied: Array<{ from: string; to: string }> | null;
+  rangeField: string;
+};

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { FileOutput, Loader2, PanelTop } from "lucide-react";
@@ -9,6 +9,10 @@ import { apiFetchJson } from "../lib/api";
 import { useAuthSession } from "../lib/auth";
 import { queryKeys, useReportConfigQuery, useReportSummaryQuery } from "../lib/queries";
 import type { ReportClinicSectionKey, ReportLabSectionKey } from "../lib/types/domain";
+
+const ExportBuilder = lazy(() =>
+  import("./ExportBuilder").then((m) => ({ default: m.ExportBuilder })),
+);
 
 type DayFilter = "all" | "today" | "day-1" | "day-2" | "day-3" | "day-4" | "day-5" | "day-6" | "day-7";
 
@@ -210,6 +214,7 @@ export function ReportModule() {
     "family-medicine": "",
   });
   const [pharmacySearch, setPharmacySearch] = useState("");
+  const [exportOpen, setExportOpen] = useState(false);
 
   const configQuery = useReportConfigQuery();
   useEffect(() => {
@@ -297,12 +302,23 @@ export function ReportModule() {
           Panel
         </Button>
         {user?.isAdmin ? (
-          <Button variant="outline" className="gap-2" disabled title="Export will be enabled later">
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={() => setExportOpen(true)}
+            title="Open the custom export builder"
+          >
             <FileOutput className="w-4 h-4" />
             Export
           </Button>
         ) : null}
       </div>
+
+      {user?.isAdmin && exportOpen ? (
+        <Suspense fallback={null}>
+          <ExportBuilder open={exportOpen} onOpenChange={setExportOpen} />
+        </Suspense>
+      ) : null}
 
       <div className="text-center">
         <h1 className="text-4xl font-bold text-primary">Bedaya Medical Convoy</h1>

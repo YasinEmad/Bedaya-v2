@@ -9,6 +9,8 @@ import type {
   ClinicType,
   ClinicVisit,
   DispensingRecord,
+  ExportPreset,
+  ExportSchemaCatalog,
   LabStatistics,
   LabTest,
   Medicine,
@@ -187,6 +189,11 @@ export const queryKeys = {
     config: ["report", "config"] as const,
     summary: (params: { from: string | null; to: string | null }) =>
       ["report", "summary", params] as const,
+  },
+  exports: {
+    all: ["exports"] as const,
+    schema: ["exports", "schema"] as const,
+    presets: ["exports", "presets"] as const,
   },
 };
 
@@ -528,6 +535,23 @@ export function useReportSummaryQuery(params: { from: string | null; to: string 
       fetchJson<ApiDataResponse<ReportSummary>>(
         `/api/v1/report/summary?from=${encodeURIComponent(params.from || "")}&to=${encodeURIComponent(params.to || "")}`,
       ),
+  });
+}
+
+export function useExportSchemaQuery(opts?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.exports.schema,
+    enabled: opts?.enabled ?? true,
+    staleTime: 60_000,
+    queryFn: () => fetchJson<ApiDataResponse<ExportSchemaCatalog>>(`/api/v1/exports/schema`),
+  });
+}
+
+export function useExportPresetsQuery(opts?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.exports.presets,
+    enabled: opts?.enabled ?? true,
+    queryFn: () => fetchJson<ApiDataResponse<ExportPreset[]>>(`/api/v1/exports/presets`),
   });
 }
 
