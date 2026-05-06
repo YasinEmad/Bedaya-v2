@@ -21,7 +21,7 @@ import {
   DrawerDescription,
   DrawerFooter,
 } from "@ui/drawer";
-import { Search, Plus, X, Pencil, Trash2, ChevronDown } from "lucide-react";
+import { Search, Plus, X, Pencil, Trash2, ChevronDown, AlertTriangle } from "lucide-react";
 import { PatientSelectCombobox } from "@ui/patient-select-combobox";
 import { MedicineSelectCombobox } from "@ui/medicine-select-combobox";
 import {
@@ -93,21 +93,33 @@ function isListedForDispensing(m: Medicine): boolean {
   return bc.length > 0 && !bc.startsWith(PENDING_MEDICINE_BARCODE_PREFIX);
 }
 
+/** A kind has an "active" threshold when warningThreshold is a positive number. -1/null/undefined disables monitoring. */
+function isKindThresholdActive(
+  kind: { warningThreshold?: number | null } | undefined | null,
+): boolean {
+  if (!kind) return false;
+  const t = kind.warningThreshold;
+  return typeof t === "number" && t > 0;
+}
+
 function formatKindOptionLabel(kind: {
   kindName: string;
   medicineType: string;
   expirationDate?: string;
   quantity?: number;
+  warningThreshold?: number | null;
   pillsPerStrip?: number;
   stripsPerBox?: number;
   sachetsPerBox?: number;
 }) {
   const expiry = kind.expirationDate ? `Exp: ${kind.expirationDate}` : "Exp: —";
+  const unit = baseUnitLabel(kind.medicineType as "Pills" | "Effervescent" | "Syrup");
   const stockText =
-    typeof kind.quantity === "number"
-      ? ` • Stock: ${kind.quantity} ${baseUnitLabel(kind.medicineType as "Pills" | "Effervescent" | "Syrup")}`
-      : "";
-  return `${kind.kindName} • ${kind.medicineType} • ${expiry}${stockText}`;
+    typeof kind.quantity === "number" ? ` • Stock: ${kind.quantity} ${unit}` : "";
+  const thresholdText = isKindThresholdActive(kind)
+    ? ` • Threshold: ${kind.warningThreshold} ${unit}`
+    : "";
+  return `${kind.kindName} • ${kind.medicineType} • ${expiry}${stockText}${thresholdText}`;
 }
 
 function tierLabelForDisplay(tier: string, amount: number): string {
@@ -262,6 +274,7 @@ function DispensingKindField({
         medicineType: kind.medicineType,
         expirationDate: kind.expirationDate,
         quantity: kind.quantity,
+        warningThreshold: kind.warningThreshold,
         pillsPerStrip: kind.pillsPerStrip,
         stripsPerBox: kind.stripsPerBox,
         sachetsPerBox: kind.sachetsPerBox,
@@ -294,35 +307,51 @@ function DispensingKindField({
       </div>
       {listOpen && kinds.length > 0 && (
         <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-          {filteredKinds.map((kind) => (
-              <div
-                key={kind._id}
-                className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onMedicineChange(index, {
-                    kindId: kind._id,
-                    kindNameInput: formatKindOptionLabel(kind),
-                    showKindSuggestions: false,
-                    quantityParts: [{ dispenseTier: defaultDispenseTier(kind.medicineType), tierAmount: "" }],
-                    remainingQuantityParts: [],
-                  });
-                }}
-              >
-                <div className="flex justify-between items-center">
-                  <div>
-                    <span className="font-medium text-slate-900 dark:text-slate-100">{kind.kindName}</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {kind.medicineType} • Exp: {kind.expirationDate || "—"}
-                    </p>
+          {filteredKinds.map((kind) => {
+              const thresholdActive = isKindThresholdActive(kind);
+              const thresholdBreached =
+                thresholdActive && kind.quantity <= (kind.warningThreshold as number);
+              return (
+                <div
+                  key={kind._id}
+                  className="p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-50 dark:border-slate-800 last:border-0"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onMedicineChange(index, {
+                      kindId: kind._id,
+                      kindNameInput: formatKindOptionLabel(kind),
+                      showKindSuggestions: false,
+                      quantityParts: [{ dispenseTier: defaultDispenseTier(kind.medicineType), tierAmount: "" }],
+                      remainingQuantityParts: [],
+                    });
+                  }}
+                >
+                  <div className="flex justify-between items-start gap-3">
+                    <div className="min-w-0">
+                      <span className="font-medium text-slate-900 dark:text-slate-100">{kind.kindName}</span>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {kind.medicineType} • Exp: {kind.expirationDate || "—"}
+                        {thresholdActive
+                          ? ` • Threshold: ${kind.warningThreshold} ${baseUnitLabel(kind.medicineType)}`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <Badge variant="secondary">
+                        Stock: {kind.quantity} {baseUnitLabel(kind.medicineType)}
+                      </Badge>
+                      {thresholdBreached && (
+                        <Badge variant="destructive" className="gap-1 text-[10px]">
+                          <AlertTriangle className="w-3 h-3" />
+                          Threshold breached
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                  <Badge variant="secondary">
-                    Stock: {kind.quantity} {baseUnitLabel(kind.medicineType)}
-                  </Badge>
                 </div>
-              </div>
-            ))}
+              );
+            })}
         </div>
       )}
     </div>
@@ -1358,6 +1387,51 @@ export function DispensingControl() {
                                   ) : (
                                     <span className="text-slate-400">Select kind and amount</span>
                                   )}
+                                  {kind && isKindThresholdActive(kind) && (() => {
+                                    const threshold = kind.warningThreshold as number;
+                                    const unit = baseUnitLabel(kind.medicineType);
+                                    const dispensedNow = totalPreview.ok ? totalPreview.total : 0;
+                                    const projected = kind.quantity - dispensedNow;
+                                    const currentlyBreached = kind.quantity <= threshold;
+                                    const willBreach = !currentlyBreached && projected <= threshold;
+                                    if (currentlyBreached) {
+                                      return (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <Badge variant="destructive" className="gap-1">
+                                            <AlertTriangle className="w-3 h-3" />
+                                            Threshold breached
+                                          </Badge>
+                                          <span className="text-xs text-red-700 dark:text-red-400">
+                                            Stock {kind.quantity} {unit} ≤ threshold {threshold} {unit}
+                                            {dispensedNow > 0
+                                              ? ` · after dispense: ${projected} ${unit}`
+                                              : ""}
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+                                    if (willBreach) {
+                                      return (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <Badge variant="orange" className="gap-1">
+                                            <AlertTriangle className="w-3 h-3" />
+                                            Will breach threshold
+                                          </Badge>
+                                          <span className="text-xs text-amber-700 dark:text-amber-400">
+                                            After dispense: {projected} {unit} ≤ threshold {threshold} {unit}
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+                                    return (
+                                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                                        Threshold: {threshold} {unit}
+                                        {dispensedNow > 0
+                                          ? ` · stock after dispense: ${projected} ${unit}`
+                                          : ""}
+                                      </span>
+                                    );
+                                  })()}
                                 </div>
                               </div>
                             );

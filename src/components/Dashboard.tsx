@@ -178,17 +178,17 @@ export function Dashboard() {
           return (
             <Card
               key={index}
-              className="group border-slate-100 shadow-sm bg-white overflow-hidden hover:shadow-md transition-all duration-200"
+              className="group gap-1 border-slate-100 shadow-sm bg-white overflow-hidden hover:shadow-md transition-all duration-200"
             >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 px-4 pt-3 pb-1">
                 <CardTitle className="text-sm font-medium text-slate-500 group-hover:!text-primary transition-colors">
                   {stat.title}
                 </CardTitle>
-                <div className="p-2.5 rounded-xl bg-transparent text-primary dark:text-emerald-400">
+                <div className="p-1 rounded-lg bg-transparent text-primary dark:text-emerald-400">
                   <Icon className="w-4 h-4" />
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="px-4 pb-3">
                 <div className="text-3xl font-bold tracking-tight text-slate-900">{stat.value}</div>
               </CardContent>
             </Card>
@@ -233,23 +233,23 @@ export function Dashboard() {
                 No threshold breaches right now.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[11rem]">
                 <table className="w-full text-sm">
-                  <thead className="bg-amber-50 border-b border-amber-100 dark:bg-amber-950/60 dark:border-amber-800/60">
+                  <thead className="bg-amber-50 border-b border-amber-100 dark:bg-amber-950 dark:border-amber-800/60">
                     <tr>
-                      <th className="text-left px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      <th className="sticky top-0 z-10 text-left px-4 py-2.5 font-semibold text-slate-700 bg-amber-50 dark:text-amber-100 dark:bg-amber-950">
                         Medicine
                       </th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      <th className="sticky top-0 z-10 text-left px-4 py-2.5 font-semibold text-slate-700 bg-amber-50 dark:text-amber-100 dark:bg-amber-950">
                         Kind
                       </th>
-                      <th className="text-right px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      <th className="sticky top-0 z-10 text-right px-4 py-2.5 font-semibold text-slate-700 bg-amber-50 dark:text-amber-100 dark:bg-amber-950">
                         Quantity
                       </th>
-                      <th className="text-right px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      <th className="sticky top-0 z-10 text-right px-4 py-2.5 font-semibold text-slate-700 bg-amber-50 dark:text-amber-100 dark:bg-amber-950">
                         Threshold
                       </th>
-                      <th className="text-right px-4 py-2.5 font-semibold text-slate-700 dark:text-amber-100">
+                      <th className="sticky top-0 z-10 text-right px-4 py-2.5 font-semibold text-slate-700 bg-amber-50 dark:text-amber-100 dark:bg-amber-950">
                         Shortage
                       </th>
                     </tr>
@@ -314,7 +314,7 @@ export function Dashboard() {
                 No unlisted medicines right now.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[11rem]">
                 <table className="w-full text-sm">
                   <thead className="bg-red-50 border-b border-red-100 dark:bg-red-950 dark:border-red-900/60">
                     <tr>
@@ -363,22 +363,22 @@ export function Dashboard() {
             return (
               <Card
                 key={index}
-                className="shadow-sm border-slate-100 hover:border-slate-200 hover:shadow-md transition-all duration-200 group"
+                className="gap-2 shadow-sm border-slate-100 hover:border-slate-200 hover:shadow-md transition-all duration-200 group"
               >
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 px-4 pt-3 pb-1">
                   <CardTitle className="text-sm font-medium text-slate-700 group-hover:!text-primary transition-colors">
                     {clinic.title}
                   </CardTitle>
-                  <div className="p-2 rounded-lg bg-green-50 text-primary group-hover:bg-primary group-hover:text-white dark:bg-transparent dark:text-emerald-400 dark:group-hover:bg-transparent dark:group-hover:text-emerald-300 transition-colors">
+                  <div className="p-1.5 rounded-lg bg-green-50 text-primary group-hover:bg-primary group-hover:text-white dark:bg-transparent dark:text-emerald-400 dark:group-hover:bg-transparent dark:group-hover:text-emerald-300 transition-colors">
                     <Icon className="w-4 h-4" />
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="px-4 pb-3 space-y-2">
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-3xl font-bold text-slate-900">{clinic.done}</span>
                     <span className="text-slate-400 text-sm font-medium">/ {clinic.total}</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
@@ -411,22 +411,22 @@ export function Dashboard() {
             return (
               <Card
                 key={index}
-                className="shadow-sm border-slate-100 hover:border-slate-200 hover:shadow-md transition-all duration-200 group"
+                className="gap-2 shadow-sm border-slate-100 hover:border-slate-200 hover:shadow-md transition-all duration-200 group"
               >
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 px-4 pt-3 pb-1">
                   <CardTitle className="text-sm font-medium text-slate-700 group-hover:!text-primary transition-colors">
                     {lab.title}
                   </CardTitle>
-                  <div className="p-2 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:bg-transparent dark:text-blue-400 dark:group-hover:bg-transparent dark:group-hover:text-blue-300 transition-colors">
+                  <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:bg-transparent dark:text-blue-400 dark:group-hover:bg-transparent dark:group-hover:text-blue-300 transition-colors">
                     <Icon className="w-4 h-4" />
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="px-4 pb-3 space-y-2">
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-3xl font-bold text-slate-900">{lab.done}</span>
                     <span className="text-slate-400 text-sm font-medium">/ {lab.total}</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-blue-600 rounded-full transition-all duration-500 ease-out"
