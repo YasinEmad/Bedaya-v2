@@ -568,6 +568,7 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
           },
         );
       } else {
+        const outcome = data.visitOutcome ?? "completed";
         await runWithToast(
           () =>
             createClinicVisitApi({
@@ -578,12 +579,15 @@ export function ClinicsModule({ activeClinic }: ClinicsModuleProps) {
               diagnosis: data.selectedDiagnoses,
               treatment: data.selectedTreatments,
               doctorName: "—",
-              status: "completed",
+              status: outcome === "check-again" ? "check-again" : "completed",
               visitDate: new Date().toISOString(),
             }),
           {
             loading: "Recording clinic visit...",
-            success: `Visit recorded — ${data.patientName}`,
+            success:
+              outcome === "check-again"
+                ? `Saved — ${data.patientName} marked check again (labs / return)`
+                : `Visit recorded — ${data.patientName}`,
             error: "Failed to save visit",
           },
         );

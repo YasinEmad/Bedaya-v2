@@ -16,6 +16,4 @@ Keep each rule short and direct.
 
 ## Instructions
 
-- Add your instructions here.
-- Example: Prefer `ApplyPatch` for single-file edits.
-- Example: Always run tests for changed modules before finalizing.
+- Always ask a clarifying question whenever any part of the request, requirements, or context is unclear or ambiguous before making changes or assumptions.

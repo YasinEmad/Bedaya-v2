@@ -43,10 +43,222 @@ import {
   baseUnitLabel,
   defaultDispenseTier,
   dispenseTierOptions,
+  formatBaseQuantityWithModules,
+  isDispenseTierValid,
+  parseTierAmountInput,
   stockQuantityShortLabel,
   toBaseQuantity,
 } from "../lib/pharmacyUnits";
+import type { KindLike } from "../lib/pharmacyUnits";
 import type { CreateKindData, CreateMedicineData, Kind, Medicine, MedicineType } from "../lib/types/domain";
+
+type KindQuantityPart = {
+  dispenseTier: string;
+  tierAmount: string;
+};
+
+function defaultKindQuantityParts(type: MedicineType): KindQuantityPart[] {
+  return [{ dispenseTier: defaultDispenseTier(type), tierAmount: "" }];
+}
+
+function sumKindQuantityParts(
+  kindLike: KindLike,
+  parts: KindQuantityPart[],
+):
+  | { ok: true; base: number; hasInput: boolean }
+  | { ok: false; error: string } {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    return { ok: false, error: "Add at least one quantity line" };
+  }
+  let total = 0;
+  let hasInput = false;
+  for (const part of parts) {
+    const tier = isDispenseTierValid(kindLike.medicineType, part.dispenseTier)
+      ? part.dispenseTier
+      : defaultDispenseTier(kindLike.medicineType);
+    const raw = parseTierAmountInput(part.tierAmount);
+    if (raw === null) {
+      if (part.tierAmount.trim() === "") continue;
+      return { ok: false, error: "Quantity amounts must be non-negative integers" };
+    }
+    if (raw > 0) hasInput = true;
+    const conv = toBaseQuantity(kindLike, tier, raw);
+    if (!conv.ok) return conv;
+    total += conv.base;
+  }
+  return { ok: true, base: total, hasInput };
+}
+
+function KindQuantityBuilder({
+  medicineType,
+  pillsPerStrip,
+  stripsPerBox,
+  sachetsPerBox,
+  parts,
+  onPartsChange,
+  disabled,
+  idPrefix,
+}: {
+  medicineType: MedicineType;
+  pillsPerStrip?: number;
+  stripsPerBox?: number;
+  sachetsPerBox?: number;
+  parts: KindQuantityPart[];
+  onPartsChange: (next: KindQuantityPart[]) => void;
+  disabled?: boolean;
+  idPrefix: string;
+}) {
+  const kindLike: KindLike = {
+    medicineType,
+    pillsPerStrip,
+    stripsPerBox,
+    sachetsPerBox,
+  };
+  const tierOptions = dispenseTierOptions(medicineType);
+
+  const updatePart = (idx: number, updates: Partial<KindQuantityPart>) =>
+    onPartsChange(
+      parts.map((p, i) => (i === idx ? { ...p, ...updates } : p)),
+    );
+  const removePart = (idx: number) => {
+    if (parts.length <= 1) return;
+    onPartsChange(parts.filter((_, i) => i !== idx));
+  };
+  const addPart = () =>
+    onPartsChange([
+      ...parts,
+      { dispenseTier: defaultDispenseTier(medicineType), tierAmount: "" },
+    ]);
+
+  const partPreviews = parts.map((part) => {
+    const tier = isDispenseTierValid(medicineType, part.dispenseTier)
+      ? part.dispenseTier
+      : defaultDispenseTier(medicineType);
+    const rawAmt = parseTierAmountInput(part.tierAmount);
+    const amt = rawAmt ?? 0;
+    const conv = toBaseQuantity(kindLike, tier, amt);
+    return { tier, amt, conv, hasValue: rawAmt !== null && rawAmt > 0 };
+  });
+
+  const totalPreview = partPreviews.reduce<{
+    ok: boolean;
+    total: number;
+    error?: string;
+  }>(
+    (acc, p) => {
+      if (!acc.ok) return acc;
+      if (!p.conv.ok) return { ok: false, total: 0, error: p.conv.error };
+      return { ok: true, total: acc.total + p.conv.base };
+    },
+    { ok: true, total: 0 },
+  );
+  const anyHasValue = partPreviews.some((p) => p.hasValue);
+
+  return (
+    <div className="space-y-3">
+      <Label className="block">Initial stock</Label>
+      <div className="space-y-2">
+        {parts.map((part, idx) => {
+          const preview = partPreviews[idx];
+          return (
+            <div
+              key={idx}
+              className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end"
+            >
+              <div className="flex flex-col">
+                <Label
+                  htmlFor={`${idPrefix}-unit-${idx}`}
+                  className="text-xs text-slate-500 mb-1"
+                >
+                  Unit
+                </Label>
+                <Select
+                  value={preview.tier}
+                  onValueChange={(v) =>
+                    updatePart(idx, { dispenseTier: v })
+                  }
+                  disabled={disabled}
+                >
+                  <SelectTrigger id={`${idPrefix}-unit-${idx}`} className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tierOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col">
+                <Label
+                  htmlFor={`${idPrefix}-amount-${idx}`}
+                  className="text-xs text-slate-500 mb-1"
+                >
+                  Amount
+                </Label>
+                <Input
+                  id={`${idPrefix}-amount-${idx}`}
+                  type="text"
+                  inputMode="numeric"
+                  value={part.tierAmount}
+                  onChange={(e) =>
+                    updatePart(idx, { tierAmount: e.target.value })
+                  }
+                  placeholder="0"
+                  disabled={disabled}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 text-red-500"
+                onClick={() => removePart(idx)}
+                disabled={disabled || parts.length <= 1}
+                aria-label="Remove quantity line"
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full h-9"
+        onClick={addPart}
+        disabled={disabled}
+      >
+        <Plus className="w-4 h-4 mr-2" />
+        Add quantity line
+      </Button>
+      <div className="text-xs text-slate-600 dark:text-slate-400">
+        {totalPreview.ok ? (
+          anyHasValue ? (
+            <span>
+              Total:{" "}
+              <span className="font-medium text-slate-900 dark:text-slate-100">
+                {formatBaseQuantityWithModules(kindLike, totalPreview.total)}
+              </span>{" "}
+              ({totalPreview.total} {baseUnitLabel(medicineType)})
+            </span>
+          ) : (
+            <span className="text-slate-400">
+              Enter at least one amount above
+            </span>
+          )
+        ) : (
+          <span className="text-amber-600 dark:text-amber-500">
+            {totalPreview.error}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 const REQUEST_BARCODE_PREFIX = "PENDING-";
 
@@ -196,6 +408,35 @@ export function InventoryControl() {
     warningThreshold: undefined,
     freeSample: false,
   });
+  const [kindQuantityParts, setKindQuantityParts] = useState<KindQuantityPart[]>(
+    defaultKindQuantityParts("Pills"),
+  );
+
+  const handleKindMedicineTypeChange = (next: MedicineType) => {
+    setKindForm((prev) => ({
+      ...prev,
+      medicineType: next,
+      quantity: 0,
+      ...(next === "Pills"
+        ? { sachetsPerBox: undefined }
+        : next === "Effervescent"
+          ? { pillsPerStrip: undefined, stripsPerBox: undefined }
+          : { pillsPerStrip: undefined, stripsPerBox: undefined, sachetsPerBox: undefined }),
+    }));
+    setKindQuantityParts(defaultKindQuantityParts(next));
+  };
+
+  const resetKindForm = () => {
+    setKindForm({
+      kindName: "",
+      medicineType: "Pills",
+      expirationDate: "",
+      quantity: 0,
+      warningThreshold: undefined,
+      freeSample: false,
+    });
+    setKindQuantityParts(defaultKindQuantityParts("Pills"));
+  };
 
   useEffect(() => {
     if (!isAddKindOpen) return;
@@ -243,6 +484,7 @@ export function InventoryControl() {
         name: "",
         kinds: [],
       });
+      resetKindForm();
       invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
@@ -270,11 +512,7 @@ export function InventoryControl() {
         return;
       }
     }
-    if ((kindForm.quantity ?? 0) <= 0) {
-      toast.error("Quantity must be greater than 0");
-      return;
-    }
-    // Validate type-specific fields
+    // Validate type-specific module fields up-front so quantity conversions can succeed
     if (kindForm.medicineType === "Pills") {
       if (!kindForm.pillsPerStrip || !kindForm.stripsPerBox) {
         toast.error("Pills require pillsPerStrip and stripsPerBox");
@@ -287,18 +525,42 @@ export function InventoryControl() {
       }
     }
 
+    let baseQuantity: number;
+    if (kindForm.medicineType === "Syrup") {
+      baseQuantity = Number(kindForm.quantity ?? 0);
+      if (!Number.isFinite(baseQuantity) || baseQuantity <= 0) {
+        toast.error("Quantity must be greater than 0");
+        return;
+      }
+    } else {
+      const summed = sumKindQuantityParts(
+        {
+          medicineType: kindForm.medicineType,
+          pillsPerStrip: kindForm.pillsPerStrip,
+          stripsPerBox: kindForm.stripsPerBox,
+          sachetsPerBox: kindForm.sachetsPerBox,
+        },
+        kindQuantityParts,
+      );
+      if (!summed.ok) {
+        toast.error(summed.error);
+        return;
+      }
+      if (summed.base <= 0) {
+        toast.error("Quantity must be greater than 0");
+        return;
+      }
+      baseQuantity = summed.base;
+    }
+
     setMedicineForm({
       ...medicineForm,
-      kinds: [...medicineForm.kinds, { ...kindForm }],
+      kinds: [
+        ...medicineForm.kinds,
+        { ...kindForm, quantity: baseQuantity },
+      ],
     });
-    setKindForm({
-      kindName: "",
-      medicineType: "Pills",
-      expirationDate: "",
-      quantity: 0,
-      warningThreshold: undefined,
-      freeSample: false,
-    });
+    resetKindForm();
     toast.success("Kind added to form");
   };
 
@@ -345,10 +607,38 @@ export function InventoryControl() {
       }
     }
 
+    let baseQuantity: number;
+    if (kindForm.medicineType === "Syrup") {
+      baseQuantity = Number(kindForm.quantity ?? 0);
+      if (!Number.isFinite(baseQuantity) || baseQuantity <= 0) {
+        toast.error("Quantity must be greater than 0");
+        return;
+      }
+    } else {
+      const summed = sumKindQuantityParts(
+        {
+          medicineType: kindForm.medicineType,
+          pillsPerStrip: kindForm.pillsPerStrip,
+          stripsPerBox: kindForm.stripsPerBox,
+          sachetsPerBox: kindForm.sachetsPerBox,
+        },
+        kindQuantityParts,
+      );
+      if (!summed.ok) {
+        toast.error(summed.error);
+        return;
+      }
+      if (summed.base <= 0) {
+        toast.error("Quantity must be greater than 0");
+        return;
+      }
+      baseQuantity = summed.base;
+    }
+
     setIsMutating(true);
     try {
       await runWithToast(
-        () => addKindApi(selectedMedicineForKind, kindForm),
+        () => addKindApi(selectedMedicineForKind, { ...kindForm, quantity: baseQuantity }),
         {
           loading: "Adding kind...",
           success: "Kind added to medicine",
@@ -358,14 +648,7 @@ export function InventoryControl() {
       markAddKindSubmitted();
       setIsAddKindOpen(false);
       setSelectedMedicineForKind(null);
-      setKindForm({
-        kindName: "",
-        medicineType: "Pills",
-        expirationDate: "",
-        quantity: 0,
-        warningThreshold: undefined,
-        freeSample: false,
-      });
+      resetKindForm();
       invalidatePharmacyMedicines();
     } catch {
       // toast handled by helper
@@ -833,7 +1116,7 @@ export function InventoryControl() {
                             <Select
                               value={kindForm.medicineType}
                               onValueChange={(v) =>
-                                setKindForm({ ...kindForm, medicineType: v as MedicineType })
+                                handleKindMedicineTypeChange(v as MedicineType)
                               }
                             >
                               <SelectTrigger>
@@ -847,7 +1130,46 @@ export function InventoryControl() {
                             </Select>
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+
+                        {kindForm.medicineType === "Pills" && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="mb-2 block">Pills per Strip</Label>
+                              <Input
+                                type="number"
+                                value={kindForm.pillsPerStrip || ""}
+                                onChange={(e) =>
+                                  setKindForm({ ...kindForm, pillsPerStrip: Number(e.target.value) || undefined })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <Label className="mb-2 block">Strips per Box</Label>
+                              <Input
+                                type="number"
+                                value={kindForm.stripsPerBox || ""}
+                                onChange={(e) =>
+                                  setKindForm({ ...kindForm, stripsPerBox: Number(e.target.value) || undefined })
+                                }
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {kindForm.medicineType === "Effervescent" && (
+                          <div>
+                            <Label className="mb-2 block">Sachets per Box</Label>
+                            <Input
+                              type="number"
+                              value={kindForm.sachetsPerBox || ""}
+                              onChange={(e) =>
+                                setKindForm({ ...kindForm, sachetsPerBox: Number(e.target.value) || undefined })
+                              }
+                            />
+                          </div>
+                        )}
+
+                        {kindForm.medicineType === "Syrup" ? (
                           <div>
                             <Label className="mb-2 block">
                               {stockQuantityShortLabel(kindForm.medicineType)}
@@ -860,7 +1182,18 @@ export function InventoryControl() {
                               }
                             />
                           </div>
-                        </div>
+                        ) : (
+                          <KindQuantityBuilder
+                            medicineType={kindForm.medicineType}
+                            pillsPerStrip={kindForm.pillsPerStrip}
+                            stripsPerBox={kindForm.stripsPerBox}
+                            sachetsPerBox={kindForm.sachetsPerBox}
+                            parts={kindQuantityParts}
+                            onPartsChange={setKindQuantityParts}
+                            disabled={isMutating}
+                            idPrefix="add-medicine-kind-qty"
+                          />
+                        )}
                         <div>
                           <Label className="mb-2 block">Expiration date</Label>
                           <DatePickerInput
@@ -915,44 +1248,6 @@ export function InventoryControl() {
                             Free sample
                           </Label>
                         </div>
-
-                        {kindForm.medicineType === "Pills" && (
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <Label className="mb-2 block">Pills per Strip</Label>
-                              <Input
-                                type="number"
-                                value={kindForm.pillsPerStrip || ""}
-                                onChange={(e) =>
-                                  setKindForm({ ...kindForm, pillsPerStrip: Number(e.target.value) || undefined })
-                                }
-                              />
-                            </div>
-                            <div>
-                              <Label className="mb-2 block">Strips per Box</Label>
-                              <Input
-                                type="number"
-                                value={kindForm.stripsPerBox || ""}
-                                onChange={(e) =>
-                                  setKindForm({ ...kindForm, stripsPerBox: Number(e.target.value) || undefined })
-                                }
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {kindForm.medicineType === "Effervescent" && (
-                          <div>
-                            <Label className="mb-2 block">Sachets per Box</Label>
-                            <Input
-                              type="number"
-                              value={kindForm.sachetsPerBox || ""}
-                              onChange={(e) =>
-                                setKindForm({ ...kindForm, sachetsPerBox: Number(e.target.value) || undefined })
-                              }
-                            />
-                          </div>
-                        )}
 
                         <Button
                           type="button"
@@ -1077,7 +1372,7 @@ export function InventoryControl() {
                         <Select
                           value={kindForm.medicineType}
                           onValueChange={(v) =>
-                            setKindForm({ ...kindForm, medicineType: v as MedicineType })
+                            handleKindMedicineTypeChange(v as MedicineType)
                           }
                         >
                           <SelectTrigger>
@@ -1091,18 +1386,70 @@ export function InventoryControl() {
                         </Select>
                       </div>
                     </div>
-                    <div>
-                      <Label className="mb-2 block">
-                        {stockQuantityShortLabel(kindForm.medicineType)}
-                      </Label>
-                      <Input
-                        type="number"
-                        value={kindForm.quantity}
-                        onChange={(e) =>
-                          setKindForm({ ...kindForm, quantity: Number(e.target.value) })
-                        }
+
+                    {kindForm.medicineType === "Pills" && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="mb-2 block">Pills per Strip</Label>
+                          <Input
+                            type="number"
+                            value={kindForm.pillsPerStrip || ""}
+                            onChange={(e) =>
+                              setKindForm({ ...kindForm, pillsPerStrip: Number(e.target.value) || undefined })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-2 block">Strips per Box</Label>
+                          <Input
+                            type="number"
+                            value={kindForm.stripsPerBox || ""}
+                            onChange={(e) =>
+                              setKindForm({ ...kindForm, stripsPerBox: Number(e.target.value) || undefined })
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {kindForm.medicineType === "Effervescent" && (
+                      <div>
+                        <Label className="mb-2 block">Sachets per Box</Label>
+                        <Input
+                          type="number"
+                          value={kindForm.sachetsPerBox || ""}
+                          onChange={(e) =>
+                            setKindForm({ ...kindForm, sachetsPerBox: Number(e.target.value) || undefined })
+                          }
+                        />
+                      </div>
+                    )}
+
+                    {kindForm.medicineType === "Syrup" ? (
+                      <div>
+                        <Label className="mb-2 block">
+                          {stockQuantityShortLabel(kindForm.medicineType)}
+                        </Label>
+                        <Input
+                          type="number"
+                          value={kindForm.quantity}
+                          onChange={(e) =>
+                            setKindForm({ ...kindForm, quantity: Number(e.target.value) })
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <KindQuantityBuilder
+                        medicineType={kindForm.medicineType}
+                        pillsPerStrip={kindForm.pillsPerStrip}
+                        stripsPerBox={kindForm.stripsPerBox}
+                        sachetsPerBox={kindForm.sachetsPerBox}
+                        parts={kindQuantityParts}
+                        onPartsChange={setKindQuantityParts}
+                        disabled={isMutating}
+                        idPrefix="add-existing-kind-qty"
                       />
-                    </div>
+                    )}
                     <div>
                       <Label className="mb-2 block">Expiration date</Label>
                       <DatePickerInput
@@ -1145,44 +1492,6 @@ export function InventoryControl() {
                         />
                       </div>
                     </div>
-
-                    {kindForm.medicineType === "Pills" && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <Label className="mb-2 block">Pills per Strip</Label>
-                          <Input
-                            type="number"
-                            value={kindForm.pillsPerStrip || ""}
-                            onChange={(e) =>
-                              setKindForm({ ...kindForm, pillsPerStrip: Number(e.target.value) || undefined })
-                            }
-                          />
-                        </div>
-                        <div>
-                          <Label className="mb-2 block">Strips per Box</Label>
-                          <Input
-                            type="number"
-                            value={kindForm.stripsPerBox || ""}
-                            onChange={(e) =>
-                              setKindForm({ ...kindForm, stripsPerBox: Number(e.target.value) || undefined })
-                            }
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {kindForm.medicineType === "Effervescent" && (
-                      <div>
-                        <Label className="mb-2 block">Sachets per Box</Label>
-                        <Input
-                          type="number"
-                          value={kindForm.sachetsPerBox || ""}
-                          onChange={(e) =>
-                            setKindForm({ ...kindForm, sachetsPerBox: Number(e.target.value) || undefined })
-                          }
-                        />
-                      </div>
-                    )}
                     <div className="flex items-center gap-2">
                       <Checkbox
                         id="add-existing-free-sample"

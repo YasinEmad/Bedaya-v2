@@ -34,7 +34,7 @@ export interface ClinicQueueSubmitPayload {
   patientName: string;
   selectedDiagnoses: string[];
   selectedTreatments: string[];
-  /** Edit mode only: persist visit status after save. Defaults to completed when omitted. */
+  /** Persist visit status after save. Defaults to completed when omitted. */
   visitOutcome?: "completed" | "check-again";
 }
 
@@ -246,7 +246,11 @@ export function AddPatientToClinicForm({
             toast.error("Select a patient");
             return;
         }
-        if (selectedDiagnoses.length === 0 && selectedTreatments.length === 0) {
+        if (
+            visitOutcome !== "check-again" &&
+            selectedDiagnoses.length === 0 &&
+            selectedTreatments.length === 0
+        ) {
             toast.error("Add at least one diagnosis or one treatment plan");
             return;
         }
@@ -257,30 +261,9 @@ export function AddPatientToClinicForm({
             patientName: opt?.name ?? initialData?.patientName ?? "",
             selectedDiagnoses,
             selectedTreatments,
-            ...(mode === "edit" ? { visitOutcome } : {}),
+            visitOutcome,
         });
     };
-
-    const hasUnsavedChanges = useMemo(() => {
-        if (mode !== "edit") return false;
-        const initialDiagnoses = initialData?.selectedDiagnoses ?? [];
-        const initialTreatments = initialData?.selectedTreatments ?? [];
-        const sameSet = (a: string[], b: string[]) => {
-            if (a.length !== b.length) return false;
-            const setA = new Set(a);
-            return b.every((item) => setA.has(item));
-        };
-        return !(
-            sameSet(initialDiagnoses, selectedDiagnoses) &&
-            sameSet(initialTreatments, selectedTreatments)
-        );
-    }, [
-        mode,
-        initialData?.selectedDiagnoses,
-        initialData?.selectedTreatments,
-        selectedDiagnoses,
-        selectedTreatments,
-    ]);
 
     const catalogDiagnoses = diagnosesQuery.data?.data ?? [];
     const availableDiagnoses =
@@ -658,25 +641,15 @@ export function AddPatientToClinicForm({
 
                 <DrawerFooter className="px-6 py-4 border-t border-slate-200 flex-shrink-0">
                     <div className="flex flex-wrap items-center justify-end gap-3">
-                        {mode === "edit" && hasUnsavedChanges ? (
-                            <span className="mr-auto text-xs text-slate-500">
-                                Save your changes first to mark this visit as &ldquo;Need to check again&rdquo;.
-                            </span>
-                        ) : null}
                         <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
                             Cancel
                         </Button>
-                        {mode === "edit" ? (
+                        {mode === "add" ? (
                             <Button
                                 type="button"
                                 variant="outline"
                                 className="border-orange-500 text-orange-700 hover:bg-orange-50 dark:border-orange-500 dark:text-orange-400 dark:hover:bg-orange-950/40"
-                                disabled={isSubmitting || hasUnsavedChanges}
-                                title={
-                                    hasUnsavedChanges
-                                        ? "Save your changes first before marking as need to check again"
-                                        : undefined
-                                }
+                                disabled={isSubmitting}
                                 onClick={(e) => handleSubmit(e, "check-again")}
                             >
                                 Need to check again
